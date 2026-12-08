@@ -1,12 +1,12 @@
 //! Custom launchers: programs the user sets up to start some of their games (Heroic, Playnite,
-//! a mod manager, an older store client). A launcher works like a store: its games have a
-//! route with `sourceId` `launcher:<id>` (store `Custom`), the renderer shows the launcher's
-//! name, icon and colour for them, and launching runs the launcher's program with the game's
-//! target as one argument.
+//! a mod manager, an older store client). Its games have a route with `sourceId` `launcher:<id>`
+//! (store `Custom`), the renderer shows its name, icon and colour, and it either runs its `.exe`
+//! with the game target or, in open-first mode, opens its program or setup script before the game.
 //!
 //! Trust model (the renderer is untrusted), modelled on emulator profiles:
-//! - Executable: an absolute local `.exe` ([`emulators::executable_path_ok`]: no UNC, URI,
-//!   relative path, `.bat`/`.cmd`/`.ps1`). It is set only from a native-picker result
+//! - Program: an absolute local `.exe`, or (only for `openFirst`) a user-picked `.cmd` script.
+//!   Scripts are content-hash bound to their native confirmation and opened through Windows'
+//!   registered handler. Paths are set only from a native-picker result
 //!   ([`crate::picks::PickKind::LauncherExecutable`]) or kept as stored; the renderer never
 //!   sends a path, only "use the file I just picked" ([`accept_renderer_launcher`]). Backups
 //!   (a file the user chose in a native dialog) may carry one, with the same shape checks.
@@ -70,6 +70,7 @@ use anyhow::{anyhow, bail, Result};
 use regex::Regex;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -83,6 +84,7 @@ pub const MAX_TEMPLATE_CHARS: usize = 2_048;
 pub const MAX_ICON_BYTES: u64 = 5 * 1024 * 1024;
 /// At most this many launchers (backups included).
 pub const MAX_LAUNCHERS: usize = 200;
+const MAX_COMMAND_SCRIPT_BYTES: u64 = 1_048_576;
 
 /// The built-in icons (lucide icon names, kebab-case). Keep in sync with
 /// `src/shared/launchers.ts`.
@@ -212,6 +214,36 @@ pub enum StartMode {
     /// Open the launcher's program alone first (no arguments), wait for the user, then start the
     /// game directly from its own file.
     OpenFirst,
+}
+
+pub fn is_command_script(path: &str) -> bool {
+    path.to_ascii_lowercase().ends_with(".cmd")
+}
+
+/// `.cmd` scripts are allowed only as open-first setup steps. Through mode always runs its
+/// selected `.exe` directly and never gives a game target to a command interpreter.
+pub fn program_path_ok(path: &str, mode: StartMode) -> bool {
+    if is_command_script(path) {
+        mode == StartMode::OpenFirst && drive_path_ok(path)
+    } else {
+        executable_path_ok(path)
+    }
+}
+
+/// Fingerprints the selected script so editing it invalidates the saved native confirmation.
+pub fn command_script_fingerprint(path: &str) -> Option<String> {
+    if !is_command_script(path) || !drive_path_ok(path) {
+        return None;
+    }
+    let metadata = std::fs::metadata(path).ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_COMMAND_SCRIPT_BYTES {
+        return None;
+    }
+    let contents = std::fs::read(path).ok()?;
+    if contents.len() as u64 > MAX_COMMAND_SCRIPT_BYTES {
+        return None;
+    }
+    Some(format!("{:x}", Sha256::digest(contents)))
 }
 
 impl StartMode {
@@ -551,12 +583,19 @@ pub fn validate(mut l: CustomLauncher) -> Result<CustomLauncher> {
         if l.start_mode == StartMode::OpenFirst && kinds.contains(&TargetKind::Identifier) {
             bail!("A launcher that is opened first starts each game directly from its own file, so its games can't use identifiers. Turn off Identifier, or choose \"Start games through it\".");
         }
-        if l.executable.chars().any(char::is_control) || !executable_path_ok(&l.executable) {
+        if l.executable.chars().any(char::is_control)
+            || !program_path_ok(&l.executable, l.start_mode)
+        {
             bail!(
-                r"The launcher executable must be a full path to an .exe file on a local drive, like C:\Games\Heroic\Heroic.exe."
+                r"Choose a full path to an .exe file, or a .cmd script for an open-first launcher, on a local drive."
             );
         }
-        check_launcher_template(&l.args_template, &l.executable)?;
+        let template_program = if is_command_script(&l.executable) {
+            Path::new(&l.executable).with_extension("exe")
+        } else {
+            PathBuf::from(&l.executable)
+        };
+        check_launcher_template(&l.args_template, &template_program.to_string_lossy())?;
     }
     if let Some(dir) = &l.working_dir {
         if dir.chars().any(char::is_control) || !drive_path_ok(dir) {
@@ -803,7 +842,7 @@ pub fn confirmation_prompt(l: &CustomLauncher) -> Result<String> {
         };
         // Facts first: the program, what Play does with it, and the working folder; the name
         // (user-editable text) last.
-        return Ok(format!(
+        let mut prompt = format!(
             "Save this launcher?
 
 Program:
@@ -822,7 +861,15 @@ If you give the launcher games folders, they are also searched for emulators, wh
             crate::validation::escape_for_prompt(&l.executable),
             crate::validation::escape_for_prompt(&folder),
             crate::validation::display_text(&l.name, 80)
-        ));
+        );
+        if is_command_script(&l.executable) {
+            let fingerprint = command_script_fingerprint(&l.executable)
+                .ok_or_else(|| anyhow!("The .cmd file is missing or larger than 1 MB."))?;
+            prompt.push_str(&format!(
+                "\n\nThis .cmd script runs through Windows Command Prompt and can execute commands on your PC. Save only if you wrote or trust it. SHA-256: {fingerprint}"
+            ));
+        }
+        return Ok(prompt);
     }
     let argv = build_argv(&l.args_template, TARGET)?;
     let nouns: Vec<&str> = l
@@ -908,7 +955,7 @@ pub struct LauncherOpen {
 }
 
 /// Checks an "open first" launcher and its route right before Play (touches the filesystem): an
-/// existing absolute `.exe`, an existing working folder, and a target of one of its kinds that
+/// existing absolute `.exe` or `.cmd` setup script, an existing working folder, and a target that
 /// can start directly (not an identifier). The template is not used. The game itself is then
 /// checked like its own local or ROM route (`launch::direct_route`).
 pub fn prepare_open_first(l: &CustomLauncher, route: &GameRoute) -> Result<LauncherOpen> {
@@ -941,9 +988,9 @@ fn checked_program(l: &CustomLauncher, route: &GameRoute) -> Result<PathBuf> {
             l.name
         );
     }
-    if !executable_path_ok(&l.executable) {
+    if !program_path_ok(&l.executable, l.start_mode) {
         bail!(
-            "{}'s executable must be a full path to an .exe file.",
+            "{} needs a local .exe, or a .cmd file in open-first mode.",
             l.name
         );
     }
@@ -1259,7 +1306,15 @@ pub fn assign_prompt_with(
     facts: &OpenFirstFacts,
 ) -> Result<String> {
     if l.start_mode == StartMode::OpenFirst {
-        return Ok(open_first_assign_prompt(l, game_title, c, options, facts));
+        let mut prompt = open_first_assign_prompt(l, game_title, c, options, facts);
+        if is_command_script(&l.executable) {
+            let fingerprint = command_script_fingerprint(&l.executable)
+                .ok_or_else(|| anyhow!("The .cmd file is missing or larger than 1 MB."))?;
+            prompt.push_str(&format!(
+                "\n\nThis .cmd script runs through Windows Command Prompt and can execute commands on your PC. Save only if you wrote or trust it. SHA-256: {fingerprint}"
+            ));
+        }
+        return Ok(prompt);
     }
     let mut argv = build_argv(&l.args_template, &c.target)?;
     let base = argv.len();
@@ -1640,7 +1695,11 @@ fn confirmed_key(l: &CustomLauncher) -> Option<ConfirmedKey> {
     if is_label_only(l) {
         return None;
     }
-    let exe = crate::tracker::normalize_path(&l.executable)?;
+    let mut exe = crate::tracker::normalize_path(&l.executable)?;
+    if is_command_script(&l.executable) {
+        exe.push('#');
+        exe.push_str(&command_script_fingerprint(&l.executable)?);
+    }
     let cwd = crate::tracker::normalize_path(&working_folder(l))?;
     let template = serde_json::to_string(&l.args_template).ok()?;
     let kinds = serde_json::to_string(&kind_names(&l.kinds().ok()?)).ok()?;
@@ -1760,7 +1819,13 @@ pub fn with_status(list: Vec<CustomLauncher>) -> Vec<CustomLauncher> {
     list.into_iter()
         .map(|mut l| {
             // A label-only launcher has nothing to find.
-            l.available = is_label_only(&l) || crate::emulators::executable_ok(&l.executable);
+            l.available = is_label_only(&l)
+                || (program_path_ok(&l.executable, l.start_mode)
+                    && if is_command_script(&l.executable) {
+                        command_script_fingerprint(&l.executable).is_some()
+                    } else {
+                        Path::new(&l.executable).is_file()
+                    });
             l
         })
         .collect()
@@ -2624,6 +2689,7 @@ mod tests {
         assert!(prepared < alone);
         assert!(body[..alone].contains("!launcher_program_running(&open.program).await"));
         assert_eq!(body.matches("spawn_detached_in(").count(), 1);
+        assert!(body.contains("if command_script") && body.contains("shell_open_in("));
         assert!(body.contains(".pending_launches") && body.contains(".begin("));
         // The launch waits after opening the launcher; the game itself starts directly, from the
         // checked direct route, the same way a local or ROM route starts.
@@ -2641,7 +2707,7 @@ mod tests {
             "prepare_launch(",
             "launcher_launch_argv",
             "args_template",
-            "shell_open",
+            "crate::platform::shell_open(",
             "Command::new",
         ] {
             assert!(!body.contains(forbidden), "{forbidden}");
@@ -3518,6 +3584,29 @@ mod tests {
             ..launcher(exe, kinds[0])
         })
         .unwrap()
+    }
+
+    #[test]
+    fn command_scripts_are_open_first_only_and_confirmation_tracks_contents() {
+        let dir = TempDir::new("launcher-script");
+        let script = dir.file("settings.cmd");
+        std::fs::write(&script, "@echo off\r\nstart Settings.exe\r\n").unwrap();
+        let path = script.to_string_lossy().into_owned();
+
+        assert!(program_path_ok(&path, StartMode::OpenFirst));
+        assert!(!program_path_ok(&path, StartMode::Through));
+        assert!(validate(launcher(&path, "file")).is_err());
+
+        let launcher = open_first(&path, &["file"]);
+        let db = Db::memory().unwrap();
+        record_confirmed(&db.lock(), &launcher).unwrap();
+        assert!(is_confirmed(&db.lock(), &launcher).unwrap());
+        assert!(confirmation_prompt(&launcher)
+            .unwrap()
+            .contains("can execute commands on your PC"));
+
+        std::fs::write(&script, "@echo off\r\nstart OtherSettings.exe\r\n").unwrap();
+        assert!(!is_confirmed(&db.lock(), &launcher).unwrap());
     }
 
     fn retro_route(target: &str) -> GameRoute {

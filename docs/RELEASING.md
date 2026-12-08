@@ -9,13 +9,13 @@ To cut a release:
 1. Bump `version` in `package.json` (the app and the installer take their version from it) and in `src-tauri/Cargo.toml` to the same value, then commit. The release workflow refuses a tag that doesn't match both.
 2. Tag the commit with the same version and push the tag. An annotated tag's message becomes the release notes.
    ```bash
-   git tag -a v0.4.0 -m "Release notes shown in the app"
-   git push origin v0.4.0
+   git tag -a v1.0.1 -m "Release notes shown in the app"
+   git push origin v1.0.1
    ```
 3. `.github/workflows/release.yml` then runs three jobs:
    - **build**: checks that the tag matches `package.json` and builds the unsigned installer. It has no secrets, and `npm ci --ignore-scripts` keeps dependency install scripts from running.
    - **sign**: runs in the `release` environment, the only place the signing key is available. It installs the Tauri CLI version locked in `package-lock.json` into an empty folder, checks it against the lockfile, and signs the installer with the version bound to the signature. It writes `latest.json`, then checks the signature against the public key in `tauri.conf.json` with `.github/scripts/verify-minisign.mjs`, an independent check that uses Node's own crypto.
-   - **publish-here**: creates release `v0.4.0` in this repository with the installer, its `.sig` and `latest.json`, using the built-in `GITHUB_TOKEN` (write access in this job only). Pre-release versions such as `1.0.0-rc.1` are published as pre-releases and are never offered as updates.
+   - **publish-here**: creates release `v1.0.1` in this repository with the installer, its `.sig` and `latest.json`, using the built-in `GITHUB_TOKEN` (write access in this job only). Pre-release versions such as `1.0.0-rc.1` are published as pre-releases and are never offered as updates.
 
    All actions are pinned to commit SHAs. The Rust version comes from `rust-toolchain.toml`. `src-tauri/tauri.release.conf.json` turns on `createUpdaterArtifacts` for a signed build in one step, for example a local test with a throwaway key; CI signs separately instead.
 

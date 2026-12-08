@@ -25,7 +25,7 @@ interface Draft extends LauncherInput {
 const blankDraft = (): Draft => ({ name: '', iconKind: 'builtin', iconValue: 'gamepad-2', color: LAUNCHER_SWATCHES[0], argsTemplate: TARGET_PLACEHOLDER, targetKinds: ['file'], workingDir: 'executable', noProgram: false, startMode: 'openFirst', executablePath: '', workingDirPath: '' })
 const draftOf = (launcher: CustomLauncher): Draft => ({ id: launcher.id, name: launcher.name, iconKind: launcher.iconKind, iconValue: launcher.iconValue, color: launcher.color, argsTemplate: launcher.argsTemplate, targetKinds: launcherKinds(launcher), workingDir: launcher.workingDir ? 'folder' : 'executable', noProgram: isLabelOnly(launcher), startMode: isLabelOnly(launcher) ? undefined : startModeOf(launcher), executablePath: launcher.executable, workingDirPath: launcher.workingDir ?? '' })
 const startModes: Array<{ mode: LauncherStartMode; label: string; hint: string }> = [
-  { mode: 'openFirst', label: 'Open it first, then start games directly (for launchers you sign in to)', hint: 'Play opens the launcher on its own, with no arguments, if it isn’t running, and waits until you continue (once it’s open and you’re signed in). Then GameLobbies starts the game from its own file: its .exe or shortcut, or a ROM with its emulator.' },
+  { mode: 'openFirst', label: 'Open it first, then start games directly (for launchers you sign in to)', hint: 'Play opens the program on its own, with no arguments, if it isn’t running. A .cmd setup script runs each time. GameLobbies waits until you continue, then starts the game from its own file: its .exe or shortcut, or a ROM with its emulator.' },
   { mode: 'through', label: 'Start games through it (it takes the game as an argument)', hint: 'Play runs the launcher once, with the arguments below. Use this only if the launcher’s own documentation says it can start a game from its command line.' }
 ]
 
@@ -35,20 +35,21 @@ function LauncherEditor({ initial, gameCount, onSaved, onCancel }: { initial: Dr
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const isNew = !initial.id
+  const mode: LauncherStartMode = draft.startMode ?? 'openFirst'
   const set = (patch: Partial<Draft>) => setDraft(current => ({ ...current, ...patch }))
   const pick = async (action: () => Promise<void>, fallback: string) => {
     setError('')
     try { await action() } catch (caught) { setError(errorText(caught, fallback)) }
   }
-  const browseExe = () => pick(async () => { const chosen = await window.lobby.launchers.browseExecutable(); if (chosen) set({ executablePath: chosen, useExecutablePick: true, noProgram: false }) }, 'Could not open the file picker')
+  const browseExe = () => pick(async () => { const chosen = await window.lobby.launchers.browseExecutable(mode); if (chosen) set({ executablePath: chosen, useExecutablePick: true, noProgram: false }) }, 'Could not open the file picker')
   const browseFolder = () => pick(async () => { const chosen = await window.lobby.launchers.browseFolder(); if (chosen) set({ workingDir: 'folder', workingDirPath: chosen, useFolderPick: true }) }, 'Could not open the folder picker')
   const chooseIcon = () => pick(async () => { const name = await window.lobby.launchers.chooseIcon(); if (name) set({ iconKind: 'image', iconValue: name }) }, 'Could not use that image')
   const noProgram = !!draft.noProgram
-  const mode: LauncherStartMode = draft.startMode ?? 'openFirst'
   const through = !noProgram && mode === 'through'
   const shownKinds = noProgram ? draft.targetKinds : kindsForMode(draft.targetKinds, mode)
   const argv = useMemo(() => previewArgv(draft.argsTemplate, sampleTarget(draft.targetKinds[0] ?? 'file')), [draft.argsTemplate, draft.targetKinds])
   const program = draft.executablePath ? fileName(draft.executablePath) : 'launcher.exe'
+  const commandScript = draft.executablePath.toLowerCase().endsWith('.cmd')
   const colorOk = isHexColor(draft.color)
   // The program can't be added or removed while the launcher has games or games folders.
   const programLocked = !isNew && gameCount > 0
@@ -88,10 +89,10 @@ function LauncherEditor({ initial, gameCount, onSaved, onCancel }: { initial: Dr
       {!colorOk && <small className="chip-hint text-warn">Use a hex colour like #4f8cff</small>}
     </div>
 
-    <label className="field-label">Program (optional)<span className="inline-field"><input value={noProgram ? '' : draft.executablePath} readOnly onClick={() => { if (!programLocked) void browseExe() }} placeholder={noProgram ? 'No program: each game runs directly' : 'Choose the launcher’s .exe with Browse…'} title="The program is chosen with Browse…, so only programs you picked are run" spellCheck={false} disabled={programLocked && noProgram} />
+    <label className="field-label">Program (optional)<span className="inline-field"><input value={noProgram ? '' : draft.executablePath} readOnly onClick={() => { if (!programLocked) void browseExe() }} placeholder={noProgram ? 'No program: each game runs directly' : 'Choose a program with Browse…'} title="The program is chosen with Browse…, so only programs you picked are run" spellCheck={false} disabled={programLocked && noProgram} />
       <button type="button" className="secondary-button" disabled={programLocked && noProgram} onClick={() => void browseExe()}>Browse…</button>
       {!noProgram && <button type="button" className="secondary-button" disabled={programLocked} onClick={() => set({ noProgram: true, executablePath: '', useExecutablePick: false, argsTemplate: '', workingDir: 'executable' })}>No program</button>}</span>
-      <small className="chip-hint">Leave empty to run each game directly; the launcher name is used as the label. With a program, only .exe files on a local drive can be used (no .bat, .cmd, .ps1 or network folders).{programLocked ? ' This can’t change while the launcher has games or games folders.' : ''}</small></label>
+      <small className="chip-hint">Leave empty to run each game directly; the launcher name is used as the label. Choose a local .exe. In “Open it first” mode, you can also choose a .cmd setup script; it runs through Windows Command Prompt and needs your confirmation.{programLocked ? ' This can’t change while the launcher has games or games folders.' : ''}</small></label>
 
     {!noProgram && <div className="field-label">When you play one of its games
       <div className="launcher-modes" role="radiogroup" aria-label="When you play one of its games">
@@ -120,7 +121,7 @@ function LauncherEditor({ initial, gameCount, onSaved, onCancel }: { initial: Dr
     </>}
     {!noProgram && !through && <div className="launcher-preview" aria-live="polite">
       <span className="detail-label">Preview</span>
-      <code>{program}</code> <span>on its own (no arguments), then the game from its own file. Arguments aren’t used.</span>
+      <code>{program}</code> <span>{commandScript ? 'runs as a setup script; continue in GameLobbies when its menu is ready, then the game starts from its own file.' : 'on its own (no arguments), then the game from its own file.'} Arguments aren’t used.</span>
     </div>}
 
     {!noProgram && <>

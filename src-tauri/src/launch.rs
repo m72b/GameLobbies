@@ -882,11 +882,28 @@ async fn launch_open_first(
     let launch = prepare_direct(&state.db, &direct)
         .await
         .map_err(|e| direct_error(e, &direct))?;
-    if wait == LauncherWait::IfNotRunning && !launcher_program_running(&open.program).await {
+    let command_script = launchers::is_command_script(&launcher.executable);
+    if command_script && !launchers::is_confirmed(&state.db.lock(), launcher)? {
+        bail!(
+            "{}'s .cmd file changed or has not been confirmed. Open Settings → Custom launchers, edit it and save to review it again.",
+            launcher.name
+        );
+    }
+    if wait == LauncherWait::IfNotRunning
+        && (command_script || !launcher_program_running(&open.program).await)
+    {
         // The launcher alone: its checked program, no arguments, nothing tracked. Continue only
         // names this pending id and runs `launch_game` again, with every check again.
-        spawn_detached_in(&open.program, &[], Some(&open.cwd))
-            .map_err(|e| anyhow!("Could not start {}: {e}", open.program.display()))?;
+        if command_script {
+            crate::platform::shell_open_in(
+                open.program.to_string_lossy().into_owned(),
+                open.cwd.to_string_lossy().into_owned(),
+            )
+            .await?;
+        } else {
+            spawn_detached_in(&open.program, &[], Some(&open.cwd))
+                .map_err(|e| anyhow!("Could not start {}: {e}", open.program.display()))?;
+        }
         let pending_id = state
             .pending_launches
             .begin(crate::pending_launch::Pending {

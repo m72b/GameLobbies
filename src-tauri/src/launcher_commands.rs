@@ -158,11 +158,29 @@ where
     F: FnOnce(String) -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let asked = launchers::needs_confirmation(stored.as_ref(), &launcher);
+    let script_hash = launchers::is_command_script(&launcher.executable)
+        .then(|| launchers::command_script_fingerprint(&launcher.executable))
+        .flatten();
+    let changed_script = if let Some(existing) = stored
+        .as_ref()
+        .filter(|s| launchers::is_command_script(&s.executable))
+    {
+        !launchers::is_confirmed(&db.lock(), existing).map_err(err)?
+    } else {
+        false
+    };
+    let asked = launchers::needs_confirmation(stored.as_ref(), &launcher) || changed_script;
     if asked {
         let prompt = launchers::confirmation_prompt(&launcher).map_err(err)?;
         if !confirm(prompt).await {
             return Err("The launcher was not saved.".into());
+        }
+        if launchers::is_command_script(&launcher.executable)
+            && script_hash != launchers::command_script_fingerprint(&launcher.executable)
+        {
+            return Err(
+                "The .cmd file changed during confirmation. Open it again and save.".into(),
+            );
         }
     }
     let conn = db.lock();
@@ -182,6 +200,12 @@ where
                 "The launcher's games changed in the meantime. Open it again and save.".into(),
             );
         }
+    }
+    if asked
+        && launchers::is_command_script(&launcher.executable)
+        && script_hash != launchers::command_script_fingerprint(&launcher.executable)
+    {
+        return Err("The .cmd file changed during confirmation. Open it again and save.".into());
     }
     if stored.is_none() {
         if launchers::list(&conn).map_err(err)?.len() >= launchers::MAX_LAUNCHERS {
@@ -303,19 +327,34 @@ pub async fn launchers_add_folder(
     Ok(roots::with_online(listed))
 }
 
-/// Native file picker for a launcher's `.exe`; the chosen path (for display) or `null`.
+/// Native file picker for a launcher's program; open-first mode may also choose a `.cmd` setup script.
 /// `launchers_save` with `useExecutablePick` uses it for a while (see `picks`).
 #[tauri::command]
 pub async fn launchers_browse_executable(
     window: WebviewWindow,
     state: State<'_, AppState>,
+    start_mode: Option<String>,
 ) -> CmdResult<Option<String>> {
-    let chosen = crate::commands::pick_file(&window, "Launcher program", &["exe"])
+    let allow_script = start_mode.as_deref() == Some("openFirst");
+    let extensions: &[&str] = if allow_script {
+        &["exe", "cmd"]
+    } else {
+        &["exe"]
+    };
+    let chosen = crate::commands::pick_file(&window, "Launcher program", extensions)
         .await
         .map(|p| p.to_string_lossy().into_owned());
     if let Some(path) = &chosen {
-        if !emulators::executable_path_ok(path) {
-            return Err(r"Choose an .exe file on a local drive (not a network folder).".into());
+        let mode = if allow_script {
+            launchers::StartMode::OpenFirst
+        } else {
+            launchers::StartMode::Through
+        };
+        if !launchers::program_path_ok(path, mode) {
+            return Err(
+                r"Choose an .exe file, or a .cmd script in open-first mode, on a local drive."
+                    .into(),
+            );
         }
         state.picks.remember(PickKind::LauncherExecutable, path);
     }
@@ -829,6 +868,14 @@ where
         let confirmed = launchers::is_confirmed(&conn, &launcher).map_err(err)?;
         (game, launcher, confirmed)
     };
+    let script_hash = if launchers::is_command_script(&launcher.executable) {
+        Some(
+            launchers::command_script_fingerprint(&launcher.executable)
+                .ok_or("The .cmd file is missing or larger than 1 MB.")?,
+        )
+    } else {
+        None
+    };
     if let Some(reason) = launchers::assign_blocker(&launcher, &game) {
         return Err(reason);
     }
@@ -969,6 +1016,13 @@ where
         let mut routes =
             launchers::assign(&launcher, &game, candidate.as_ref(), route_index).map_err(err)?;
         let tx = conn.unchecked_transaction().map_err(err)?;
+        if asked
+            && launchers::is_command_script(&launcher.executable)
+            && script_hash.as_deref()
+                != launchers::command_script_fingerprint(&launcher.executable).as_deref()
+        {
+            return Err("The .cmd file changed during confirmation. Try again.".into());
+        }
         if let Some((host, argv)) = &checked {
             // `assign` puts the new launcher route first. The host was worked out from this
             // launcher (unchanged, checked above) and that route's target.

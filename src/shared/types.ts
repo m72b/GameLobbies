@@ -263,7 +263,8 @@ export interface RootsAPI { list(): Promise<LibraryRoot[]>; add(kind: LibraryRoo
  * - scan(): searches the enabled emulator folders only (rejects while a folder scan runs).
  * - catalog(): built-in systems and known emulators.
  * - ignored() / unignore(path): executables of removed profiles.
- * - browseExecutable(): native .exe picker; the path (save() accepts it), or null when cancelled.
+ * - browseExecutable(startMode): native .exe picker; open-first mode also allows a .cmd setup
+ *   script. The path (save() accepts it), or null when cancelled.
  */
 export type LauncherTargetKind = 'file' | 'folder' | 'identifier'
 /**
@@ -291,7 +292,8 @@ export interface LauncherInput { id?: string; name: string; iconKind: 'builtin' 
 export interface AddedLauncherGame { gameId: string; games: Game[] }
 /**
  * Custom launchers. Calls reject with a user-facing message on invalid input.
- * - browseExecutable / browseFolder: native pickers; the chosen path (to show) or null.
+ * - browseExecutable / browseFolder: native pickers; the chosen path (to show) or null. Open-first
+ *   launchers may choose a .cmd setup script; through launchers may choose only an .exe.
  * - chooseIcon: native image picker; copies the image into the app's data folder and returns its
  *   file name (send it as `iconValue` with `iconKind: 'image'`), or null.
  * - remove(id, mode): `keep` = the launcher's games stay without its route; `remove` = games that
@@ -340,7 +342,7 @@ export interface PendingLaunchStatus { pending: boolean; launcherRunning: boolea
  * - unassign(gameId, launcherId): removes only what `assign` or `link` added. Returns the library.
  */
 export interface LauncherAssignAPI { assignments(gameId: string): Promise<AssignmentOption[]>; assign(gameId: string, launcherId: string, routeIndex?: number, kind?: LauncherTargetKind, options?: string): Promise<Game[]>; link(gameId: string, launcherId: string): Promise<LinkedGame>; assignCheck(gameId: string, launcherId: string, routeIndex: number | undefined, kind: LauncherTargetKind | undefined, options: string): Promise<ArgsPreview>; unassign(gameId: string, launcherId: string): Promise<Game[]> }
-export interface LaunchersAPI extends LauncherAssignAPI { list(): Promise<CustomLauncher[]>; save(launcher: LauncherInput): Promise<CustomLauncher[]>; remove(id: string, mode: 'keep' | 'remove'): Promise<CustomLauncher[]>; browseExecutable(): Promise<string | null>; browseFolder(): Promise<string | null>; chooseIcon(): Promise<string | null>; addGame(launcherId: string, title: string, identifier: string | null, kind?: LauncherTargetKind): Promise<AddedLauncherGame | null>; browseGamesFolder(launcherId: string): Promise<string | null>; addFolder(launcherId: string, path: string): Promise<LibraryRoot[]>; onChanged(callback: () => void): () => void }
+export interface LaunchersAPI extends LauncherAssignAPI { list(): Promise<CustomLauncher[]>; save(launcher: LauncherInput): Promise<CustomLauncher[]>; remove(id: string, mode: 'keep' | 'remove'): Promise<CustomLauncher[]>; browseExecutable(startMode: LauncherStartMode): Promise<string | null>; browseFolder(): Promise<string | null>; chooseIcon(): Promise<string | null>; addGame(launcherId: string, title: string, identifier: string | null, kind?: LauncherTargetKind): Promise<AddedLauncherGame | null>; browseGamesFolder(launcherId: string): Promise<string | null>; addFolder(launcherId: string, path: string): Promise<LibraryRoot[]>; onChanged(callback: () => void): () => void }
 export interface EmulatorsAPI { list(): Promise<EmulatorProfile[]>; save(profile: EmulatorProfile): Promise<EmulatorProfile[]>; remove(id: string): Promise<EmulatorProfile[]>; scan(): Promise<LocalScanSummary>; catalog(): Promise<EmulatorCatalog>; ignored(): Promise<IgnoredPath[]>; unignore(path: string): Promise<IgnoredPath[]>; browseExecutable(): Promise<string | null> }
 /**
  * Scan review.

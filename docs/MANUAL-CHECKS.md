@@ -35,3 +35,10 @@ Behaviour to know:
    editor: versions, counts, yes/no key flags, last log lines, `%USERPROFILE%` instead of the
    user folder, no keys.
 2. Open logs folder opens `<data folder>\logs` in Explorer.
+
+## Custom launcher setup scripts
+
+1. Create an **Open it first** custom launcher and choose a local `.cmd` file that opens a harmless test app or settings menu. The native confirmation identifies the script, explains that it can run commands, and displays its SHA-256 fingerprint.
+2. Add a local game's `.exe` to the launcher and press **Play**. The script opens in its working folder and GameLobbies waits for **Continue**; press it and confirm the game starts and its session is tracked.
+3. Edit the `.cmd` file, press **Play** again and confirm GameLobbies refuses to run the changed script. Open the launcher settings and save to review and confirm the new fingerprint; **Play** should work again.
+4. Try a `.cmd` in **Start games through it** mode and a script larger than 1 MB; both must be refused.

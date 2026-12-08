@@ -91,11 +91,16 @@ fn wide(value: &str) -> Vec<u16> {
 /// Opens a URL, file, or folder with its registered handler (ShellExecute "open").
 /// Runs on its own STA thread, as the shell expects.
 pub async fn shell_open(target: String) -> Result<()> {
-    on_thread(move || shell_open_blocking(&target)).await?
+    on_thread(move || shell_open_blocking(&target, None)).await?
+}
+
+/// Opens a user-picked command script with its registered Windows handler in the requested folder.
+pub async fn shell_open_in(target: String, cwd: String) -> Result<()> {
+    on_thread(move || shell_open_blocking(&target, Some(&cwd))).await?
 }
 
 #[cfg(windows)]
-fn shell_open_blocking(target: &str) -> Result<()> {
+fn shell_open_blocking(target: &str, cwd: Option<&str>) -> Result<()> {
     use windows_sys::Win32::System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     };
@@ -103,6 +108,7 @@ fn shell_open_blocking(target: &str) -> Result<()> {
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let verb = wide("open");
     let file = wide(target);
+    let directory = cwd.map(wide);
     unsafe {
         let com = CoInitializeEx(
             std::ptr::null(),
@@ -113,7 +119,7 @@ fn shell_open_blocking(target: &str) -> Result<()> {
             verb.as_ptr(),
             file.as_ptr(),
             std::ptr::null(),
-            std::ptr::null(),
+            directory.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()),
             SW_SHOWNORMAL,
         ) as isize;
         if com >= 0 {
@@ -127,7 +133,7 @@ fn shell_open_blocking(target: &str) -> Result<()> {
 }
 
 #[cfg(not(windows))]
-fn shell_open_blocking(target: &str) -> Result<()> {
+fn shell_open_blocking(target: &str, _cwd: Option<&str>) -> Result<()> {
     bail!("Opening {target} is only supported on Windows.")
 }
 
