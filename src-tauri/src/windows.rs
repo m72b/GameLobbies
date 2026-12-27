@@ -130,6 +130,9 @@ pub fn create(app: &AppHandle, mode: StartMode) -> tauri::Result<()> {
     if mode == StartMode::Minimized {
         window.minimize()?;
     }
+    if mode != StartMode::Show {
+        crate::idle::sleep(app);
+    }
     Ok(())
 }
 
@@ -140,6 +143,7 @@ pub fn open_settings_at(app: &AppHandle, section: Option<&str>) -> tauri::Result
     let Some(window) = app.get_webview_window(MAIN) else {
         return Ok(());
     };
+    crate::idle::wake(app);
     let _ = window.show();
     let _ = window.unminimize();
     bring_to_front(&window)?;
@@ -152,6 +156,7 @@ pub fn open_settings_at(app: &AppHandle, section: Option<&str>) -> tauri::Result
 pub fn focus_main(app: &AppHandle) -> tauri::Result<()> {
     match app.get_webview_window(MAIN) {
         Some(window) => {
+            crate::idle::wake(app);
             window.show()?;
             if window.is_minimized().unwrap_or(false) {
                 window.unminimize()?;

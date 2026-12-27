@@ -197,6 +197,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         {
             hide(window);
         }
+        WindowEvent::Resized(_) | WindowEvent::Focused(true) => crate::idle::follow(window),
         _ => {}
     }
 }
@@ -206,6 +207,7 @@ fn hide(window: &Window) {
         log::warn!("Could not hide the main window: {e}");
         return;
     }
+    crate::idle::sleep(window.app_handle());
     note_first_hide(window.app_handle());
 }
 

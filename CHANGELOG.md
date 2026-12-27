@@ -4,6 +4,11 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Fixed
+- GameLobbies no longer keeps drawing its page while it is hidden in the tray or minimized. The page is paused a few seconds after the window disappears and continues when you open it again; playtime tracking and scans keep running.
+
 ## [1.0.1] — 2026-12-08
 
 ### Added

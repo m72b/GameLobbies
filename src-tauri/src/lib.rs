@@ -32,6 +32,7 @@ mod diagnostics;
 mod emulators;
 mod health;
 mod health_commands;
+mod idle;
 mod igdb;
 mod importers;
 mod launch;
