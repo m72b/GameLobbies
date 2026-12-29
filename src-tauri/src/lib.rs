@@ -30,6 +30,7 @@ mod db;
 mod dbrepair;
 mod diagnostics;
 mod emulators;
+mod game_shortcuts;
 mod health;
 mod health_commands;
 mod idle;
@@ -304,6 +305,7 @@ pub fn run() {
             link_commands::library_link,
             link_commands::library_unlink_preview,
             link_commands::library_unlink,
+            game_shortcuts::library_shortcuts,
             link_commands::library_route_rename,
             link_commands::library_route_args,
             link_commands::library_route_args_pending,

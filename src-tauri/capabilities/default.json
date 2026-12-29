@@ -28,6 +28,7 @@
     "allow-library-unlink-preview",
     "allow-library-unlink",
     "allow-library-route-rename",
+    "allow-library-shortcuts",
     "allow-library-route-args",
     "allow-library-route-args-pending",
     "allow-library-route-args-check",

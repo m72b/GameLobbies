@@ -524,6 +524,14 @@ h1,h2,h3,h4{font-weight:500}
 .gp-route-tool{margin:4px 0 8px 32px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px}.gp-route-tool label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.gp-route-tool input{width:100%}.gp-route-tool p{font-size:12px;line-height:1.5;margin:8px 0}
 /* Launch options: the line under Play from, the field (game page, dialog, Add to a launcher) and its live check. */
 .gp-route-pick{display:flex;flex-direction:column;gap:4px}
+.game-shortcuts,.game-shortcut-editor>:is(div,form){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.game-shortcuts{min-width:0;max-width:100%}
+.game-shortcuts:has(.game-shortcut-editor){flex-basis:100%}
+.game-shortcut-editor{display:grid;flex-basis:100%;gap:10px;font-size:13px;padding:14px;border:1px solid var(--line);border-radius:10px}
+.game-shortcut-editor small,.game-shortcut-editor span{color:var(--muted);overflow-wrap:anywhere}
+.game-shortcut-editor span{flex:1 1 180px;min-width:0}
+.game-shortcut-editor small{font-size:12px;line-height:1.5}.game-shortcut-editor b{min-width:80px;font-weight:500;overflow-wrap:anywhere}
+.game-shortcut-editor form input{flex:1 1 200px;min-width:0;height:36px;padding:0 12px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--text);font-size:13px}
 .gp-route-options{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:360px;font-size:12px;color:var(--muted)}
 .gp-options-text{min-width:0;max-width:232px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp-options-text code{font-family:var(--mono);color:var(--text)}
 .gp-options-pending{color:var(--warn);font-weight:500}

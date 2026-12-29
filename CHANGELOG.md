@@ -6,7 +6,12 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 
 ## [Unreleased]
 
+### Added
+- **Launch types** on the game page of local games and custom launcher games: add any files the game can start with (its launcher, the game's own .exe, a .bat file, a shortcut or any other file), name each one, and pick which one Play uses. Every file is confirmed in a Windows dialog first; an edited script or shortcut must be chosen again.
+- A **Configure** button for a game's settings program or setup file.
+
 ### Changed
+- Folder scans skip a setup or settings shortcut that sits next to the game's own shortcut.
 - The title bar is gone. The window buttons sit in the top right corner of the page, the sidebar has the same background as the rest of the app, and the top row of every page (and of the sidebar) drags the window.
 - The sidebar shows the GameLobbies name in the green gradient of the logo; collapsed, it shows the GL logo as before.
 - The running game and its timer moved from the title bar to the bottom of the sidebar.

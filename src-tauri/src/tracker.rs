@@ -906,6 +906,7 @@ pub fn watched_running(
 
 #[derive(Default)]
 pub struct Tracker {
+    configuration: Mutex<Vec<std::process::Child>>,
     sessions: Mutex<Sessions>,
     /// Emulator processes started by GameLobbies, by game id (a leaf lock).
     watched: Mutex<HashMap<String, WatchedProcess>>,
@@ -917,6 +918,18 @@ pub struct Tracker {
 }
 
 impl Tracker {
+    pub(crate) fn ignore_configuration(&self, child: std::process::Child) {
+        let mut children = self.configuration.lock().unwrap_or_else(|p| p.into_inner());
+        children.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+        children.push(child);
+    }
+
+    fn exclude_configuration(&self, processes: &mut Vec<ProcessInfo>) {
+        let mut children = self.configuration.lock().unwrap_or_else(|p| p.into_inner());
+        children.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+        processes.retain(|p| !children.iter().any(|child| child.id() == p.pid));
+    }
+
     /// The session state. May be held while locking the database, never the reverse.
     pub fn sessions(&self) -> MutexGuard<'_, Sessions> {
         self.sessions
@@ -1059,7 +1072,8 @@ async fn poll(app: &AppHandle, last_emit: &mut i64) {
         if targets.is_empty() && tracker.sessions().is_empty() {
             HashMap::new()
         } else {
-            let processes = match tauri::async_runtime::spawn_blocking(running_processes).await {
+            let mut processes = match tauri::async_runtime::spawn_blocking(running_processes).await
+            {
                 Ok(Ok(processes)) => processes,
                 // Skip this poll rather than treat every game as stopped.
                 Ok(Err(e)) => {
@@ -1076,6 +1090,7 @@ async fn poll(app: &AppHandle, last_emit: &mut i64) {
                     Err(e) => return log::warn!("Game window check failed: {e}"),
                 }
             };
+            tracker.exclude_configuration(&mut processes);
             let mut seen = targets.attribute(&processes, tracker.guard(), &with_window);
             // Launched emulators count by process, without a window check.
             seen.extend(watched_running(&tracker.watched(), &processes));

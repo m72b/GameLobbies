@@ -412,7 +412,7 @@ pub fn parse_url_shortcut(text: &str) -> Option<String> {
 /// A Windows shortcut's (`.lnk`) target path and arguments, read with `IShellLinkW` without
 /// resolving it (no search, no UI).
 #[cfg(windows)]
-pub fn resolve_shortcut(path: &Path) -> Result<(String, String)> {
+pub fn shortcut_details(path: &Path) -> Result<(String, String, String)> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::{Interface, PCWSTR};
     use windows::Win32::System::Com::{
@@ -434,7 +434,7 @@ pub fn resolve_shortcut(path: &Path) -> Result<(String, String)> {
     };
     unsafe {
         let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        let result = (|| -> windows::core::Result<(String, String)> {
+        let result = (|| -> windows::core::Result<(String, String, String)> {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             let file: IPersistFile = link.cast()?;
             file.Load(PCWSTR(wide.as_ptr()), STGM_READ)?;
@@ -442,7 +442,9 @@ pub fn resolve_shortcut(path: &Path) -> Result<(String, String)> {
             link.GetPath(&mut target, std::ptr::null_mut(), 0)?;
             let mut arguments = vec![0u16; 32_768];
             link.GetArguments(&mut arguments)?;
-            Ok((from_wide(&target), from_wide(&arguments)))
+            let mut cwd = vec![0u16; 32_768];
+            link.GetWorkingDirectory(&mut cwd)?;
+            Ok((from_wide(&target), from_wide(&arguments), from_wide(&cwd)))
         })();
         if init.is_ok() {
             CoUninitialize();
@@ -451,8 +453,12 @@ pub fn resolve_shortcut(path: &Path) -> Result<(String, String)> {
     }
 }
 
-#[cfg(not(windows))]
 pub fn resolve_shortcut(path: &Path) -> Result<(String, String)> {
+    shortcut_details(path).map(|(target, args, _)| (target, args))
+}
+
+#[cfg(not(windows))]
+pub fn shortcut_details(path: &Path) -> Result<(String, String, String)> {
     bail!("{} can't be read as a shortcut here.", path.display())
 }
 

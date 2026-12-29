@@ -95,6 +95,7 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
         CREATE TABLE IF NOT EXISTS scan_review(id TEXT PRIMARY KEY,kind TEXT NOT NULL,key TEXT NOT NULL UNIQUE,rootId TEXT,details TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',resolution TEXT,createdAt INTEGER NOT NULL,updatedAt INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS scan_ignore(kind TEXT NOT NULL,key TEXT NOT NULL,path TEXT NOT NULL,addedAt INTEGER NOT NULL,PRIMARY KEY(kind,key));
         CREATE TABLE IF NOT EXISTS local_exe_choice(folderKey TEXT PRIMARY KEY,executable TEXT NOT NULL,chosenAt INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS game_shortcuts(gameId TEXT,source TEXT,target TEXT,role TEXT,details TEXT NOT NULL,PRIMARY KEY(gameId,source,target,role));
         CREATE TABLE IF NOT EXISTS local_shortcut_ok(shortcutKey TEXT PRIMARY KEY,target TEXT NOT NULL,arguments TEXT NOT NULL,confirmedAt INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS cover_cache(url TEXT PRIMARY KEY,file TEXT NOT NULL,fetchedAt INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS cover_cache_file ON cover_cache(file);
@@ -110,6 +111,11 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
         CREATE TABLE IF NOT EXISTS custom_launchers(id TEXT PRIMARY KEY,name TEXT NOT NULL,iconKind TEXT NOT NULL,iconValue TEXT NOT NULL,color TEXT NOT NULL,executable TEXT NOT NULL,argsTemplate TEXT NOT NULL DEFAULT '',targetKind TEXT NOT NULL,workingDir TEXT,sortOrder INTEGER NOT NULL DEFAULT 0,createdAt INTEGER NOT NULL);",
         GAMES_TABLE.replace("CREATE TABLE games", "CREATE TABLE IF NOT EXISTS games")
     ))?;
+    // A test build stored one unnamed Play shortcut per route.
+    db.execute_batch(
+        "INSERT OR IGNORE INTO game_shortcuts(gameId,source,target,role,details) SELECT gameId,source,target,'selected','Shortcut' FROM game_shortcuts WHERE role='play';
+         UPDATE OR REPLACE game_shortcuts SET role='type:Shortcut' WHERE role='play';",
+    )?;
     let columns: HashSet<String> = db
         .prepare("SELECT name FROM pragma_table_info('games')")?
         .query_map([], |row| row.get(0))?
@@ -974,6 +980,7 @@ pub(crate) fn delete_game_rows(db: &Connection, id: &str) -> Result<()> {
         "DELETE FROM game_notes WHERE gameId=?",
         "DELETE FROM game_memories WHERE gameId=?",
         "DELETE FROM game_input WHERE gameId=?",
+        "DELETE FROM game_shortcuts WHERE gameId=?",
         "DELETE FROM games WHERE id=?",
     ] {
         db.execute(sql, [id])?;

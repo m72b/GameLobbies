@@ -623,7 +623,12 @@ async fn launch_local_exe(path: &Path, args: &[String]) -> Result<()> {
 
 /// Hands a process GameLobbies started for `game_id` to the tracker (the session lasts while
 /// that process runs), or only marks the game played when it can't be tracked.
-fn track_started_process(state: &AppState, game_id: &str, pid: u32, exe: &Path) -> Result<()> {
+pub(crate) fn track_started_process(
+    state: &AppState,
+    game_id: &str,
+    pid: u32,
+    exe: &Path,
+) -> Result<()> {
     let settings = db::get_settings(&state.db.lock())?;
     let watching = state
         .tracker
@@ -830,7 +835,7 @@ async fn start_direct(
 }
 
 /// Starts session tracking for a game started without a process handle (by its folders).
-fn watch_game(state: &AppState, game_id: &str, route: &GameRoute) -> Result<()> {
+pub(crate) fn watch_game(state: &AppState, game_id: &str, route: &GameRoute) -> Result<()> {
     if route.installed != Some(false) {
         let settings = db::get_settings(&state.db.lock())?;
         let watching = state.tracker.watch(&state.db, game_id, &settings);
@@ -935,6 +940,11 @@ pub async fn launch_game(
         .get(route_index)
         .ok_or_else(|| anyhow!("No launch route is configured."))?;
     let state = app.state::<AppState>();
+    if wait == LauncherWait::IfNotRunning
+        && crate::game_shortcuts::play(&state, &game.id, route).await?
+    {
+        return Ok(LaunchOutcome::Started);
+    }
     // Custom launchers: only the launcher's own .exe, started directly (never through a shell
     // or a link), with the checked argv of `launchers::prepare_launch`.
     if let Some(launcher_id) = launchers::launcher_id_of(route) {

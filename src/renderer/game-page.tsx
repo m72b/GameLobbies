@@ -13,6 +13,7 @@ import { ImageCredit, WikiPicker, useWikimedia } from './wiki-details'
 import { creditFor } from '../shared/about'
 import { argsSupport, argsText, isEmulatorRoute, routeLabel, routeTitle, withRouteName } from '../shared/routes'
 import { launcherOfRoute, playLauncher } from '../shared/launchers'
+import { ShortcutControls } from './game-shortcuts'
 import { LauncherBlock } from './launcher-assign'
 import { ImageWall, useScreenshots } from './image-wall'
 import { GameNotesSection, YourScore } from './game-notes'
@@ -241,6 +242,9 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
         </div>}
         {argsError && <div className="gp-options-error" role="alert">{argsError}</div>}
       </div>}
+      {route && (route.sourceId === 'local' || route.sourceId.startsWith('launcher:')) &&
+        <ShortcutControls key={JSON.stringify([game.id, routeIdx, route.sourceId, route.launchTarget])}
+          gameId={game.id} route={route} index={routeIdx} running={!!running} libraryVersion={libraryVersion} />}
       {optionsOpen && route && (() => {
         const support = argsSupport(route, launchers)
         return support.ok && <LaunchOptionsDialog key={routeIdx + '|' + route.launchTarget} title={game.title} routeLabel={label(route)} route={route} support={support} pending={argsPending}

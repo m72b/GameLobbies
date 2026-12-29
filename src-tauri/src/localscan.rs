@@ -233,7 +233,7 @@ pub enum ShortcutKind {
 
 /// Control, bidi or hidden characters: text that could fake lines or reorder what a native
 /// confirmation shows.
-fn has_odd_chars(text: &str) -> bool {
+pub(crate) fn has_odd_chars(text: &str) -> bool {
     text.chars()
         .any(|c| c.is_control() || crate::validation::is_bidi_or_hidden(c))
 }
@@ -406,6 +406,36 @@ pub fn key_of(path: &Path) -> String {
 /// suffices (and costs no disk access per entry).
 pub fn listed_key(path: &Path) -> String {
     normalize_path(&path.to_string_lossy()).unwrap_or_default()
+}
+
+pub(crate) fn configuration_link(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.strip_suffix(".lnk").is_some_and(|stem| {
+        stem.split(|c: char| !c.is_alphanumeric()).any(|part| {
+            matches!(
+                part,
+                "configure" | "config" | "settings" | "setup" | "configuration"
+            )
+        })
+    })
+}
+
+fn paired_configuration(items: &[Item], name: &str) -> bool {
+    if !configuration_link(name) {
+        return false;
+    }
+    let stem = stem_of(name).to_ascii_lowercase();
+    let generic = matches!(
+        stem.as_str(),
+        "configure" | "config" | "settings" | "setup" | "configuration"
+    );
+    items.iter().any(|other| {
+        !other.is_dir
+            && is_shortcut(&other.name)
+            && !configuration_link(&other.name)
+            && !stem_of(&other.name).is_empty()
+            && (generic || stem.contains(&stem_of(&other.name).to_ascii_lowercase()))
+    })
 }
 
 fn is_shortcut(name: &str) -> bool {
@@ -651,6 +681,9 @@ impl GameWalker<'_> {
         for item in items {
             if !item.is_dir {
                 let ext = catalog::extension_of(&item.name).unwrap_or_default();
+                if paired_configuration(items, &item.name) {
+                    continue;
+                }
                 if is_shortcut(&item.name) {
                     let title = catalog::clean_title(stem_of(&item.name));
                     found += usize::from(self.shortcut(None, &item.path, title));
@@ -735,7 +768,9 @@ impl GameWalker<'_> {
         let mut loose: Vec<&Item> = Vec::new();
         for item in items.iter().filter(|i| !i.is_dir) {
             let ext = catalog::extension_of(&item.name).unwrap_or_default();
-            if self.inputs.skip_files.contains(&listed_key(&item.path)) {
+            if paired_configuration(items, &item.name)
+                || self.inputs.skip_files.contains(&listed_key(&item.path))
+            {
                 continue;
             }
             if is_shortcut(&item.name) {
@@ -1149,9 +1184,11 @@ pub fn pick_executable_counted(folder: &Path, name: &str, listed: &mut usize) ->
     *listed += listing.items.len();
     let shortcuts: Vec<PathBuf> = listing
         .items
-        .into_iter()
-        .filter(|i| !i.is_dir && is_shortcut(&i.name))
-        .map(|i| i.path)
+        .iter()
+        .filter(|i| {
+            !i.is_dir && is_shortcut(&i.name) && !paired_configuration(&listing.items, &i.name)
+        })
+        .map(|i| i.path.clone())
         .collect();
     match shortcuts.len() {
         0 => Pick::None,

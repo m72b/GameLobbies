@@ -256,6 +256,17 @@ Store routes (`steam://`, Xbox apps, Epic, GOG and the others), launchers withou
 
 **Other notes.** Moving a game's `.exe` with **Locate…** in library health drops its options, and merging two routes keeps them only when both start the same `.exe`. A game that needs administrator rights can't get launch options on its own `.exe` (Windows doesn't pass them), and Play says so.
 
+### Launch types
+
+Some games come with more than one way to start: a launcher, the game's own `.exe`, or a `.bat` file. On the page of a local game or a custom launcher game, click **Launch types**, type a name such as **Launcher** or **Direct**, and choose the file. Leave the name empty to use the file's name.
+
+- Any file type works. Programs are started directly; scripts and other files are opened by Windows with the app set for their type. An internet shortcut (`.url`) must be a store link, and a shortcut can't point to another shortcut.
+- Windows shows what the file runs and asks you to confirm it. Scripts can run any command on your PC, so only add files you trust.
+- **Launch type** next to **Play from** sets what **Play** uses, also from the library. **Normal** starts the game as before. A launch type skips the custom launcher and its launch options.
+- If a script or shortcut changes after you confirmed it, it won't start: remove it and choose it again. Game updates don't affect `.exe` files.
+- **Configure** is a separate button for a settings program or setup file. It doesn't count as play time when it is an `.exe`; a script, or a program that needs administrator rights, may count if it runs from the game's folder.
+- Launch types aren't part of library exports.
+
 ## Play session history
 
 Every tracked session (game, start, end, duration and whether it was launched from GameLobbies or detected running) is kept in the library. The game page lists recent sessions with their date and start and end times; **All sessions** on the game page, and **Play history** in the side menu, open the full history for one game or for all games, loaded 50 at a time.

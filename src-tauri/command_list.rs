@@ -21,6 +21,7 @@ pub const COMMANDS: &[&str] = &[
     "library_unlink_preview",
     "library_unlink",
     "library_route_rename",
+    "library_shortcuts",
     "library_route_args",
     "library_route_args_pending",
     "library_route_args_check",

@@ -47,6 +47,7 @@ const api: LobbyAPI = {
     unlinkPreview: (gameId, route) => call('library_unlink_preview', { gameId, route }),
     unlink: (gameId, route) => call('library_unlink', { gameId, route }),
     renameRoute: (gameId, route, name) => call('library_route_rename', { gameId, route, name }),
+    shortcuts: (gameId, route, action, options) => call('library_shortcuts', { gameId, route, action, name: options?.name ?? null, suggestion: options?.suggestion ?? null }),
     setRouteArgs: (gameId, route, args) => call('library_route_args', { gameId, route, args }),
     routeArgsPending: (gameId, route) => call('library_route_args_pending', { gameId, route }),
     routeArgsCheck: (gameId, route, args) => call('library_route_args_check', { gameId, route, args }),

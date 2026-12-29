@@ -1491,6 +1491,9 @@ pub fn link(
             "UPDATE game_memories SET gameId=?1 WHERE gameId=?2",
             params![keep_id, sid],
         )?;
+        for route in &source.routes {
+            crate::game_shortcuts::hand_over(&tx, sid, &keep_id, route, false)?;
+        }
         for part in Part::ALL {
             if winner(&tx, part, &keep_id, sid, &resolved)? {
                 swap(&tx, part, &keep_id, sid)?;
@@ -1984,6 +1987,7 @@ pub fn unlink(conn: &mut Connection, game_id: &str, route: &RouteRef) -> Result<
         .partition(|(i, _)| p.moving.contains(i));
     let mut moving: Vec<GameRoute> = moving.into_iter().map(|(_, r)| r).collect();
     let remaining: Vec<GameRoute> = remaining.into_iter().map(|(_, r)| r).collect();
+    let own_routes = moving.len();
     // The entry also takes a copy of the routes it shared with the game, which keeps them.
     moving.extend(p.copies.iter().map(|i| p.game.routes[*i].clone()));
     let game = &p.game;
@@ -2049,6 +2053,9 @@ pub fn unlink(conn: &mut Connection, game_id: &str, route: &RouteRef) -> Result<
             ..GamePatch::new(game_id)
         },
     )?;
+    for (i, route) in moving.iter().enumerate() {
+        crate::game_shortcuts::hand_over(&tx, game_id, &p.new_id, route, i >= own_routes)?;
+    }
     for id in &p.sessions {
         tx.execute(
             "UPDATE play_sessions SET gameId=?1 WHERE id=?2 AND gameId=?3",
