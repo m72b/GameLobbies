@@ -4,6 +4,13 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Changed
+- The title bar is gone. The window buttons sit in the top right corner of the page, the sidebar has the same background as the rest of the app, and the top row of every page (and of the sidebar) drags the window.
+- The sidebar shows the GameLobbies name in the green gradient of the logo; collapsed, it shows the GL logo as before.
+- The running game and its timer moved from the title bar to the bottom of the sidebar.
+
 ## [1.0.2] — 2026-12-27
 
 ### Fixed

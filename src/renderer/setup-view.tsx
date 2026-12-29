@@ -62,7 +62,7 @@ export function SetupView({ info, accounts, keys, say, onDone }: { info: SetupIn
   const toggle = (store: SetupStoreInfo) => setPicked(current => current.includes(store.id) ? current.filter(id => id !== store.id) : [...current, store.id])
 
   return <div className="settings-view setup-view">
-    <header className="settings-head">
+    <header className="settings-head" data-tauri-drag-region="deep">
       <div className="brand"><GlMark size={20} className="gl-mark" />Set up GameLobbies</div>
       <ol className="setup-progress" aria-label="Setup steps">{steps.map((item, i) => <li key={item} className={i < index ? 'done' : i === index ? 'current' : ''} aria-current={i === index ? 'step' : undefined}><span>{stepTitles[item]}</span></li>)}</ol>
       <button type="button" className="link-button setup-skip" disabled={saving} onClick={() => void skipAll()}>Skip setup</button>

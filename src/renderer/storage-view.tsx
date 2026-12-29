@@ -46,7 +46,7 @@ export function StorageView({ onOpen, onClose, notice }: { onOpen: (gameId: stri
   const unknown = entries.filter(entry => entry.bytes === undefined).length
 
   return <div className="storage-view">
-    <div className="toolbar">
+    <div className="toolbar" data-tauri-drag-region="deep">
       <h1>Storage</h1>
       <div className="toolbar-actions">
         <button className="secondary-button" onClick={onClose}>Back to library</button>

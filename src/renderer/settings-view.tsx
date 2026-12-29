@@ -176,7 +176,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, onRunS
   }
 
   return <div className="settings-view">
-    <header className="settings-head">
+    <header className="settings-head" data-tauri-drag-region="deep">
       <button className="back-button" onClick={onClose} aria-label="Back to the library" title="Back (Esc)"><ArrowLeft size={16} /></button>
       <div className="brand">Settings</div>
     </header>

@@ -157,7 +157,7 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
   }
 
   return <div className="settings-view stats-view">
-    <header className="settings-head">
+    <header className="settings-head" data-tauri-drag-region="deep">
       <button className="back-button" onClick={onClose} aria-label="Back to the library" title="Back (Esc)"><ArrowLeft size={16} /></button>
       <span className="meta-spacer" />
       <label className="stats-toggle" title="Hidden games are left out of every figure unless this is on"><input type="checkbox" checked={includeHidden} onChange={event => toggleHidden(event.target.checked)} />Include hidden games</label>

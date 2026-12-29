@@ -635,17 +635,15 @@ export default function App() {
   }
 
   return <KeysUiContext.Provider value={{ keys, openSheet, openTab: () => openSettings('api-keys') }}><div className={'app-shell' + (collapsed ? ' side-compact' : '')}>
-    <header className="titlebar">
-      {nowPlaying && !(pageOpen && openId === nowPlaying.game.id) && <NowPlaying game={nowPlaying.game} entry={nowPlaying.item} onOpen={() => openGame(nowPlaying.game)} />}<div className="drag-space" data-tauri-drag-region />
+    <div className="window-controls">
       <button className="title-action" onClick={() => window.lobby.window.minimize()} aria-label="Minimize"><Minus size={16} strokeWidth={1.5} /></button>
       <button className="title-action" onClick={() => window.lobby.window.toggleMaximize()} aria-label="Maximize"><Square size={16} strokeWidth={1.5} /></button>
       <button className="title-action close" onClick={() => window.lobby.window.close()} aria-label="Close"><X size={16} strokeWidth={1.5} /></button>
-    </header>
+    </div>
     <aside className={'sidebar' + (collapsed ? ' compact' : '')} onClickCapture={() => { if (setupOpen) setSetupOpen(false) }}>
-      <div className="side-head">
+      <div className="side-head" data-tauri-drag-region="deep">
         {!collapsed && <>
-          <GlMark size={24} className="gl-mark" />
-          <span className="side-brand">GameLobbies</span>
+          <div className="side-brand"><span>GameLobbies</span></div>
           <button className="side-toggle" onClick={() => setManualCollapsed(true)} title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded><PanelLeftClose size={16} strokeWidth={1.5} /></button>
         </>}
         {collapsed && (narrow
@@ -672,6 +670,7 @@ export default function App() {
       })}<button className="side-row" title="Add source" onClick={() => openSettings()}><Plus size={16} strokeWidth={1.5} /><span className="side-text">Add source</span></button></div>
       </div>
       <div className="side-bottom">
+        {nowPlaying && !(pageOpen && openId === nowPlaying.game.id) && <NowPlaying game={nowPlaying.game} entry={nowPlaying.item} onOpen={() => openGame(nowPlaying.game)} />}
         <button className="side-row" title="Export library" onClick={() => void window.lobby.backup.export()}><CloudDownload size={16} strokeWidth={1.5} /><span className="side-text">Export library</span></button>
         <button className={'side-row' + (settingsOpen ? ' active' : '')} title="Settings (Ctrl+,)" onClick={() => openSettings()}><SettingsGear size={16} strokeWidth={1.5} /><span className="side-text">Settings</span><kbd>Ctrl ,</kbd></button>
         <button className="side-row" title="Quit" onClick={() => window.lobby.app.quit()}><X size={16} strokeWidth={1.5} /><span className="side-text">Quit</span></button>
@@ -684,13 +683,7 @@ export default function App() {
       {!setupOpen && !pageOpen && !settingsOpen && statsOpen && <StatsView say={notice} onClose={closeStats} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && storageOpen && <StorageView notice={notice} onClose={() => setStorageOpen(false)} onOpen={id => { const game = games.find(item => item.id === id); if (game) { setStorageOpen(false); openGame(game) } }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !storageOpen && <>
-      {setupInfo?.banner && <div className="setup-banner" role="status">
-        <CircleUserRound size={16} aria-hidden="true" />
-        <span><b>Add store accounts</b> · Sign in to Steam to also list the games you own but haven't installed. Installed games are found without an account.</span>
-        <button type="button" className="primary-button" onClick={() => void openSetup()}>Set up</button>
-        <button type="button" className="update-notice-close" title="Dismiss" aria-label="Dismiss the store accounts banner" onClick={() => void dismissSetupBanner()}><X size={16} /></button>
-      </div>}
-      <div className="toolbar">
+      <div className="toolbar" data-tauri-drag-region="deep">
         <h1><span className="title-text">{view === 'All Games' ? (store === 'All Games' ? 'All games' : activeLauncher ? activeLauncher.name : store) : view}</span><span className="title-count">{filtered.length}</span></h1>
         <div className="toolbar-actions">
           <label className="searchbox"><Search size={16} strokeWidth={1.5} /><input ref={searchRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search" /><kbd>Ctrl K</kbd></label>
@@ -707,6 +700,12 @@ export default function App() {
           </div>
         </div>
       </div>
+      {setupInfo?.banner && <div className="setup-banner" role="status">
+        <CircleUserRound size={16} aria-hidden="true" />
+        <span><b>Add store accounts</b> · Sign in to Steam to also list the games you own but haven't installed. Installed games are found without an account.</span>
+        <button type="button" className="primary-button" onClick={() => void openSetup()}>Set up</button>
+        <button type="button" className="update-notice-close" title="Dismiss" aria-label="Dismiss the store accounts banner" onClick={() => void dismissSetupBanner()}><X size={16} /></button>
+      </div>}
       <div className="library-meta">
         <label className="sort-control">Sort<select value={sortBy} onChange={event => setSortBy(event.target.value as SortBy)}><option value="title">Title</option><option value="lastPlayed">Last played</option><option value="playtime">Playtime</option><option value="library">Library</option></select></label>
         <span className="meta-spacer" />
@@ -842,8 +841,10 @@ function CardPoster({ game, index, children }: { game: Game; index: number; chil
 function NowPlaying({ game, entry, onOpen }: { game: Game; entry: RunningGame; onOpen: () => void }) {
   const now = useNow(true)
   const launching = entry.state === 'launching'
-  return <button className="now-playing" onClick={onOpen} title={'Open ' + game.title}>
-    <span className="gp-live-dot" />
-    <span className="np-text">{launching ? 'Launching: ' : 'Now playing: '}<b>{game.title}</b>{!launching && ' · ' + formatClock(elapsedSeconds(entry.startedAt, now))}</span>
+  const label = (launching ? 'Launching: ' : 'Now playing: ') + game.title
+  return <button className="side-row now-playing" onClick={onOpen} title={label} aria-label={label}>
+    <span className="np-dot"><span className="gp-live-dot" /></span>
+    <span className="side-text">{game.title}</span>
+    <span className="side-count">{launching ? 'Launching' : formatClock(elapsedSeconds(entry.startedAt, now))}</span>
   </button>
 }

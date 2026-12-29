@@ -195,6 +195,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
         ? <FadeImg key={heroSrc} className="gp-hero-img" src={heroSrc} alt="" onError={() => setHeroIdx(value => value + 1)} />
         : <div className="gp-hero-fallback" style={cover.src && cover.status === 'loaded' ? coverLayerStyle(cover.src) : coverStyle(game, index)} />}
       <div className="gp-hero-fade" />
+      <div className="gp-drag" data-tauri-drag-region />
       <button className="gp-back" onClick={actions.back}><ArrowLeft size={16} /> Library</button>
       <button className="gp-customize" onClick={() => setCustomizing(true)} aria-haspopup="dialog" title="Customize hero, logo and layout"><Pencil size={16} /> Customize</button>
       <div className={'gp-logo-wrap pos-' + layout.position} style={{ '--logo-scale': layout.scale } as React.CSSProperties}>
