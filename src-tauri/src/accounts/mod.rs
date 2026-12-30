@@ -211,6 +211,9 @@ pub struct AccountsState {
     /// Steam `response_nonce` values already accepted (replay protection).
     pub(crate) seen_nonces: Mutex<steam_openid::NonceCache>,
     notices: Mutex<HashMap<AccountStore, Notice>>,
+    /// Held from reading GOG's saved tokens until renewed ones are saved. The sync and the
+    /// achievements both renew them, and GOG may replace the refresh token each time.
+    pub(crate) gog_renewal: tokio::sync::Mutex<()>,
     /// Set at start-up: no setup was saved and the library had no games and no folders.
     pub fresh_install: AtomicBool,
 }

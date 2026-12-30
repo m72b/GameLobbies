@@ -27,6 +27,8 @@ pub struct AppState {
     pub accounts: crate::accounts::AccountsState,
     /// Steam achievements: freshness, failure and request bookkeeping (memory only).
     pub achievements: crate::achievements::AchievementsState,
+    /// The same for GOG achievements, kept apart so one store's problems never hold back the other.
+    pub gog_achievements: crate::achievements::AchievementsState,
 }
 
 impl AppState {

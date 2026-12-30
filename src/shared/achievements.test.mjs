@@ -1,7 +1,7 @@
 // Run with `npm run test:web` (Node strips the TypeScript types of achievements.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HIDDEN_DESCRIPTION, HIDDEN_NAME, clampPercent, filterAchievements, formatPercent, mayHaveNewCredentials, orderAchievements, parseSteamAppId, summaryText, toRow, uniqueById, visibleAchievements, originNote } from './achievements.ts'
+import { HIDDEN_DESCRIPTION, HIDDEN_NAME, clampPercent, filterAchievements, formatPercent, mayHaveNewCredentials, orderAchievements, parseSteamAppId, summaryText, toRow, uniqueById, visibleAchievements, originNote, noProgressNote, settingsPage } from './achievements.ts'
 
 const make = (id, extra = {}) => ({ id, name: 'Name ' + id, description: 'About ' + id, hidden: false, icon: 'https://x/' + id + '.jpg', iconLocked: 'https://x/' + id + '_gray.jpg', unlocked: false, unlockedAt: null, globalPercent: null, ...extra })
 
@@ -112,6 +112,16 @@ test('only credential problems send a person to settings', () => {
   assert.equal(mayHaveNewCredentials({ problem: { kind: 'rejected', message: '' } }), true)
   assert.equal(mayHaveNewCredentials({ problem: { kind: 'private', message: '' } }), false)
   assert.equal(mayHaveNewCredentials({ problem: null }), false)
+})
+
+test('each store sends a person to its own settings page and names itself', () => {
+  assert.equal(settingsPage('steam').section, 'api-keys')
+  assert.equal(settingsPage('gog').section, 'accounts')
+  assert.equal(mayHaveNewCredentials({ problem: { kind: 'missingSignIn', message: '' } }), true)
+  assert.match(noProgressNote({ provider: 'gog', manual: false }), /GOG Galaxy/)
+  assert.doesNotMatch(noProgressNote({ provider: 'gog', manual: false }), /Steam/)
+  assert.match(noProgressNote({ provider: 'steam', manual: true }), /outside Steam/)
+  assert.doesNotMatch(noProgressNote({ provider: 'steam', manual: false }), /outside Steam/)
 })
 
 test('progress that is not the account\'s online record says where it is from', () => {

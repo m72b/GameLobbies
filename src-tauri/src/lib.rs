@@ -258,6 +258,7 @@ pub fn run() {
                 pending_launches: Default::default(),
                 accounts: accounts::AccountsState::new(fresh_install),
                 achievements: Default::default(),
+                gog_achievements: Default::default(),
             });
             scan::configure_schedule(app.handle(), hours);
             tracker::start(app.handle());

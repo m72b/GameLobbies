@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, EyeOff, Lock, RefreshCw, Trophy, X } from 'lucide-react'
-import type { AchievementProblem, AchievementsView } from '../shared/types'
-import { COLLAPSED_COUNT, clampPercent, fixedInSettings, formatPercent, mayHaveNewCredentials, orderAchievements, originNote, parseSteamAppId, providerName, PROVIDERS, summaryText, toRow, visibleAchievements, type AchievementFilter, type AchievementRow } from '../shared/achievements'
+import type { AchievementProblem, AchievementProvider, AchievementsView } from '../shared/types'
+import { COLLAPSED_COUNT, clampPercent, fixedInSettings, formatPercent, mayHaveNewCredentials, noProgressNote, orderAchievements, originNote, parseSteamAppId, providerName, PROVIDERS, settingsPage, summaryText, toRow, visibleAchievements, type AchievementFilter, type AchievementRow } from '../shared/achievements'
 import { formatDate, formatTime } from './format'
 import './achievements.css'
 
@@ -19,7 +19,7 @@ interface Token { gameId: string; seq: number; applied: number; inflight: number
  * shown, is dropped. The page is unmounted while Settings is open, so coming back re-checks; a
  * window focus also re-checks while a missing or rejected key is the problem.
  */
-export function useAchievements(gameId: string, steamApps = '') {
+export function useAchievements(gameId: string, storeIds = '') {
   const [state, setState] = useState<AchievementsView | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -61,13 +61,13 @@ export function useAchievements(gameId: string, steamApps = '') {
     return () => { off(); window.removeEventListener('focus', recheck); document.removeEventListener('visibilitychange', recheck); if (token.current === mine) token.current = { gameId: '', seq: 0, applied: 0, inflight: 0 } }
   }, [gameId, request])
 
-  // The open game gained or lost a Steam route (linked or unlinked): its Steam app may differ.
-  const seenApps = useRef({ gameId, steamApps })
+  // The open game gained or lost a Steam or GOG route (linked or unlinked): its source may differ.
+  const seenIds = useRef({ gameId, storeIds })
   useEffect(() => {
-    const before = seenApps.current
-    seenApps.current = { gameId, steamApps }
-    if (before.gameId === gameId && before.steamApps !== steamApps) void request(id => window.lobby.achievements.refresh(id, false), true)
-  }, [gameId, steamApps, request])
+    const before = seenIds.current
+    seenIds.current = { gameId, storeIds }
+    if (before.gameId === gameId && before.storeIds !== storeIds) void request(id => window.lobby.achievements.refresh(id, false), true)
+  }, [gameId, storeIds, request])
 
   const refresh = useCallback((force: boolean) => request(id => window.lobby.achievements.refresh(id, force), true), [request])
   /** Shows a view the backend returned (it counts as newer than anything still on its way). */
@@ -110,12 +110,13 @@ function Row({ row, known, revealed, onToggle }: { row: AchievementRow; known: b
   </li>
 }
 
-function ProblemNote({ problem, stale, updatedAt }: { problem: AchievementProblem; stale: boolean; updatedAt: number | null }) {
+function ProblemNote({ problem, provider, stale, updatedAt }: { problem: AchievementProblem; provider: AchievementProvider; stale: boolean; updatedAt: number | null }) {
   const alert = problem.kind === 'rejected'
+  const page = settingsPage(provider)
   return <div className="ach-note" role={alert ? 'alert' : 'status'}>
     <span>{problem.message}</span>
     {stale && <span className="ach-note-sub">{updatedAt ? 'Showing the last saved data from ' + formatDate(updatedAt) + ' at ' + formatTime(updatedAt) + '.' : 'Showing the last saved data.'}</span>}
-    {fixedInSettings(problem.kind) && <button type="button" className="secondary-button ach-note-button" onClick={() => void window.lobby.settings.open('api-keys')}>Open API keys</button>}
+    {fixedInSettings(problem.kind) && <button type="button" className="secondary-button ach-note-button" onClick={() => void window.lobby.settings.open(page.section)}>{page.label}</button>}
   </div>
 }
 
@@ -149,7 +150,7 @@ function LinkDialog({ gameId, title, view, onSaved, onClose }: { gameId: string;
   // In a portal, so the dialog covers the window however far the game page is scrolled.
   return createPortal(<div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="modal link-modal ach-dialog" role="dialog" aria-modal="true" aria-labelledby="ach-dialog-title">
-      <div className="modal-head"><h2 id="ach-dialog-title">{view.source ? 'Change ' + PROVIDERS.steam.idLabel : 'Link to ' + name}</h2><button type="button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+      <div className="modal-head"><h2 id="ach-dialog-title">{view.source?.provider === 'steam' ? 'Change ' + PROVIDERS.steam.idLabel : 'Link to ' + name}</h2><button type="button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
       <p>Show the official {name} achievements for <b>{title}</b>. Progress comes from {name}, or from the {name} app on this PC.</p>
       <form onSubmit={event => { event.preventDefault(); save() }}>
         <label>{PROVIDERS.steam.idLabel} or store page address
@@ -207,14 +208,14 @@ export function AchievementsSection({ gameId, title, state }: { gameId: string; 
     </div>}
 
     {view.source && !hasData && (view.problem
-      ? <ProblemNote problem={view.problem} stale={false} updatedAt={null} />
+      ? <ProblemNote problem={view.problem} provider={view.source.provider} stale={false} updatedAt={null} />
       : error
         ? <div className="ach-note" role="alert"><span>{error}</span></div>
         : <div className="ach-quiet" role="status">{busy ? 'Loading achievements\u2026' : 'Achievements have not been loaded yet. Choose Refresh to try again.'}</div>)}
 
     {view.source && hasData && count === 0 && <>
-      <div className="ach-quiet">This game has no {name} achievements.</div>
-      {view.problem && <ProblemNote problem={view.problem} stale={stale} updatedAt={view.updatedAt} />}
+      <div className="ach-quiet">{name} lists no achievements for this game.</div>
+      {view.problem && <ProblemNote problem={view.problem} provider={view.source.provider} stale={stale} updatedAt={view.updatedAt} />}
     </>}
 
     {view.source && hasData && count > 0 && <>
@@ -223,12 +224,9 @@ export function AchievementsSection({ gameId, title, state }: { gameId: string; 
         {known && <span className="ach-pct">{pct}%</span>}
       </div>
       {known && <div className="ach-bar" role="progressbar" aria-label="Achievements unlocked" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={view.unlocked + ' of ' + count + ' unlocked'}><span style={{ width: pct + '%' }} /></div>}
-      {view.problem && <ProblemNote problem={view.problem} stale={stale} updatedAt={view.updatedAt} />}
+      {view.problem && <ProblemNote problem={view.problem} provider={view.source.provider} stale={stale} updatedAt={view.updatedAt} />}
       {originNote(view) && <div className="ach-quiet">{originNote(view)}</div>}
-      {view.progress === 'none' && <div className="ach-quiet" role="status">
-        Steam has no recorded progress for your account in this game.
-        {view.source.manual && ' Playing a copy from outside Steam does not record achievements on Steam, so they stay locked here.'}
-      </div>}
+      {view.progress === 'none' && <div className="ach-quiet" role="status">{noProgressNote(view.source)}</div>}
       {error && <div className="ach-note" role="alert"><span>{error}</span></div>}
 
       {many && known && <div className="segmented ach-filter" role="group" aria-label="Show achievements">
@@ -248,7 +246,7 @@ export function AchievementsSection({ gameId, title, state }: { gameId: string; 
 
     {view.source && <div className="ach-foot">
       <span>{PROVIDERS[view.source.provider].idLabel} {view.source.externalId}{view.source.manual ? ' \u00b7 linked by you' : ''}</span>
-      <button type="button" className="link-button" onClick={() => setLinking(true)}>Change {PROVIDERS[view.source.provider].idLabel}</button>
+      <button type="button" className="link-button" onClick={() => setLinking(true)}>{view.source.provider === 'steam' ? 'Change ' + PROVIDERS.steam.idLabel : 'Use Steam\u2019s list instead'}</button>
     </div>}
 
     {linking && <LinkDialog gameId={gameId} title={title} view={view} onClose={closeLink}

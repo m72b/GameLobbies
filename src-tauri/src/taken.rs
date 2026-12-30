@@ -81,6 +81,31 @@ fn civil_days(year: i32, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// `YYYY-MM-DDTHH:MM:SS` (exactly that) read as UTC, in ms.
+pub fn parse_iso_utc(text: &str) -> Option<i64> {
+    let b = text.as_bytes();
+    let shaped = b.len() == 19
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            10 => *c == b'T',
+            13 | 16 => *c == b':',
+            _ => c.is_ascii_digit(),
+        });
+    if !shaped {
+        return None;
+    }
+    let part = |from: usize, to: usize| &text[from..to];
+    Local::new(
+        part(0, 4),
+        part(5, 7),
+        part(8, 10),
+        part(11, 13),
+        part(14, 16),
+        part(17, 19),
+    )
+    .map(|l| as_utc_ms(&l))
+}
+
 /// The same fields read as UTC, in ms.
 pub fn as_utc_ms(l: &Local) -> i64 {
     let secs = civil_days(l.year, l.month, l.day) * 86_400

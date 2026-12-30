@@ -1,18 +1,17 @@
 //! Official achievements of a game and the player's progress, shown on the game page.
 //!
-//! - **Providers.** This module is provider neutral: it knows a [`Provider`] (only `steam` for
-//!   now, stored as the text id `"steam"`), an external id (the app id), and three kinds of data
+//! - **Providers.** This module is provider neutral: it knows a [`Provider`] (stored as the text
+//!   ids `"steam"` and `"gog"`), an external id (the app or product id), and three kinds of data
 //!   every store has in some form: [`Definition`]s (what can be earned), [`Unlock`]s (what the
 //!   player earned and when) and [`Percents`] (how rare each one is). Everything Steam specific
 //!   (the `ISteamUserStats` calls, telling a bad key from a private profile, parsing) is in
-//!   [`steam`]. Another store (GOG, RetroAchievements) or manual tracking is added by giving
-//!   [`Provider`] a variant, a module that parses its answers into the same three shapes, and an
-//!   arm in [`Remote`] (enum dispatch, no trait objects); the cache, freshness rules, views,
-//!   commands and backup need no change.
+//!   [`steam`], reached through [`Remote`] and [`refresh`]. GOG brings all three in one request
+//!   with its own sign-in, so [`gog`] has its own refresh. Both share the cache, the freshness
+//!   rules, the views and the commands, but each has its own [`AchievementsState`].
 //! - **Which app.** A game uses the Steam app the user chose for it
 //!   ([`set_source`], table `game_achievement_source`, a per-game detail that follows the usual
 //!   rules for linking, removal and backups), else the app id of its Steam route
-//!   ([`crate::steamgriddb::steam_app_id`]). So a game owned on Steam but played from another
+//!   ([`crate::steamgriddb::steam_app_id`]), else the product id of its GOG route. So a game owned on Steam but played from another
 //!   store or a local copy can still show Steam's achievements and the progress Steam recorded
 //!   for the account.
 //! - **Cache.** `achievement_cache` holds the last good answers per app (not per game, so two
@@ -40,6 +39,7 @@
 //!   only. The renderer learns whether they are set. The key is sent only to the two calls that
 //!   need it and never logged; messages here are fixed sentences.
 
+pub mod gog;
 pub mod steam;
 pub mod steam_local;
 
@@ -83,6 +83,7 @@ const MAX_GAME_ID_CHARS: usize = 512;
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     Steam,
+    Gog,
 }
 
 impl Provider {
@@ -90,12 +91,14 @@ impl Provider {
     pub const fn id(self) -> &'static str {
         match self {
             Provider::Steam => "steam",
+            Provider::Gog => "gog",
         }
     }
 
     pub fn from_id(id: &str) -> Option<Self> {
         match id {
             "steam" => Some(Provider::Steam),
+            "gog" => Some(Provider::Gog),
             _ => None,
         }
     }
@@ -130,7 +133,7 @@ pub struct Unlock {
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Origin {
-    /// Steam's Web API, for the saved account.
+    /// The store's online service, for the saved account.
     Account,
     /// The Steam client's files on this PC, for the saved account.
     ThisPc,
@@ -339,12 +342,25 @@ pub fn credentials_changed(
     account_changed: bool,
 ) -> Result<()> {
     if account_changed {
-        state.generation.fetch_add(1, Ordering::SeqCst);
-        conn.execute(
-            "UPDATE achievement_cache SET progress=NULL,progressAt=0 WHERE provider=?",
-            [Provider::Steam.id()],
-        )?;
+        return self::account_changed(state, conn, Provider::Steam);
     }
+    state.forget_failures();
+    Ok(())
+}
+
+/// The account of `provider` (whose bookkeeping `state` is) changed or was removed: cached
+/// progress and remembered failures go, and running fetches discard their answers. Call it with
+/// the database lock the account is written under.
+pub fn account_changed(
+    state: &AchievementsState,
+    conn: &Connection,
+    provider: Provider,
+) -> Result<()> {
+    state.generation.fetch_add(1, Ordering::SeqCst);
+    conn.execute(
+        "UPDATE achievement_cache SET progress=NULL,progressAt=0 WHERE provider=?",
+        [provider.id()],
+    )?;
     state.forget_failures();
     Ok(())
 }
@@ -400,7 +416,7 @@ pub fn parse_app_input(input: &str) -> Result<String> {
     Ok(id)
 }
 
-/// The app the user chose for this game.
+/// The app the user chose for this game (only Steam apps can be chosen).
 pub fn manual_source(conn: &Connection, game_id: &str) -> Result<Option<(Provider, String)>> {
     let row: Option<(String, String)> = conn
         .query_row(
@@ -412,10 +428,11 @@ pub fn manual_source(conn: &Connection, game_id: &str) -> Result<Option<(Provide
     // A damaged row reads as no choice.
     Ok(row
         .filter(|(_, id)| valid_app_id(id))
-        .and_then(|(provider, id)| Some((Provider::from_id(&provider)?, id))))
+        .and_then(|(provider, id)| Some((Provider::from_id(&provider)?, id)))
+        .filter(|(provider, _)| *provider == Provider::Steam))
 }
 
-/// The user's choice, else the game's Steam app id.
+/// The user's choice, else the game's Steam app id, else its GOG product id.
 pub fn resolve_source(conn: &Connection, game: &Game) -> Result<Option<Source>> {
     if let Some((provider, external_id)) = manual_source(conn, &game.id)? {
         return Ok(Some(Source {
@@ -424,13 +441,15 @@ pub fn resolve_source(conn: &Connection, game: &Game) -> Result<Option<Source>> 
             manual: true,
         }));
     }
+    let own = |provider: Provider, id: &str| Source {
+        provider,
+        external_id: id.to_string(),
+        manual: false,
+    };
     Ok(crate::steamgriddb::steam_app_id(game)
         .filter(|id| valid_app_id(id))
-        .map(|id| Source {
-            provider: Provider::Steam,
-            external_id: id.to_string(),
-            manual: false,
-        }))
+        .map(|id| own(Provider::Steam, id))
+        .or_else(|| gog::product_id(game).map(|id| own(Provider::Gog, id))))
 }
 
 fn require_game(conn: &Connection, game_id: &str) -> Result<Game> {
@@ -497,7 +516,7 @@ fn check_backup(list: &[SourceBackup]) -> Result<()> {
         if entry.game_id.is_empty()
             || entry.game_id.chars().count() > MAX_GAME_ID_CHARS
             || entry.game_id.chars().any(char::is_control)
-            || Provider::from_id(&entry.provider).is_none()
+            || Provider::from_id(&entry.provider) != Some(Provider::Steam)
             || !valid_app_id(&entry.external_id)
             || !seen.insert(entry.game_id.as_str())
         {
@@ -593,6 +612,8 @@ impl AppKey {
 pub enum ProblemKind {
     MissingKey,
     MissingSteamId,
+    /// GOG: no sign-in, or it is not in use.
+    MissingSignIn,
     Rejected,
     Private,
     RateLimited,
@@ -619,6 +640,9 @@ pub fn problem_message(kind: ProblemKind) -> &'static str {
         ProblemKind::MissingSteamId => {
             "No SteamID64 is saved, so your progress can't be loaded. Add it in Settings, API keys."
         }
+        ProblemKind::MissingSignIn => {
+            "The account of this store is not signed in. Sign in under Settings, Accounts."
+        }
         ProblemKind::Rejected => {
             "Steam did not accept the saved API key. Check it and save it again in Settings, API keys."
         }
@@ -631,6 +655,25 @@ pub fn problem_message(kind: ProblemKind) -> &'static str {
         ProblemKind::Network => "Could not reach Steam. Check your connection and try again.",
         ProblemKind::Unavailable => {
             "Steam could not provide achievements for this game right now. Try again later."
+        }
+    }
+}
+
+/// [`problem_message`] for GOG.
+fn gog_problem_message(kind: ProblemKind) -> &'static str {
+    match kind {
+        ProblemKind::MissingKey | ProblemKind::MissingSteamId | ProblemKind::MissingSignIn => {
+            "GOG achievements need your GOG account. Sign in or set it to Account under Settings, Accounts, and keep GOG turned on under Libraries."
+        }
+        ProblemKind::Rejected => {
+            "GOG did not accept the saved sign-in. Sign in to GOG again under Settings, Accounts."
+        }
+        ProblemKind::RateLimited => {
+            "GOG is limiting requests right now. Try again in a few minutes."
+        }
+        ProblemKind::Network => "Could not reach GOG. Check your connection and try again.",
+        ProblemKind::Private | ProblemKind::Unavailable => {
+            "GOG could not provide achievements for this game right now. Try again later."
         }
     }
 }
@@ -1088,10 +1131,14 @@ pub struct Problem {
 }
 
 impl Problem {
-    fn of(kind: ProblemKind) -> Self {
+    fn of(provider: Provider, kind: ProblemKind) -> Self {
+        let message = match provider {
+            Provider::Steam => problem_message(kind),
+            Provider::Gog => gog_problem_message(kind),
+        };
         Self {
             kind,
-            message: problem_message(kind).to_string(),
+            message: message.to_string(),
         }
     }
 }
@@ -1124,7 +1171,8 @@ pub fn completion(unlocked: usize, total: usize) -> u32 {
     ((unlocked.min(total) as u64 * 100) / total as u64) as u32
 }
 
-/// The view of a game from the cache alone. A Steam problem is not an error here.
+/// The view of a game from the cache alone. A store's problem is not an error here. `state` is
+/// the one of the game's provider; for GOG both flags say whether its account is in use.
 pub fn build_view(
     conn: &Connection,
     state: &AchievementsState,
@@ -1154,15 +1202,19 @@ pub fn build_view(
     };
     let cache = load_cache(conn, source.provider, &source.external_id)?;
     let key = AppKey::of(&source);
-    view.problem = if !key_set {
-        Some(Problem::of(ProblemKind::MissingKey))
+    let kind = if !key_set {
+        Some(match source.provider {
+            Provider::Steam => ProblemKind::MissingKey,
+            Provider::Gog => ProblemKind::MissingSignIn,
+        })
     } else if let Some(kind) = state.problem_for(&key, now) {
-        Some(Problem::of(kind))
+        Some(kind)
     } else if !steam_id_set {
-        Some(Problem::of(ProblemKind::MissingSteamId))
+        Some(ProblemKind::MissingSteamId)
     } else {
         None
     };
+    view.problem = kind.map(|kind| Problem::of(source.provider, kind));
     view.source = Some(source);
     view.checked = cache.definitions.is_some();
     let unlocks: HashMap<&str, Option<i64>> = cache
@@ -1230,24 +1282,20 @@ fn view_for(state: &AppState, game_id: &str) -> Result<AchievementsView> {
     let key_set = crate::secrets::has_steam_owned_key(state)?;
     let steam_id_set = crate::secrets::has_steam_owned_steam_id(state)?;
     let conn = state.db.lock();
-    build_view(
-        &conn,
-        &state.achievements,
-        game_id,
-        key_set,
-        steam_id_set,
-        now_ms(),
-    )
+    let source = resolve_source(&conn, &require_game(&conn, game_id)?)?;
+    let (bookkeeping, key_set, steam_id_set) = match source.map(|s| s.provider) {
+        Some(Provider::Gog) => {
+            let ready = crate::accounts::stores::gog_ready(&conn)?;
+            (&state.gog_achievements, ready, ready)
+        }
+        _ => (&state.achievements, key_set, steam_id_set),
+    };
+    build_view(&conn, bookkeeping, game_id, key_set, steam_id_set, now_ms())
 }
 
 /// Refreshes the game's app as `mode` allows. `Ok(false)`: no request was made (no app, no key,
 /// nothing due, or a pause holds).
-pub async fn refresh_game(
-    state: &AppState,
-    remote: &Remote,
-    game_id: &str,
-    mode: Mode,
-) -> Result<bool> {
+pub async fn refresh_game(state: &AppState, game_id: &str, mode: Mode) -> Result<bool> {
     let source = {
         let conn = state.db.lock();
         let game = require_game(&conn, game_id)?;
@@ -1256,10 +1304,21 @@ pub async fn refresh_game(
     let Some(source) = source else {
         return Ok(false);
     };
+    if source.provider == Provider::Gog {
+        let ctx = gog::Ctx {
+            db: &state.db,
+            state: &state.gog_achievements,
+            endpoints: &crate::accounts::gog::Endpoints::production(),
+            clock: &now_ms,
+        };
+        let connect = || crate::accounts::stores::gog_client(state);
+        return gog::refresh(&ctx, &source, connect, mode).await;
+    }
+    let remote = Remote::production().map_err(|_| anyhow!("Could not start the Steam client."))?;
     let ctx = Ctx {
         db: &state.db,
         state: &state.achievements,
-        remote,
+        remote: &remote,
         clock: &now_ms,
     };
     refresh(&ctx, &source, &|| read_credentials(state), mode).await
@@ -1271,7 +1330,7 @@ struct Changed<'a> {
     game_id: &'a str,
 }
 
-/// Cached achievements of a game. Never asks Steam.
+/// Cached achievements of a game. Never asks the store.
 #[tauri::command]
 pub async fn achievements_get(
     state: State<'_, AppState>,
@@ -1281,19 +1340,15 @@ pub async fn achievements_get(
 }
 
 /// Refreshes what is stale (`force`: the refresh button, which ignores freshness) and returns
-/// the view. Steam problems are in the view, not errors.
+/// the view. A store's problems are in the view, not errors.
 #[tauri::command]
 pub async fn achievements_refresh(
     state: State<'_, AppState>,
     game_id: String,
     force: bool,
 ) -> CmdResult<AchievementsView> {
-    let remote =
-        Remote::production().map_err(|_| "Could not start the Steam client.".to_string())?;
     let mode = if force { Mode::Manual } else { Mode::Auto };
-    refresh_game(&state, &remote, &game_id, mode)
-        .await
-        .map_err(err)?;
+    refresh_game(&state, &game_id, mode).await.map_err(err)?;
     view_for(&state, &game_id).map_err(err)
 }
 
@@ -1309,7 +1364,7 @@ pub async fn achievements_set_source(
     view_for(&state, &game_id).map_err(err)
 }
 
-/// Goes back to the game's own Steam app (if it has one).
+/// Goes back to the game's own Steam app or GOG product (if it has one).
 #[tauri::command]
 pub async fn achievements_clear_source(
     state: State<'_, AppState>,
@@ -1327,16 +1382,13 @@ pub fn after_sessions(app: &AppHandle, game_ids: Vec<String>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(SESSION_DELAY).await;
-        let Ok(remote) = Remote::production() else {
-            return;
-        };
         let mut seen = HashSet::new();
         for game_id in game_ids {
             if !seen.insert(game_id.clone()) {
                 continue;
             }
             let state = app.state::<AppState>();
-            match refresh_game(&state, &remote, &game_id, Mode::Session).await {
+            match refresh_game(&state, &game_id, Mode::Session).await {
                 Ok(true) => {
                     let _ = app.emit("achievements:changed", Changed { game_id: &game_id });
                 }

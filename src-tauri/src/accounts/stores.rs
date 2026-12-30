@@ -163,6 +163,8 @@ pub async fn sync_store(
     force: bool,
 ) -> Result<Option<SyncStatus>> {
     let state = app.state::<AppState>();
+    // Until the renewed tokens are saved, so the achievements never renew the same ones.
+    let renewing = state.accounts.gog_renewal.lock().await;
     let loaded = {
         let conn = state.db.lock();
         let account = super::load_account(&conn, store)?;
@@ -201,6 +203,7 @@ pub async fn sync_store(
             return Ok(Some(status));
         }
     };
+    drop(renewing);
     let ages = if store == AccountStore::Gog {
         crate::stats::store_playtime_ages(&state.db.lock(), crate::stats::GOG)?
     } else {
@@ -268,9 +271,79 @@ pub async fn run_for_scan(app: &AppHandle) -> Vec<String> {
 fn store_disabled(app: &AppHandle, store: AccountStore) -> bool {
     let state = app.state::<AppState>();
     let conn = state.db.lock();
-    crate::db::get_settings(&conn)
+    disabled(&conn, store)
+}
+
+fn disabled(conn: &rusqlite::Connection, store: AccountStore) -> bool {
+    crate::db::get_settings(conn)
         .map(|s| s.disabled_stores.iter().any(|d| d == store.id()))
         .unwrap_or(false)
+}
+
+/// Whether GOG may be asked for achievements: signed in, not set to installed files only, and
+/// not turned off under Libraries.
+pub fn gog_ready(conn: &rusqlite::Connection) -> Result<bool> {
+    Ok(session::exists(conn, AccountStore::Gog)?
+        && super::stored_mode(conn, AccountStore::Gog)? != Some(AccountMode::Installed)
+        && !disabled(conn, AccountStore::Gog))
+}
+
+/// The signed-in GOG client for a request outside a sync, with the tokens renewed (and sealed)
+/// when they are about to expire. `None` when GOG isn't in use ([`gog_ready`]), or when the
+/// account was signed out or changed meanwhile.
+pub async fn gog_client(
+    state: &AppState,
+) -> Result<Option<crate::achievements::gog::Client>, FetchError> {
+    const STORAGE: FetchError = FetchError::Invalid("the saved sign-in could not be read.");
+    let store = AccountStore::Gog;
+    let _renewing = state.accounts.gog_renewal.lock().await;
+    let saved = {
+        let conn = state.db.lock();
+        if !gog_ready(&conn).map_err(|_| STORAGE)? {
+            return Ok(None);
+        }
+        session::load(&conn, store).map_err(|_| STORAGE)?
+    };
+    let Some(saved) = saved else {
+        return Ok(None);
+    };
+    let Session::Tokens { user_id, .. } = &saved else {
+        return Err(FetchError::Rejected);
+    };
+    let (http, renewed) = tokio::time::timeout(REFRESH_TIMEOUT, client_for(store, &saved))
+        .await
+        .unwrap_or(Err(FetchError::Network(
+            "the store took too long to answer.",
+        )))?;
+    if let Some(renewed) = renewed {
+        let conn = state.db.lock();
+        // A sign-out or another sign-in doesn't wait for this: theirs stays.
+        if session::load(&conn, store).map_err(|_| STORAGE)?.as_ref() != Some(&saved) {
+            return Ok(None);
+        }
+        session::save(&conn, store, &renewed).map_err(|_| STORAGE)?;
+    }
+    Ok(Some(crate::achievements::gog::Client {
+        http,
+        user_id: user_id.clone(),
+    }))
+}
+
+/// The store's account changed or is no longer used: its cached achievement progress goes. Call
+/// it under the database lock the change is made under.
+pub(super) fn forget_achievements(
+    state: &AppState,
+    conn: &rusqlite::Connection,
+    store: AccountStore,
+) -> Result<()> {
+    if store != AccountStore::Gog {
+        return Ok(());
+    }
+    crate::achievements::account_changed(
+        &state.gog_achievements,
+        conn,
+        crate::achievements::Provider::Gog,
+    )
 }
 
 /// Forgets the account (under the scan lock; a sign-in that started before is discarded).
@@ -278,7 +351,11 @@ pub async fn sign_out(app: &AppHandle, store: AccountStore) -> Result<usize> {
     let state = app.state::<AppState>();
     let _guard = state.scan_lock.lock().await;
     state.accounts.bump_generation(store);
-    let deleted = apply::sign_out(&mut state.db.lock(), store)?;
+    let deleted = {
+        let mut conn = state.db.lock();
+        forget_achievements(&state, &conn, store)?;
+        apply::sign_out(&mut conn, store)?
+    };
     log::info!(
         "{} account removed ({deleted} games removed from the library)",
         store.name()
@@ -296,6 +373,7 @@ pub async fn set_installed(app: &AppHandle, store: AccountStore) -> Result<usize
         let mut conn = state.db.lock();
         // The pause first: a failed removal can't be undone by a sync.
         super::save_mode(&conn, store, AccountMode::Installed)?;
+        forget_achievements(&state, &conn, store)?;
         apply::undo_account(&mut conn, store)?
     };
     state.tracker.library_changed();
@@ -357,6 +435,41 @@ mod tests {
         assert!(client.contains("StoreHttp::new(gog::TOKEN_HOSTS, Default::default(), \"\")?"));
         assert_eq!(client.matches(".with_bearer(").count(), 2);
         assert!(client.matches("StoreHttp::new(api_hosts(store)").count() >= 2);
+    }
+
+    #[test]
+    fn gog_is_only_asked_while_its_account_is_in_use() {
+        let db = crate::db::Db::memory().unwrap();
+        let conn = db.lock();
+        assert!(!gog_ready(&conn).unwrap());
+        let tokens = gog::Tokens {
+            access: "ACCESSaccess0123456789".into(),
+            refresh: "REFRESHrefresh0123456789".into(),
+            expires_at: 9,
+            user_id: "42".into(),
+        };
+        session::save(&conn, AccountStore::Gog, &Session::tokens(&tokens, None, 1)).unwrap();
+        assert!(gog_ready(&conn).unwrap());
+        super::super::save_mode(&conn, AccountStore::Gog, AccountMode::Installed).unwrap();
+        assert!(!gog_ready(&conn).unwrap());
+        super::super::clear_mode(&conn, AccountStore::Gog).unwrap();
+        let mut patch = serde_json::Map::new();
+        patch.insert("disabledStores".into(), serde_json::json!(["gog"]));
+        crate::db::put_settings(&conn, patch).unwrap();
+        assert!(!gog_ready(&conn).unwrap());
+    }
+
+    #[test]
+    fn both_users_of_the_gog_tokens_renew_them_in_turn() {
+        let source = include_str!("stores.rs");
+        for name in ["pub async fn sync_store", "pub async fn gog_client"] {
+            let body = &source[source.find(name).unwrap()..];
+            let lock = body.find("gog_renewal.lock().await").unwrap();
+            let load = body.find("session::load(&conn, store)").unwrap();
+            let renew = body.find("client_for(store, &saved)").unwrap();
+            let save = body.find("session::save(&conn, store, &renewed)").unwrap();
+            assert!(lock < load && load < renew && renew < save, "{name}");
+        }
     }
 
     #[test]

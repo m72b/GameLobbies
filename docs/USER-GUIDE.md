@@ -295,7 +295,19 @@ The **Achievements** section on a game's page shows the game's official Steam ac
 
 The key stays in the backend, encrypted for your Windows user; the page never sees it.
 
-Achievements you unlocked also show up in the game's [Memories](#memories-timeline), on the day Steam says you unlocked them. An achievement without an unlock date from Steam isn't listed there.
+Achievements you unlocked also show up in the game's [Memories](#memories-timeline), on the day the store says you unlocked them. An achievement without an unlock date isn't listed there.
+
+### GOG achievements
+
+A game with a GOG entry shows its GOG achievements in the same section, with the same filters, hidden achievements, refresh times and Memories entries.
+
+- **What you need.** A GOG sign-in under **Settings → Accounts**, set to **Account**, with GOG turned on under **Libraries**. No key is needed.
+- **When GOG records them.** Only when you play while signed in to GOG Galaxy (or another program that reports to GOG). A game from an offline installer that you play without it doesn't send anything to GOG, so its achievements stay locked.
+- **A copy you added from a folder.** Link it to the game's GOG entry with **⋯ → Link other games…** and it shows that entry's achievements.
+- **Steam comes first.** A game with both a Steam and a GOG entry shows Steam's list. **Use Steam's list instead** at the bottom of a GOG list links a Steam App ID; **Remove link** goes back to GOG.
+- **Unofficial.** GOG has no public service for this, so GOG could change or stop it at any time. GameLobbies only reads achievements and never changes them. If GOG doesn't share one game's list, only that game says so.
+
+Signing in to GOG again, signing out, or choosing installed files only removes the saved GOG progress; it loads again while your GOG account is in use.
 
 ## Memories timeline
 

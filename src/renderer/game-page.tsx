@@ -84,7 +84,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
   const { view: wiki, setView: setWiki } = useWikimedia(game.id)
   const { shots, setShots } = useScreenshots(game.id)
   const inputState = useGameInput(game.id)
-  const achievementsState = useAchievements(game.id, game.routes.filter(item => item.sourceId === 'steam').map(item => item.appId ?? '').join(','))
+  const achievementsState = useAchievements(game.id, game.routes.filter(item => ['steam', 'gog-galaxy', 'gog-account'].includes(item.sourceId)).map(item => item.sourceId + ':' + (item.appId ?? '')).join(','))
   const { layout, change: changeLayout, flush: flushLayout } = useLogoLayout(game.id, art.custom)
   const now = useNow(!!running || sessions.some(session => !session.endedAt))
 

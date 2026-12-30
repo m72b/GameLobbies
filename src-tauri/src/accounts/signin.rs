@@ -678,7 +678,9 @@ async fn save_store_sign_in(
         if still_wanted(generation, state.accounts.generation_of(store)) {
             let conn = state.db.lock();
             Some(
-                super::session::save(&conn, store, &session)
+                // Forgetting comes first: if a later step fails, no progress of the old account stays.
+                super::stores::forget_achievements(&state, &conn, store)
+                    .and_then(|_| super::session::save(&conn, store, &session))
                     .and_then(|_| super::clear_mode(&conn, store))
                     .and_then(|_| reset_sync(&conn, store)),
             )

@@ -721,8 +721,8 @@ export interface StatsSummary {
   library: Array<{ name: string; count: number; percent: number }>
   storeSources: string[]
 }
-/** Where a game's achievements come from. Grows with GOG, RetroAchievements and manual tracking. */
-export type AchievementProvider = 'steam'
+/** Where a game's achievements come from. Grows with RetroAchievements and manual tracking. */
+export type AchievementProvider = 'steam' | 'gog'
 export interface AchievementSource { provider: AchievementProvider; externalId: string; /** Linked by the user instead of found from the game's own store entry. */ manual: boolean }
 export interface Achievement {
   id: string
@@ -737,11 +737,11 @@ export interface Achievement {
   /** 0..100, when the provider reports it. */
   globalPercent: number | null
 }
-export type AchievementProblemKind = 'missingKey' | 'missingSteamId' | 'rejected' | 'private' | 'rateLimited' | 'network' | 'unavailable'
+export type AchievementProblemKind = 'missingKey' | 'missingSteamId' | /** GOG: not signed in, or its account is not in use. */ 'missingSignIn' | 'rejected' | 'private' | 'rateLimited' | 'network' | 'unavailable'
 export interface AchievementProblem { kind: AchievementProblemKind; message: string }
 /** unknown: never fetched; none: the provider answered and nothing is unlocked; recorded: there is progress. */
 export type AchievementProgress = 'unknown' | 'none' | 'recorded'
-/** account: Steam's online service; thisPc: the Steam app's files on this PC (borrowed games); otherAccount: the same files, for another Steam account that played here. */
+/** account: the store's online service; thisPc: the Steam app's files on this PC (borrowed games); otherAccount: the same files, for another Steam account that played here. */
 export type AchievementProgressOrigin = 'account' | 'thisPc' | 'otherAccount'
 export interface AchievementsView {
   gameId: string

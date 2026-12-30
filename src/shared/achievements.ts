@@ -1,11 +1,12 @@
 // Pure logic behind the game page's Achievements section: order, filter, hide spoilers, wording.
 // Rust sends the data already combined (definitions, progress, global percentages); this only
 // decides what the page shows. Tested by achievements.test.mjs.
-import type { Achievement, AchievementProblemKind, AchievementProvider, AchievementsView } from './types'
+import type { Achievement, AchievementProblemKind, AchievementProvider, AchievementSource, AchievementsView } from './types'
 
-/** Every provider name lives here, so GOG, RetroAchievements and manual tracking are one entry each. */
+/** Every provider name lives here, so RetroAchievements and manual tracking are one entry each. */
 export const PROVIDERS: Record<AchievementProvider, { name: string; /** What the id is called in the interface. */ idLabel: string; /** Where the id is found. */ idHelp: string }> = {
-  steam: { name: 'Steam', idLabel: 'Steam App ID', idHelp: 'the number after /app/ in the game\u2019s Steam store address, for example store.steampowered.com/app/620' }
+  steam: { name: 'Steam', idLabel: 'Steam App ID', idHelp: 'the number after /app/ in the game\u2019s Steam store address, for example store.steampowered.com/app/620' },
+  gog: { name: 'GOG', idLabel: 'GOG product ID', idHelp: 'found from the game\u2019s GOG entry' }
 }
 export const providerName = (provider: AchievementProvider) => PROVIDERS[provider]?.name ?? 'the store'
 
@@ -122,8 +123,17 @@ export function originNote(view: Pick<AchievementsView, 'progress' | 'progressOr
 /** Whole percent clamped to 0..100 for the bar. */
 export const clampPercent = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : 0
 
-/** Problems that the API keys settings can fix. */
-export const fixedInSettings = (kind: AchievementProblemKind) => kind === 'missingKey' || kind === 'missingSteamId' || kind === 'rejected'
+/** Problems that Settings can fix (which page: `settingsPage`). */
+export const fixedInSettings = (kind: AchievementProblemKind) => kind === 'missingKey' || kind === 'missingSteamId' || kind === 'missingSignIn' || kind === 'rejected'
+
+/** Steam uses an API key, GOG the account sign-in. */
+export const settingsPage = (provider: AchievementProvider): { section: 'api-keys' | 'accounts'; label: string } => provider === 'gog' ? { section: 'accounts', label: 'Open Accounts' } : { section: 'api-keys', label: 'Open API keys' }
+
+/** What to say when the store answered and nothing is unlocked. */
+export function noProgressNote(source: Pick<AchievementSource, 'provider' | 'manual'>): string {
+  if (source.provider === 'gog') return 'GOG has no recorded progress for your account in this game. Achievements only reach GOG when you play while signed in to GOG Galaxy.'
+  return 'Steam has no recorded progress for your account in this game.' + (source.manual ? ' Playing a copy from outside Steam does not record achievements on Steam, so they stay locked here.' : '')
+}
 
 /** Whether a new look at the provider could help once the person comes back from Settings. */
 export const mayHaveNewCredentials = (view: Pick<AchievementsView, 'problem'>) => !!view.problem && fixedInSettings(view.problem.kind)
