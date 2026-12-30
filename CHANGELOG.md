@@ -4,6 +4,13 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Steam achievements** on the game page: the game's official achievements with icons, descriptions, unlock dates, global unlock percentages and your progress. It uses the Steam Web API key and SteamID64 you already saved, and needs your Steam profile's game details to be Public. Hidden achievements stay hidden until you unlock or reveal them. Games borrowed through family sharing, which Steam does not report online, use the progress the Steam app saved on this PC. Results are cached, checked when the page opens (at most every 15 minutes) and after a play session, and **Refresh** checks right away.
+- **Memories timeline** on the game page: written memories, the achievements you unlocked (with their unlock time) and your screenshots (with when they were taken) in one list, grouped by day, with filters. Screenshots now keep the date they were taken, and the picture viewer shows it.
+- **Link to Steam** for games you own outside Steam: enter the Steam App ID (or the game's Steam store address) to see its official achievements. This only shows achievements; it doesn't change how the game launches and doesn't unlock anything.
+
 ## [1.1.0] — 2026-12-29
 
 ### Added

@@ -196,6 +196,13 @@ const api: LobbyAPI = {
     saveInput: (gameId, input) => call('input_save', { gameId, support: input.support, preferred: input.preferred, notes: input.notes }),
     refreshInput: gameId => call('input_refresh', { gameId })
   },
+  achievements: {
+    get: gameId => call('achievements_get', { gameId }),
+    refresh: (gameId, force) => call('achievements_refresh', { gameId, force: force ?? false }),
+    setSource: (gameId, appId) => call('achievements_set_source', { gameId, appId }),
+    clearSource: gameId => call('achievements_clear_source', { gameId }),
+    onChanged: callback => subscribe<{ gameId: string }>('achievements:changed', callback)
+  },
   igdb: {
     status: () => call('igdb_status'),
     saveCredentials: (clientId, clientSecret) => call('igdb_save_credentials', { clientId, clientSecret }),

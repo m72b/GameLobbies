@@ -692,7 +692,7 @@ export interface IgdbAPI {
  * - onChanged fires `{ gameId }` after adds and removals.
  */
 /** `missing`: the stored file is gone (the row is kept); adding the same picture again restores it. */
-export interface Screenshot { id: string; gameId: string; src: string; width: number; height: number; addedAt: number; source: 'user' | 'steam'; missing: boolean }
+export interface Screenshot { id: string; gameId: string; src: string; width: number; height: number; addedAt: number; /** When the picture was taken (milliseconds, from its file name or file date); null when unknown, then use `addedAt` and call it "added". */ takenAt: number | null; source: 'user' | 'steam'; missing: boolean }
 /** `restored`: pictures already listed whose missing file was written back. */
 export interface AddScreenshotsResult { screenshots: Screenshot[]; added: number; duplicates: number; restored: number; errors: string[] }
 export interface ScreenshotsAPI {
@@ -720,6 +720,58 @@ export interface StatsSummary {
   top: StatsTopGame[]
   library: Array<{ name: string; count: number; percent: number }>
   storeSources: string[]
+}
+/** Where a game's achievements come from. Grows with GOG, RetroAchievements and manual tracking. */
+export type AchievementProvider = 'steam'
+export interface AchievementSource { provider: AchievementProvider; externalId: string; /** Linked by the user instead of found from the game's own store entry. */ manual: boolean }
+export interface Achievement {
+  id: string
+  name: string
+  description: string | null
+  hidden: boolean
+  icon: string | null
+  iconLocked: string | null
+  unlocked: boolean
+  /** Milliseconds. */
+  unlockedAt: number | null
+  /** 0..100, when the provider reports it. */
+  globalPercent: number | null
+}
+export type AchievementProblemKind = 'missingKey' | 'missingSteamId' | 'rejected' | 'private' | 'rateLimited' | 'network' | 'unavailable'
+export interface AchievementProblem { kind: AchievementProblemKind; message: string }
+/** unknown: never fetched; none: the provider answered and nothing is unlocked; recorded: there is progress. */
+export type AchievementProgress = 'unknown' | 'none' | 'recorded'
+/** account: Steam's online service; thisPc: the Steam app's files on this PC (borrowed games); otherAccount: the same files, for another Steam account that played here. */
+export type AchievementProgressOrigin = 'account' | 'thisPc' | 'otherAccount'
+export interface AchievementsView {
+  gameId: string
+  source: AchievementSource | null
+  keySet: boolean
+  steamIdSet: boolean
+  /** The definitions are cached (possibly an empty list). */
+  checked: boolean
+  achievements: Achievement[]
+  total: number
+  unlocked: number
+  /** Whole number, 0..100. */
+  percent: number
+  progress: AchievementProgress
+  /** Null while the progress is unknown. */
+  progressOrigin: AchievementProgressOrigin | null
+  /** Milliseconds. */
+  updatedAt: number | null
+  problem: AchievementProblem | null
+}
+export interface AchievementsAPI {
+  /** The cached view only (no network). */
+  get(gameId: string): Promise<AchievementsView>
+  /** Asks the provider (cached for a while unless `force`). */
+  refresh(gameId: string, force?: boolean): Promise<AchievementsView>
+  /** `appId` is digits or a Steam store page address. Rejects with a readable message. */
+  setSource(gameId: string, appId: string): Promise<AchievementsView>
+  clearSource(gameId: string): Promise<AchievementsView>
+  /** Fires after a play session ended and the progress was refreshed. */
+  onChanged(callback: (event: { gameId: string }) => void): () => void
 }
 export interface LobbyAPI {
   window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void>; isMaximized(): Promise<boolean> }
@@ -759,6 +811,7 @@ export interface LobbyAPI {
   wikimedia: WikimediaAPI
   screenshots: ScreenshotsAPI
   notes: NotesAPI
+  achievements: AchievementsAPI
   updates: UpdatesAPI
   app: { quit(): Promise<void>; /** Fires the first time GameLobbies is brought back from the tray (one-time hint). */ onTrayHint(callback: () => void): () => void }
   /** Support tools. `report` is a redacted plain-text diagnostics report (no keys or tokens, user folder replaced); `openLogs` opens the fixed logs folder (the renderer passes no path). */

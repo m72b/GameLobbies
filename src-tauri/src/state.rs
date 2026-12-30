@@ -25,6 +25,8 @@ pub struct AppState {
     pub pending_launches: crate::pending_launch::PendingLaunches,
     /// Store sign-in windows and first-time setup (see `accounts`).
     pub accounts: crate::accounts::AccountsState,
+    /// Steam achievements: freshness, failure and request bookkeeping (memory only).
+    pub achievements: crate::achievements::AchievementsState,
 }
 
 impl AppState {

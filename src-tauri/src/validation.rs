@@ -119,6 +119,7 @@ const BACKUP_KEYS: &[&str] = &[
     "playSessions",
     "customLaunchers",
     "gameLinks",
+    "gameAchievementSources",
 ];
 const LAUNCHER_KEYS: &[&str] = &[
     "id",
@@ -1040,6 +1041,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("gameLinks")
         .map(crate::links::validate_backup)
         .transpose()?;
+    let game_achievement_sources = clean
+        .get("gameAchievementSources")
+        .map(crate::achievements::validate_backup)
+        .transpose()?;
     Ok(Backup {
         games,
         settings,
@@ -1050,6 +1055,7 @@ pub fn backup(value: &Value) -> Result<Backup> {
         play_sessions,
         launchers,
         game_links,
+        game_achievement_sources,
     })
 }
 

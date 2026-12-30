@@ -61,6 +61,9 @@ pub struct Screenshot {
     pub width: u32,
     pub height: u32,
     pub added_at: i64,
+    /// When the picture was taken (ms): from the original file's name or modified time, never
+    /// from the time GameLobbies stored its copy. `None` when unknown.
+    pub taken_at: Option<i64>,
     /// `"user"` or `"steam"`.
     pub source: String,
     /// The stored file is gone (e.g. the data folder came from a database-only backup). Adding
@@ -279,6 +282,44 @@ fn write_atomic(root: &Path, dir: &str, file: &str, bytes: &[u8]) -> Result<()> 
 // ---------------------------------------------------------------------------
 // Database
 
+/// Adds `takenAt` (idempotent, no `user_version` change; older builds ignore the column) and
+/// fills it for earlier rows from the original's file name alone: no disk access, so it can
+/// neither slow nor fail startup (an offline network drive is never touched). Earlier rows whose
+/// name has no timestamp stay unknown; adding the same picture again fills them in from the
+/// file's modified time ([`store`]). A failure of the fill-in is logged and ignored.
+pub fn migrate(db: &Connection) -> Result<()> {
+    let columns: std::collections::HashSet<String> = db
+        .prepare("SELECT name FROM pragma_table_info('game_screenshots')")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if !columns.contains("takenAt") {
+        db.execute_batch("ALTER TABLE game_screenshots ADD COLUMN takenAt INTEGER;")?;
+    }
+    if let Err(e) = fill_from_names(db, now_ms()) {
+        log::warn!("Could not date earlier screenshots from their names: {e:#}");
+    }
+    Ok(())
+}
+
+/// Sets `takenAt` for rows without one whose stored original path has a timestamp in its name.
+/// Never overwrites a value.
+fn fill_from_names(db: &Connection, now: i64) -> Result<usize> {
+    let rows: Vec<(String, String)> = db
+        .prepare("SELECT id,originalPath FROM game_screenshots WHERE takenAt IS NULL AND originalPath IS NOT NULL")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut filled = 0;
+    for (id, path) in rows {
+        if let Some(ms) = crate::taken::of_original_path(&path, now) {
+            filled += db.execute(
+                "UPDATE game_screenshots SET takenAt=?1 WHERE id=?2 AND takenAt IS NULL",
+                params![ms, id],
+            )?;
+        }
+    }
+    Ok(filled)
+}
+
 fn read_row(row: &rusqlite::Row) -> rusqlite::Result<Screenshot> {
     let file: String = row.get("file")?;
     Ok(Screenshot {
@@ -288,6 +329,8 @@ fn read_row(row: &rusqlite::Row) -> rusqlite::Result<Screenshot> {
         width: row.get::<_, i64>("width")?.clamp(0, MAX_DIMENSION as i64) as u32,
         height: row.get::<_, i64>("height")?.clamp(0, MAX_DIMENSION as i64) as u32,
         added_at: row.get("addedAt")?,
+        // A library whose table has no such column (hand-made in a test) reads as unknown.
+        taken_at: row.get::<_, Option<i64>>("takenAt").unwrap_or(None),
         source: row.get("source")?,
         missing: false,
     })
@@ -328,6 +371,7 @@ pub enum Stored {
 
 /// Stores a prepared picture for a game. A picture the game already has is not stored twice,
 /// but its file is written back when it has gone missing.
+#[allow(clippy::too_many_arguments)]
 pub fn store(
     conn: &Connection,
     root: &Path,
@@ -336,9 +380,17 @@ pub fn store(
     source: &str,
     original: Option<&Path>,
     added_at: i64,
+    taken_at: Option<i64>,
 ) -> Result<Stored> {
     if db::get_game(conn, game_id)?.is_none() {
         bail!("Game not found.");
+    }
+    // A picture the game already has gets its date when it has none; one that is set stays.
+    if let Some(taken) = taken_at {
+        conn.execute(
+            "UPDATE game_screenshots SET takenAt=?1 WHERE gameId=?2 AND hash=?3 AND takenAt IS NULL",
+            params![taken, game_id, picture.hash],
+        )?;
     }
     let existing: Option<String> = conn
         .query_row(
@@ -365,7 +417,7 @@ pub fn store(
     write_atomic(root, &dir, &file, &picture.bytes)?;
     let source = if source == "steam" { "steam" } else { "user" };
     conn.execute(
-        "INSERT INTO game_screenshots(id,gameId,file,hash,width,height,addedAt,source,originalPath) VALUES(?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO game_screenshots(id,gameId,file,hash,width,height,addedAt,source,originalPath,takenAt) VALUES(?,?,?,?,?,?,?,?,?,?)",
         params![
             uuid::Uuid::new_v4().to_string(),
             game_id,
@@ -376,6 +428,7 @@ pub fn store(
             added_at,
             source,
             original.map(|p| p.to_string_lossy().chars().take(4096).collect::<String>()),
+            taken_at,
         ],
     )?;
     Ok(Stored::Added)
@@ -408,6 +461,8 @@ pub fn add_files(
                 continue;
             }
         };
+        // From the name, else the modified time of the file just read (a regular file).
+        let taken_at = crate::taken::of_file(path, base);
         // Later files in one pick sort first, as if added one after another.
         match store(
             &db.lock(),
@@ -417,6 +472,7 @@ pub fn add_files(
             source,
             Some(path),
             base + index as i64,
+            taken_at,
         ) {
             Ok(Stored::Added) => result.added += 1,
             Ok(Stored::Duplicate) => result.duplicates += 1,
@@ -1190,6 +1246,160 @@ mod tests {
         assert!(db::get_game(&db.lock(), "steam:1").unwrap().is_some());
     }
 
+    fn set_modified(path: &Path, secs: u64) {
+        let f = std::fs::File::options().write(true).open(path).unwrap();
+        f.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
+            .unwrap();
+    }
+
+    fn taken(db: &Db, root: &Path, game: &str) -> Vec<Option<i64>> {
+        let mut shots = list(&db.lock(), root, game).unwrap();
+        shots.sort_by_key(|s| s.added_at);
+        shots.into_iter().map(|s| s.taken_at).collect()
+    }
+
+    #[test]
+    fn the_date_taken_comes_from_the_name_then_the_modified_time_never_from_our_copy() {
+        let src = TempDir::new();
+        let root = TempDir::new();
+        let db = library(&["g1"]);
+        let named = write(
+            &src.0,
+            "20240131123456_1.png",
+            &encode(8, 4, 1, image::ImageFormat::Png),
+        );
+        set_modified(&named, 1_600_000_000);
+        let plain = write(
+            &src.0,
+            "plain.png",
+            &encode(8, 4, 2, image::ImageFormat::Png),
+        );
+        set_modified(&plain, 1_600_000_000);
+        let future = write(
+            &src.0,
+            "future.png",
+            &encode(8, 4, 3, image::ImageFormat::Png),
+        );
+        set_modified(&future, 4_000_000_000);
+        let ancient = write(
+            &src.0,
+            "ancient.png",
+            &encode(8, 4, 4, image::ImageFormat::Png),
+        );
+        set_modified(&ancient, 300_000_000);
+        let r = add_files(&db, &root.0, "g1", &[named, plain, future, ancient], "user").unwrap();
+        assert_eq!(r.added, 4);
+        let by_added = taken(&db, &root.0, "g1");
+        let name_time = crate::taken::from_name("20240131123456_1.png", now_ms());
+        assert!(name_time.is_some());
+        // Name first (not the modified time), then the modified time, else unknown.
+        assert_eq!(by_added, [name_time, Some(1_600_000_000_000), None, None]);
+        // The time we stored our copy is never the date taken.
+        for s in &r.screenshots {
+            assert_ne!(s.taken_at, Some(s.added_at));
+        }
+        // The JSON field.
+        let json = serde_json::to_value(&r.screenshots).unwrap();
+        let values: Vec<_> = json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["takenAt"].clone())
+            .collect();
+        assert!(values.iter().any(|v| v.is_null()));
+        assert!(values.iter().any(|v| v.as_i64() == Some(1_600_000_000_000)));
+    }
+
+    #[test]
+    fn adding_a_picture_again_fills_a_missing_date_and_never_overwrites_one() {
+        let src = TempDir::new();
+        let root = TempDir::new();
+        let db = library(&["g1"]);
+        let bytes = encode(8, 4, 1, image::ImageFormat::Png);
+        let first = write(&src.0, "first.png", &bytes);
+        set_modified(&first, 1_600_000_000);
+        add_files(&db, &root.0, "g1", &[first], "user").unwrap();
+        assert_eq!(taken(&db, &root.0, "g1"), [Some(1_600_000_000_000)]);
+        // A duplicate with another date does not replace it.
+        let named = write(&src.0, "20240131123456.png", &bytes);
+        let r = add_files(&db, &root.0, "g1", std::slice::from_ref(&named), "user").unwrap();
+        assert_eq!(r.duplicates, 1);
+        assert_eq!(taken(&db, &root.0, "g1"), [Some(1_600_000_000_000)]);
+        // Without a date it is filled in by a duplicate...
+        db.lock()
+            .execute("UPDATE game_screenshots SET takenAt=NULL", [])
+            .unwrap();
+        add_files(&db, &root.0, "g1", std::slice::from_ref(&named), "user").unwrap();
+        assert_eq!(
+            taken(&db, &root.0, "g1"),
+            [crate::taken::from_name("20240131123456.png", now_ms())]
+        );
+        // ...and by a restore of a missing file.
+        db.lock()
+            .execute("UPDATE game_screenshots SET takenAt=NULL", [])
+            .unwrap();
+        for f in files_in(&root.0) {
+            std::fs::remove_file(root.0.join(f)).unwrap();
+        }
+        let r = add_files(&db, &root.0, "g1", &[named], "user").unwrap();
+        assert_eq!(r.restored, 1);
+        assert!(taken(&db, &root.0, "g1")[0].is_some());
+    }
+
+    #[test]
+    fn earlier_libraries_get_the_column_and_dates_from_names_without_touching_disk() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE game_screenshots(id TEXT PRIMARY KEY,gameId TEXT NOT NULL,file TEXT NOT NULL,hash TEXT NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,addedAt INTEGER NOT NULL,source TEXT NOT NULL DEFAULT 'user',originalPath TEXT,UNIQUE(gameId,hash));
+             INSERT INTO game_screenshots(id,gameId,file,hash,width,height,addedAt,source,originalPath) VALUES
+              ('a','g','d/a.png','ha',1,1,5,'steam','\\\\offline-nas\\share\\Steam\\570\\screenshots\\20240131123456_1.jpg'),
+              ('b','g','d/b.png','hb',1,1,6,'user','Z:\\Pictures\\holiday.png'),
+              ('c','g','d/c.png','hc',1,1,7,'user',NULL);",
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let read = |id: &str| -> (Option<i64>, i64, String) {
+            conn.query_row(
+                "SELECT takenAt,addedAt,file FROM game_screenshots WHERE id=?",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+        };
+        let want = crate::taken::from_name("20240131123456_1.jpg", now_ms());
+        assert!(want.is_some());
+        assert_eq!(read("a"), (want, 5, "d/a.png".to_string()));
+        assert_eq!(read("b"), (None, 6, "d/b.png".to_string()));
+        assert_eq!(read("c"), (None, 7, "d/c.png".to_string()));
+        // Idempotent, and a value that is set is never replaced.
+        conn.execute("UPDATE game_screenshots SET takenAt=42 WHERE id='a'", [])
+            .unwrap();
+        migrate(&conn).unwrap();
+        assert_eq!(read("a").0, Some(42));
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM game_screenshots", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 3);
+    }
+
+    #[test]
+    fn the_date_taken_follows_the_row_when_games_are_linked_or_removed() {
+        let src = TempDir::new();
+        let root = TempDir::new();
+        let db = library(&["keep", "other"]);
+        let p = write(
+            &src.0,
+            "20240131123456_1.png",
+            &encode(6, 6, 1, image::ImageFormat::Png),
+        );
+        add_files(&db, &root.0, "other", &[p], "user").unwrap();
+        let before = taken(&db, &root.0, "other");
+        assert!(before[0].is_some());
+        db::merge_games(&mut db.lock(), "keep", "other").unwrap();
+        assert_eq!(taken(&db, &root.0, "keep"), before);
+        db::remove_game(&db.lock(), "keep").unwrap();
+        assert!(taken(&db, &root.0, "keep").is_empty());
+    }
     #[test]
     fn the_cover_cache_sweep_leaves_screenshots_alone() {
         let data = TempDir::new();

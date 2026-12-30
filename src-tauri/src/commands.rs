@@ -601,6 +601,10 @@ pub async fn backup_export(
                 .filter(|launchers| !launchers.is_empty()),
             game_links: Some(crate::links::backup_records(&conn).map_err(err)?)
                 .filter(|links| !links.is_empty()),
+            game_achievement_sources: Some(
+                crate::achievements::export_sources(&conn).map_err(err)?,
+            )
+            .filter(|sources| !sources.is_empty()),
         }
     };
     std::fs::write(&path, serde_json::to_string_pretty(&backup).map_err(err)?).map_err(err)?;

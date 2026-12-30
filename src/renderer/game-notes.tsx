@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Star, Trash2 } from 'lucide-react'
 import { coverUrl } from './lobby-api'
 import { MAX_MEMORY_CHARS, MAX_NOTES_CHARS } from '../shared/notes-types'
 import type { GameMemory, GameNotes } from '../shared/notes-types'
-import type { Screenshot } from '../shared/types'
+import type { Achievement, Screenshot } from '../shared/types'
+import { ACHIEVEMENT_LIMIT, SHOT_LIMIT, buildTimeline, filterTimeline, kindsPresent, limitDays, limitItems, shotCaption, shotMoment, takenDay, timelineCounts, timelinePictures, type TimelineFilter } from '../shared/memories'
+import { Icon as AchievementIcon } from './achievements'
+import { Lightbox, type LightboxImage } from './igdb-details'
+import { formatTime } from './format'
 import './game-notes.css'
 
 const empty: GameNotes = { rating: null, notes: '', updatedAt: 0, memories: [] }
@@ -72,7 +76,8 @@ export function YourScore({ gameId }: { gameId: string }) {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-export function GameNotesSection({ gameId, shots }: { gameId: string; shots: Screenshot[] }) {
+/** `otherAccount`: the achievements were unlocked on another Steam account on this PC, and say so. */
+export function GameNotesSection({ gameId, shots, achievements, otherAccount }: { gameId: string; shots: Screenshot[]; achievements: Achievement[]; otherAccount: boolean }) {
   const { data, setData, loaded } = useGameNotes(gameId)
   const [text, setText] = useState('')
   const [state, setState] = useState<SaveState>('idle')
@@ -116,21 +121,48 @@ export function GameNotesSection({ gameId, shots }: { gameId: string; shots: Scr
       <span>{text.length} / {MAX_NOTES_CHARS}</span>
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
-    <Memories gameId={gameId} memories={data.memories} shots={shots} onData={setData} />
+    <Memories gameId={gameId} memories={data.memories} shots={shots} achievements={achievements} otherAccount={otherAccount} onData={setData} />
   </section>
 }
 
-function Memories({ gameId, memories, shots, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; onData(next: GameNotes): void }) {
+const FILTERS: Array<[TimelineFilter, string]> = [['all', 'All'], ['written', 'Written'], ['achievements', 'Achievements'], ['screenshots', 'Screenshots']]
+
+function Memories({ gameId, memories, shots, achievements, otherAccount, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; achievements: Achievement[]; otherAccount: boolean; onData(next: GameNotes): void }) {
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const [date, setDate] = useState(todayIso())
+  const [dateTouched, setDateTouched] = useState(false)
   const [text, setText] = useState('')
   const [shotId, setShotId] = useState('')
   const [error, setError] = useState('')
-  useEffect(() => { setEditing(null); setError('') }, [gameId])
+  const [filter, setFilter] = useState<TimelineFilter>('all')
+  const [allDays, setAllDays] = useState(false)
+  const [openParts, setOpenParts] = useState<ReadonlySet<string>>(() => new Set())
+  const [viewer, setViewer] = useState<string | null>(null)
+  useEffect(() => { setEditing(null); setError(''); setFilter('all'); setAllDays(false); setOpenParts(new Set()); setViewer(null) }, [gameId])
+
+  // Written memories plus achievements and screenshots, worked out again whenever any of them changes.
+  const timeline = useMemo(() => buildTimeline(memories, shots, achievements), [memories, shots, achievements])
+  const counts = useMemo(() => timelineCounts(timeline), [timeline])
+  const showFilter = kindsPresent(counts) > 1
+  const active: TimelineFilter = showFilter ? filter : 'all'
+  const filtered = useMemo(() => filterTimeline(timeline, active), [timeline, active])
+  const days = limitDays(filtered, allDays)
+  const pictures = useMemo(() => timelinePictures(filtered), [filtered])
+  const lightboxImages: LightboxImage[] = useMemo(() => pictures.map(shot => ({ full: shot.src, alt: 'Screenshot', igdb: false, caption: shotCaption(shot) })), [pictures])
+  const viewerIndex = viewer ? pictures.findIndex(shot => shot.id === viewer) : -1
+  const closeViewer = useCallback(() => setViewer(null), [])
+  const togglePart = (key: string) => setOpenParts(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
 
   const open = (memory?: GameMemory) => {
     setEditing(memory ? memory.id : 'new')
-    setDate(memory?.date ?? todayIso()); setText(memory?.text ?? ''); setShotId(memory?.screenshotId ?? ''); setError('')
+    setDate(memory?.date ?? todayIso()); setDateTouched(false); setText(memory?.text ?? ''); setShotId(memory?.screenshotId ?? ''); setError('')
+  }
+  // A screenshot picked for a new memory sets its date to the day the picture was taken, unless the date was already chosen.
+  const pickShot = (id: string) => {
+    setShotId(id)
+    const shot = shots.find(item => item.id === id)
+    const day = shot ? takenDay(shot) : null
+    if (editing === 'new' && !dateTouched && day) setDate(day)
   }
   const submit = () => {
     if (!text.trim()) { setError('Write something first.'); return }
@@ -141,7 +173,7 @@ function Memories({ gameId, memories, shots, onData }: { gameId: string; memorie
   const remove = (memory: GameMemory) => {
     window.lobby.notes.deleteMemory(gameId, memory.id).then(onData).catch(e => setError(errorText(e)))
   }
-  const shotLabel = (shot: Screenshot, index: number) => `Screenshot ${index + 1} · ${new Date(shot.addedAt).toLocaleDateString()}`
+  const shotLabel = (shot: Screenshot, index: number) => `Screenshot ${index + 1} · ${shotMoment(shot).taken ? 'taken' : 'added'} ${new Date(shotMoment(shot).at).toLocaleDateString()}`
 
   return <div className="yn-memories">
     <div className="yn-memories-head">
@@ -149,10 +181,10 @@ function Memories({ gameId, memories, shots, onData }: { gameId: string; memorie
       {editing === null && <button className="secondary-button yn-add" onClick={() => open()}>Add memory</button>}
     </div>
     {editing !== null && <form className="yn-form" onSubmit={event => { event.preventDefault(); submit() }}>
-      <label>Date<input type="date" value={date} min="1970-01-01" max="2200-12-31" required onChange={event => setDate(event.target.value)} /></label>
+      <label>Date<input type="date" value={date} min="1970-01-01" max="2200-12-31" required onChange={event => { setDate(event.target.value); setDateTouched(true) }} /></label>
       <label>What happened<textarea value={text} maxLength={MAX_MEMORY_CHARS} rows={3} autoFocus onChange={event => setText(event.target.value)} /></label>
       {shots.length > 0 && <label>Screenshot
-        <select value={shotId} onChange={event => setShotId(event.target.value)}>
+        <select value={shotId} onChange={event => pickShot(event.target.value)}>
           <option value="">None</option>
           {shots.map((shot, i) => <option key={shot.id} value={shot.id}>{shotLabel(shot, i)}</option>)}
         </select>
@@ -164,19 +196,53 @@ function Memories({ gameId, memories, shots, onData }: { gameId: string; memorie
       </div>
     </form>}
     {editing === null && error && <div className="form-error" role="alert">{error}</div>}
-    {memories.length === 0 && editing === null && <div className="gp-empty">No memories yet. Jot down a moment worth remembering.</div>}
-    <ul className="yn-list">
-      {memories.map(memory => {
-        const shot = memory.screenshotId ? shots.find(item => item.id === memory.screenshotId) : undefined
-        return <li key={memory.id}>
-          {shot && !shot.missing && <img className="yn-thumb" src={coverUrl(shot.src)} alt="Linked screenshot" loading="lazy" />}
-          <div className="yn-body"><b>{formatMemoryDate(memory.date)}</b><p>{memory.text}</p></div>
-          <div className="yn-row-actions">
-            <button className="gp-icon" title="Edit memory" aria-label="Edit memory" onClick={() => open(memory)}><Pencil size={16} /></button>
-            <button className="gp-icon" title="Delete memory" aria-label="Delete memory" onClick={() => remove(memory)}><Trash2 size={16} /></button>
-          </div>
+    {timeline.length === 0 && editing === null && <div className="gp-empty">Nothing here yet. Write down a moment worth remembering. Achievements you unlock and screenshots you add show up here by the day.</div>}
+    {showFilter && <div className="segmented yn-filter" role="group" aria-label="Show in memories">
+      {FILTERS.filter(([id]) => id === 'all' || counts[id] > 0).map(([id, label]) =>
+        <button key={id} type="button" className={active === id ? 'active' : ''} aria-pressed={active === id} onClick={() => { setFilter(id); setAllDays(false) }}>{label}</button>)}
+    </div>}
+    {days.length > 0 && <ol className="yn-days">
+      {days.map(entry => {
+        const ach = limitItems(entry.achievements, openParts.has(entry.day + ':a'), ACHIEVEMENT_LIMIT)
+        const shotsShown = limitItems(entry.screenshots, openParts.has(entry.day + ':s'), SHOT_LIMIT)
+        return <li key={entry.day} className="yn-day">
+          <h4 className="yn-day-head">{formatMemoryDate(entry.day)}</h4>
+          <ul className="yn-list">
+            {entry.written.map(({ memory, shot }) => <li key={'w' + memory.id}>
+              {shot && <button type="button" className="yn-thumb-open" aria-label={'Open linked screenshot. ' + shotCaption(shot)} onClick={() => setViewer(shot.id)}><img className="yn-thumb" src={coverUrl(shot.src)} alt="" loading="lazy" decoding="async" /></button>}
+              <div className="yn-body"><p>{memory.text}</p>{shot && <small className="yn-caption">{shotCaption(shot)}</small>}</div>
+              <div className="yn-row-actions">
+                <button className="gp-icon" title="Edit memory" aria-label="Edit memory" onClick={() => open(memory)}><Pencil size={16} /></button>
+                <button className="gp-icon" title="Delete memory" aria-label="Delete memory" onClick={() => remove(memory)}><Trash2 size={16} /></button>
+              </div>
+            </li>)}
+            {ach.shown.map(({ achievement, at }) => <li key={'a' + achievement.id} className="yn-ach">
+              <AchievementIcon key={achievement.icon ?? ''} src={achievement.icon} locked={false} masked={false} />
+              <div className="yn-body">
+                <b>{otherAccount ? 'Unlocked on another Steam account at ' : 'Achievement unlocked at '}{formatTime(at)}</b>
+                <p className="yn-ach-name">{achievement.name}</p>
+                {achievement.description && <small className="yn-caption">{achievement.description}</small>}
+              </div>
+            </li>)}
+            {ach.more > 0 && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>Show {ach.more} more achievements</button></li>}
+            {openParts.has(entry.day + ':a') && entry.achievements.length > ACHIEVEMENT_LIMIT && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>Show fewer achievements</button></li>}
+            {shotsShown.shown.length > 0 && <li className="yn-shots">
+              <ul className="yn-thumbs">
+                {shotsShown.shown.map(({ shot, at, taken }) => <li key={shot.id}>
+                  <button type="button" className="yn-thumb-open" aria-label={'Open screenshot. ' + shotCaption(shot)} onClick={() => setViewer(shot.id)}>
+                    <img className="yn-shot" src={coverUrl(shot.src)} alt="" loading="lazy" decoding="async" onError={event => event.currentTarget.closest('li')?.setAttribute('hidden', '')} />
+                  </button>
+                  <small>{taken ? 'Taken ' : 'Added '}{formatTime(at)}</small>
+                </li>)}
+              </ul>
+              {shotsShown.more > 0 && <button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':s')}>Show {shotsShown.more} more screenshots</button>}
+              {openParts.has(entry.day + ':s') && entry.screenshots.length > SHOT_LIMIT && <button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':s')}>Show fewer screenshots</button>}
+            </li>}
+          </ul>
         </li>
       })}
-    </ul>
+    </ol>}
+    {filtered.length > days.length || (allDays && filtered.length > 5) ? <button type="button" className="secondary-button yn-more-days" aria-expanded={allDays} onClick={() => setAllDays(value => !value)}>{allDays ? 'Show fewer days' : 'Show all ' + filtered.length + ' days'}</button> : null}
+    {viewerIndex >= 0 && <Lightbox images={lightboxImages} index={viewerIndex} onIndex={index => setViewer(pictures[index]?.id ?? null)} onClose={closeViewer} />}
   </div>
 }

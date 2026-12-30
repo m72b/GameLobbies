@@ -537,6 +537,10 @@ pub struct Tick {
     pub running_changed: bool,
     /// Stored playtime changed: emit `library:changed`.
     pub library_changed: bool,
+    /// Games whose played session (one that was stored) ended because the game stopped, not
+    /// because tracking was turned off or the game was merged: Steam's achievement progress
+    /// may have changed (chievements::after_sessions).
+    pub ended: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -676,6 +680,9 @@ impl Sessions {
                 (Some(exe), Some(run)) if now - run.last_seen_at > EXIT_GRACE_MS => {
                     // Gone longer than the grace period (or the PC slept): a new session.
                     close(run, &mut tick);
+                    if run.session_id.is_some() {
+                        tick.ended.push(game_id.clone());
+                    }
                     *run = Run::new(now, exe);
                     tick.running_changed = true;
                     true
@@ -692,6 +699,9 @@ impl Sessions {
                 (None, Some(run)) => {
                     if now - run.last_seen_at > EXIT_GRACE_MS {
                         close(run, &mut tick);
+                        if run.session_id.is_some() {
+                            tick.ended.push(game_id.clone());
+                        }
                         tick.running_changed = true;
                         false
                     } else {
@@ -1121,6 +1131,11 @@ async fn poll(app: &AppHandle, last_emit: &mut i64) {
     if tick.running_changed || (!snapshot.is_empty() && now - *last_emit >= HEARTBEAT_MS) {
         *last_emit = now;
         let _ = app.emit("tracking:changed", &snapshot);
+    }
+    // A finished session may have unlocked achievements: refresh them in the background (never
+    // waits for Steam here).
+    if !tick.ended.is_empty() {
+        crate::achievements::after_sessions(app, tick.ended);
     }
 }
 
@@ -1570,6 +1585,56 @@ mod tests {
         let t = s.tick(T0 + 40_000, &seen(&[]), &on());
         assert!(t.effects.is_empty() && t.running_changed && !t.library_changed);
         assert!(s.is_empty());
+    }
+
+    #[test]
+    fn ended_lists_games_whose_stored_session_stopped() {
+        let mut s = Sessions::default();
+        s.tick(T0, &seen(&["a", "b", "short"]), &on());
+        s.tick(T0 + 12_000, &seen(&["a", "b"]), &on());
+        s.set_session_id("a", T0, 1);
+        s.set_session_id("b", T0, 2);
+        // Still running, or gone inside the grace period: nothing ended.
+        assert!(s
+            .tick(T0 + 14_000, &seen(&["a", "b"]), &on())
+            .ended
+            .is_empty());
+        assert!(s.tick(T0 + 20_000, &seen(&[]), &on()).ended.is_empty());
+        // Only `a` comes back; `b` is closed after the grace period. `short` never stored a
+        // session, so it is not listed.
+        s.tick(T0 + 22_000, &seen(&["a"]), &on());
+        let t = s.tick(T0 + 50_000, &seen(&["a"]), &on());
+        assert_eq!(t.ended, ["b"]);
+        // Switching tracking off is not the game stopping.
+        let t = s.stop_all();
+        assert!(!t.effects.is_empty() && t.ended.is_empty());
+
+        // Nor is an excluded game or a merge.
+        let mut s = Sessions::default();
+        s.tick(T0, &seen(&["a", "c"]), &on());
+        s.tick(T0 + 12_000, &seen(&["a", "c"]), &on());
+        s.set_session_id("a", T0, 1);
+        s.set_session_id("c", T0, 3);
+        let excluded = Policy {
+            detect_external: true,
+            excluded: HashSet::from(["a".to_string()]),
+        };
+        let t = s.tick(T0 + 14_000, &seen(&["a", "c"]), &excluded);
+        assert!(!t.effects.is_empty() && t.ended.is_empty());
+        let mut s = Sessions::default();
+        s.tick(T0, &seen(&["a", "c"]), &on());
+        s.tick(T0 + 12_000, &seen(&["a", "c"]), &on());
+        s.set_session_id("c", T0, 3);
+        let t = s.merge("a", "c");
+        assert!(!t.effects.is_empty() && t.ended.is_empty());
+
+        // A session that stopped and started again after the grace period: the first one ended.
+        let mut s = Sessions::default();
+        s.tick(T0, &seen(&["a"]), &on());
+        s.tick(T0 + 12_000, &seen(&["a"]), &on());
+        s.set_session_id("a", T0, 1);
+        let t = s.tick(T0 + 12_000 + EXIT_GRACE_MS + 1, &seen(&["a"]), &on());
+        assert_eq!(t.ended, ["a"]);
     }
 
     #[test]

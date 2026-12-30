@@ -1318,6 +1318,7 @@ mod tests {
             play_sessions: None,
             launchers: None,
             game_links: None,
+            game_achievement_sources: None,
         };
         let value = serde_json::to_value(&backup).unwrap();
         assert!(value

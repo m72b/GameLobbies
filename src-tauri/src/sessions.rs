@@ -1459,6 +1459,7 @@ mod tests {
                 game_added: None,
                 play_sessions: Some(export_all(&conn).unwrap()),
                 game_links: None,
+                game_achievement_sources: None,
                 launchers: None,
             }
         };

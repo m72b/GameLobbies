@@ -484,6 +484,15 @@ pub struct Backup {
     /// (`links`). Optional: older backups don't have it (and older builds refuse it).
     #[serde(default, rename = "gameLinks", skip_serializing_if = "Option::is_none")]
     pub game_links: Option<Vec<crate::links::LinkRecord>>,
+    /// The Steam app a game's achievements are read from, where the user chose it
+    /// (`achievements`). Optional: older backups don't have it. The cached achievements
+    /// themselves are never backed up.
+    #[serde(
+        default,
+        rename = "gameAchievementSources",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub game_achievement_sources: Option<Vec<crate::achievements::SourceBackup>>,
 }
 
 /// One stored play session (`tracking_sessions`). `ended_at` is absent while it is in progress.

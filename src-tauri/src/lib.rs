@@ -20,6 +20,7 @@ macro_rules! legacy_github_repo {
 }
 
 mod accounts;
+mod achievements;
 mod applog;
 mod art;
 mod autostart;
@@ -60,6 +61,7 @@ mod stats;
 mod steam_owned;
 mod steamgriddb;
 mod storage;
+mod taken;
 mod theme;
 mod tracker;
 mod tray;
@@ -255,6 +257,7 @@ pub fn run() {
                 picks: Default::default(),
                 pending_launches: Default::default(),
                 accounts: accounts::AccountsState::new(fresh_install),
+                achievements: Default::default(),
             });
             scan::configure_schedule(app.handle(), hours);
             tracker::start(app.handle());
@@ -375,6 +378,10 @@ pub fn run() {
             notes::input_get,
             notes::input_save,
             notes::input_refresh,
+            achievements::achievements_get,
+            achievements::achievements_refresh,
+            achievements::achievements_set_source,
+            achievements::achievements_clear_source,
             steam_owned::steam_owned_status,
             steam_owned::steam_owned_save,
             steam_owned::steam_owned_remove,

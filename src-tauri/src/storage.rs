@@ -926,6 +926,7 @@ mod tests {
             game_added: Some(all_added(&conn).unwrap()),
             play_sessions: None,
             game_links: None,
+            game_achievement_sources: None,
             launchers: None,
         };
         let text = serde_json::to_value(&backup).unwrap();

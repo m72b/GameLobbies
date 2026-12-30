@@ -11,6 +11,8 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Linked games, versions and launch options](#linked-games-versions-and-launch-options)
 - [Launch options](#launch-options)
 - [Play session history](#play-session-history)
+- [Steam achievements](#steam-achievements)
+- [Memories timeline](#memories-timeline)
 - [Statistics](#statistics)
 - [Themes](#themes)
 - [Extensions](#extensions)
@@ -278,6 +280,36 @@ Every tracked session (game, start, end, duration and whether it was launched fr
 - **Journal.** Each session can have a short note (up to 2,000 characters) and screenshots you added to the game.
 - **Share.** **Share session** builds a plain-text or Markdown summary (game, date, start and end, duration, store or emulator and system, note) to copy or save through a Save dialog, and can open a Backloggd search for the game in your browser. Nothing leaves your PC unless you copy, save or open a link.
 - **Storage and backups.** History, notes and screenshot links are stored in the local library database in the app data folder (see [Local data](#local-data)). Library backups include finished sessions and their notes; importing a backup restores them for games in the library and skips sessions you already have.
+
+## Steam achievements
+
+The **Achievements** section on a game's page shows the game's official Steam achievements: icon, name, description, whether you unlocked it and when, and the share of players who have it (when Steam reports one). At the top you see how many you unlocked, the completion percentage and a progress bar. The list starts with the first eight; **Show all** expands it, and a filter (**All**, **Unlocked**, **Locked**) appears for longer lists. Unlocked achievements come first, newest first, then the locked ones in the game's own order.
+
+- **What you need.** The Steam Web API key and SteamID64 from [Steam games you own but haven't installed](#steam-games-you-own-but-havent-installed), and your Steam profile's **Game details** set to **Public**. Without them the section says what is missing and opens **Settings → API keys**. If the profile is private, GameLobbies can still show the achievement list, and your progress only when the Steam app on this PC has it.
+- **Hidden achievements.** A hidden achievement that is still locked shows only "Hidden achievement"; its name, description and icon are not shown. **Reveal** shows one when you want to see it. They show normally once unlocked.
+- **When it refreshes.** The last result is kept on your PC and shown at once. It is checked with Steam when the page opens (at most every 15 minutes per game) and after a play session ends. **Refresh** checks right away. If Steam can't be reached, the key is rejected or Steam asks you to wait, the last saved data stays on screen with the reason and its date.
+- **Borrowed games.** Steam's online service does not share progress for some games you play through family sharing, even with a public profile. Whenever Steam has no progress for you online, GameLobbies looks at what the Steam app saved on this PC (read only). If your account never ran the game here but another Steam account did, that account's progress is shown, and both the section and **Memories** say it is from another account.
+- **Games from Steam** use their Steam App ID automatically.
+- **Games from outside Steam.** For a game you own elsewhere, or a copy installed from somewhere else, choose **Link to Steam** and enter its Steam App ID or the address of its Steam store page. The App ID is the number after `/app/` in that address, for example `620` in `store.steampowered.com/app/620`. **Change Steam App ID** at the bottom of the section changes it, and **Remove link** removes a link you made.
+- **What linking does not do.** It only shows the achievements Steam defines for that game. It doesn't change how the game launches, and it doesn't unlock anything. Progress always comes from Steam: a copy played outside Steam doesn't record achievements on Steam, so they stay locked, and the section says Steam has no recorded progress.
+
+The key stays in the backend, encrypted for your Windows user; the page never sees it.
+
+Achievements you unlocked also show up in the game's [Memories](#memories-timeline), on the day Steam says you unlocked them. An achievement without an unlock date from Steam isn't listed there.
+
+## Memories timeline
+
+**Memories** on a game's page is one timeline, newest day first, with a heading for each day in your local time. A day can hold three kinds of entries:
+
+- **Written memories** that you add with **Add memory**. You can edit or delete these, and link one of the game's screenshots to it.
+- **Achievements** you unlocked that day, with icon, name, description and time. They come from Steam (see [Steam achievements](#steam-achievements)) and only appear with an unlock date.
+- **Screenshots** of the game, as thumbnails with when they were taken. Click one to open it in the picture viewer, which also shows when it was taken.
+
+Achievements and screenshots are shown from data GameLobbies already has. They are never saved as memories, can't be edited or deleted there, and update by themselves when you refresh achievements or remove a screenshot. A screenshot that is linked to a written memory shows with that memory and isn't listed again. Pictures whose file is missing are left out.
+
+The date of a screenshot comes from its file name when it has a date in it (for example a Steam or Windows capture name), or else from the file's own date. When neither is known it says **Added** with the day it was added to GameLobbies instead of **Taken**. When you pick a screenshot for a new memory and haven't changed the date yet, the date becomes the day the picture was taken.
+
+**All**, **Written**, **Achievements** and **Screenshots** filter the timeline when it has more than one kind. The first five days show, with **Show all** for the rest. Within a day, long lists are cut to 6 achievements and 8 screenshots, with **Show more** to expand them.
 
 ## Statistics
 

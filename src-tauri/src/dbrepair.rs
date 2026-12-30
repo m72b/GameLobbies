@@ -105,8 +105,8 @@ pub fn open_source(path: &Path, ignore_wal: bool) -> Result<Connection> {
 pub struct RepairOptions {
     /// Read the main file alone and ignore its `-wal` (see [`open_source`]).
     pub ignore_wal: bool,
-    /// Leave `cover_cache`, `game_metadata` and `wikimedia_match` empty; they are refilled from
-    /// the network.
+    /// Leave `cover_cache`, `game_metadata`, `wikimedia_match` and `achievement_cache` empty;
+    /// they are refilled from the network.
     pub drop_caches: bool,
     /// The screenshots folder: `game_screenshots` rows are rebuilt for files no row refers to.
     pub screenshots_dir: Option<PathBuf>,
@@ -187,7 +187,12 @@ impl RepairReport {
     }
 }
 
-const CACHE_TABLES: &[&str] = &["cover_cache", "game_metadata", "wikimedia_match"];
+const CACHE_TABLES: &[&str] = &[
+    "cover_cache",
+    "game_metadata",
+    "wikimedia_match",
+    "achievement_cache",
+];
 
 #[derive(Debug, Clone)]
 struct Column {
@@ -321,6 +326,17 @@ fn plausible(table: &str, names: &[String], row: &Row, game_ids: &HashSet<String
                     Some(Value::Null) | None => true,
                     _ => false,
                 }
+        }
+        // Cached Steam answers: every JSON column must parse (an unreadable one is only a
+        // cache miss at runtime, but a damaged row is not worth keeping).
+        "achievement_cache" => {
+            ["definitions", "percents", "progress"]
+                .iter()
+                .all(|column| match get(column) {
+                    Some(Value::Text(j)) => serde_json::from_str::<serde_json::Value>(j).is_ok(),
+                    Some(Value::Null) | None => true,
+                    _ => false,
+                })
         }
         "game_screenshots" => {
             let (Some(game), Some(file), Some(hash)) = (text("gameId"), text("file"), text("hash"))
@@ -1046,10 +1062,17 @@ mod tests {
             )
             .unwrap();
         }
+        conn.execute(
+            "INSERT INTO achievement_cache(provider,externalId,definitions,definitionsAt) VALUES('steam','570','[]',1)",
+            [],
+        )
+        .unwrap();
         for seed in 0..3u8 {
             let picture = crate::screenshots::prepare(png(seed)).unwrap();
-            crate::screenshots::store(&conn, &shots, "custom:1", &picture, "user", None, 1000)
-                .unwrap();
+            crate::screenshots::store(
+                &conn, &shots, "custom:1", &picture, "user", None, 1000, None,
+            )
+            .unwrap();
         }
         drop(conn);
         drop(db);
@@ -1150,6 +1173,7 @@ mod tests {
         assert_eq!(sha(&file), before, "the source is never written");
         assert_eq!(count(&dest, "games"), GAMES as i64);
         assert_eq!(count(&dest, "game_metadata"), GAMES as i64);
+        assert_eq!(count(&dest, "achievement_cache"), 1);
         let covers = report.table("cover_cache").unwrap();
         assert!(covers.damaged);
         assert!(covers.copied > 0 && covers.copied < COVERS, "{covers:?}");
@@ -1236,7 +1260,54 @@ mod tests {
         assert!(report.table("cover_cache").unwrap().dropped);
         assert_eq!(count(&dest, "cover_cache"), 0);
         assert_eq!(count(&dest, "game_metadata"), 0);
+        assert_eq!(count(&dest, "achievement_cache"), 0);
         assert_eq!(count(&dest, "games"), GAMES as i64);
+    }
+
+    #[test]
+    fn the_date_taken_survives_a_repair_and_a_known_good_copy_without_it_still_merges() {
+        let dir = TempDir::new();
+        let file = library(&dir.0);
+        let taken = |f: &Path| -> Vec<Option<i64>> {
+            open_source(f, false)
+                .unwrap()
+                .prepare("SELECT takenAt FROM game_screenshots ORDER BY id")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        rusqlite::Connection::open(&file)
+            .unwrap()
+            .execute("UPDATE game_screenshots SET takenAt=77", [])
+            .unwrap();
+        // A healthy library keeps the value through a repair.
+        let healthy = dir.0.join("healthy.sqlite");
+        repair_library(&file, &healthy, &RepairOptions::default()).unwrap();
+        assert_eq!(taken(&healthy), vec![Some(77); 3]);
+        // A known-good copy from before the column existed.
+        let good = dir.0.join("good.sqlite");
+        backup_to(&open_source(&file, false).unwrap(), &good).unwrap();
+        rusqlite::Connection::open(&good)
+            .unwrap()
+            .execute_batch("ALTER TABLE game_screenshots DROP COLUMN takenAt;")
+            .unwrap();
+        corrupt(&file);
+        let dest = dir.0.join("repaired.sqlite");
+        let report = repair_library(
+            &file,
+            &dest,
+            &RepairOptions {
+                screenshots_dir: Some(dir.0.join("screenshots")),
+                known_good: Some(good),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(report.healthy());
+        assert_eq!(report.table("game_screenshots").unwrap().from_backup, 3);
+        assert_eq!(taken(&dest), vec![None; 3]);
     }
 
     #[test]

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ImagePlus, MoreHorizontal, X } from 'lucide-react'
 import type { Game, IgdbMetadataView, Screenshot } from '../shared/types'
 import { isSteamGame } from '../shared/routes'
+import { shotCaption } from '../shared/memories'
 import { layoutWall, visualOrder, wallColumns, type Placement } from '../shared/wall'
 import { coverSrc, useCoverStatus } from './cover'
 import { Spinner } from './loading-image'
@@ -122,7 +123,7 @@ export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: Ig
   const ordered = [...order.map(index => visible[index]), ...all.slice(visible.length)]
   const cell = width > 0 ? Math.round(((width - (columns - 1) * 7) / columns) * 9 / 16) : 96
   const onAspect = useCallback((key: string, aspect: number) => setAspects(current => current[key] && Math.abs(current[key] - aspect) < 0.01 ? current : { ...current, [key]: aspect }), [])
-  const lightboxImages: LightboxImage[] = ordered.map(image => ({ full: image.full, alt: image.alt, igdb: image.igdb }))
+  const lightboxImages: LightboxImage[] = ordered.map(image => ({ full: image.full, alt: image.alt, igdb: image.igdb, caption: image.shot ? shotCaption(image.shot) : undefined }))
   const closeLightbox = useCallback(() => setOpen(null), [])
   const steam = isSteamGame(game)
 

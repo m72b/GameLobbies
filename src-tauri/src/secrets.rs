@@ -205,6 +205,11 @@ pub fn get_steam_owned_steam_id(state: &AppState) -> Result<Option<String>> {
     read(state, STEAM_OWNED_STEAM_ID, "Steam Web API")
 }
 
+/// The saved Steam Web API key, if any (achievements use it without the SteamID). Backend only.
+pub fn get_steam_owned_key(state: &AppState) -> Result<Option<String>> {
+    read(state, STEAM_OWNED_API_KEY, "Steam Web API")
+}
+
 /// The key and SteamID64, or `None` unless both are saved. Backend only; never sent to the
 /// renderer, logged or put in an error message.
 pub fn get_steam_owned_credentials(state: &AppState) -> Result<Option<(String, String)>> {
@@ -219,23 +224,53 @@ pub fn get_steam_owned_credentials(state: &AppState) -> Result<Option<(String, S
 
 /// Saves whichever values are non-empty; an empty field keeps the stored value (the form never
 /// shows saved values). Both inputs are validated before anything is written.
+///
+/// Every write tells `achievements` (also when a Steam sign-in saves the SteamID): remembered
+/// failures are forgotten, and a SteamID that differs from the saved one drops the cached
+/// progress, which belongs to the old account. That happens under the same database lock as the
+/// write, so a fetch can't store progress of the old account in between.
 pub fn set_steam_owned_credentials(state: &AppState, key: &str, steam_id: &str) -> Result<()> {
     let key = validate_steam_api_key(key)?;
     let id = validate_steam_id(steam_id)?;
-    if let Some(key) = key {
-        write(state, STEAM_OWNED_API_KEY, "Steam Web API", &key)?;
+    let seal_key = |key: &str| {
+        crate::platform::protect(key.as_bytes()).map_err(|_| {
+            anyhow!("Windows secure storage is unavailable; the Steam Web API key was not saved.")
+        })
+    };
+    let sealed_key = key.as_deref().map(seal_key).transpose()?;
+    let sealed_id = id
+        .as_deref()
+        .map(|id| {
+            crate::platform::protect(id.as_bytes()).map_err(|_| {
+                anyhow!("Windows secure storage is unavailable; the SteamID64 was not saved.")
+            })
+        })
+        .transpose()?;
+    // Read before the write lock below (reading locks the database too). A value that can't be
+    // read counts as a different account.
+    let previous_id = if id.is_some() {
+        get_steam_owned_steam_id(state).ok().flatten()
+    } else {
+        None
+    };
+    if sealed_key.is_none() && sealed_id.is_none() {
+        return Ok(());
     }
-    if let Some(id) = id {
-        let sealed = crate::platform::protect(id.as_bytes()).map_err(|_| {
-            anyhow!("Windows secure storage is unavailable; the SteamID64 was not saved.")
-        })?;
-        db::write_secret(&state.db.lock(), STEAM_OWNED_STEAM_ID, &sealed)?;
+    let account_changed = id.is_some() && previous_id != id;
+    let conn = state.db.lock();
+    crate::achievements::credentials_changed(&state.achievements, &conn, account_changed)?;
+    if let Some(sealed) = sealed_key {
+        db::write_secret(&conn, STEAM_OWNED_API_KEY, &sealed)?;
+    }
+    if let Some(sealed) = sealed_id {
+        db::write_secret(&conn, STEAM_OWNED_STEAM_ID, &sealed)?;
     }
     Ok(())
 }
 
 pub fn clear_steam_owned_credentials(state: &AppState) -> Result<()> {
     let conn = state.db.lock();
+    crate::achievements::credentials_changed(&state.achievements, &conn, true)?;
     db::delete_secret(&conn, STEAM_OWNED_API_KEY)?;
     db::delete_secret(&conn, STEAM_OWNED_STEAM_ID)
 }

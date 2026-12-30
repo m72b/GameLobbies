@@ -116,7 +116,7 @@ Three optional features use free keys that **you** create. They are stored on yo
 | --- | --- | --- |
 | Cover art, heroes and logos | A free [SteamGridDB API key](https://www.steamgriddb.com/profile/preferences/api) | **Settings → API keys** |
 | Game details, screenshots and time to beat | Your own [Twitch developer application](https://dev.twitch.tv/console) (Client ID and Client Secret) for IGDB | **Settings → API keys** |
-| Steam games you own but haven't installed, and Steam playtime | A free [Steam Web API key](https://steamcommunity.com/dev/apikey), with your Steam profile's game details set to Public | **Settings → API keys** |
+| Steam games you own but haven't installed, Steam playtime, and Steam achievements | A free [Steam Web API key](https://steamcommunity.com/dev/apikey), with your Steam profile's game details set to Public | **Settings → API keys** |
 
 Settings opens inside the main window (the gear in the side menu, or **Ctrl+,**; **Esc** goes back). **Settings → API keys** lists all three keys with what each unlocks and whether it is set; **Add keys** opens a side sheet with every key at once, with links and short steps. Keys you have set can be changed or removed there.
 
@@ -141,8 +141,8 @@ Each store can be turned off in **Settings → Libraries**.
 ## Privacy and data
 
 - Everything is stored locally in `%APPDATA%\app.gamelobby.desktop`: the library database, cached artwork, screenshots and logs.
-- GameLobbies only goes online for the features you use: store accounts you sign in to, SteamGridDB, IGDB, Wikidata, Wikipedia and Wikimedia Commons (unless turned off), the Steam artwork CDN, themes you add, and update checks on GitHub.
-- JSON backups include your games, settings, emulators, custom launchers and play history, but never API keys or store sign-ins.
+- GameLobbies only goes online for the features you use: store accounts you sign in to, the Steam Web API (your owned games, playtime and achievements, with your own key), SteamGridDB, IGDB, Wikidata, Wikipedia and Wikimedia Commons (unless turned off), the Steam artwork CDN, themes you add, and update checks on GitHub.
+- JSON backups include your games, settings, emulators, custom launchers, play history and the Steam App IDs you linked for achievements, but never API keys or store sign-ins.
 
 ### Data sources and terms
 

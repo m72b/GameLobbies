@@ -37,6 +37,26 @@
 .yn-body p{margin:4px 0 0;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
 .yn-row-actions{display:flex;gap:4px;flex:0 0 auto}
 
+/* Memories timeline: one block per local day. */
+.yn-filter{margin:0 0 12px;max-width:100%;flex-wrap:wrap}
+.yn-days{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:16px}
+.yn-day{content-visibility:auto;contain-intrinsic-size:auto 120px}
+.yn-day-head{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--text-2)}
+.yn-ach .yn-body b{display:block;margin-bottom:2px}
+.yn-ach-name{margin:0!important;font-size:14px!important;font-weight:500}
+.yn-caption{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.yn-thumb-open{flex:none;padding:0;border:0;background:transparent;border-radius:8px;line-height:0;cursor:pointer}
+.yn-thumb-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.yn-list .yn-more,.yn-list .yn-shots{display:block;background:transparent;border:0;padding:0}
+.yn-more .yn-link,.yn-shots>.yn-link{margin-top:4px;margin-right:12px}
+.yn-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.yn-thumbs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.yn-thumbs>li{display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:transparent;min-width:0}
+.yn-thumbs .yn-thumb-open{display:block;width:100%}
+.yn-shot{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--surface-2)}
+.yn-thumbs small{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.yn-more-days{height:32px;margin-top:12px;font-size:13px}
+
 .yn-fields{display:flex;flex-direction:column;gap:8px}
 .yn-badge{display:inline-flex;align-items:center;gap:8px;height:28px;font-size:12px;color:var(--text-2)}
 .yn-badge.full{color:var(--text)}

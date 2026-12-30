@@ -187,6 +187,11 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
     crate::sessions::migrate(db)?;
     // Wikidata matches and Commons image credits: added tables, no `user_version` change.
     crate::wikimedia::migrate(db)?;
+    // Steam achievements: a cache table and the user's manual app association, added tables,
+    // no `user_version` change.
+    crate::achievements::migrate(db)?;
+    // When each screenshot was taken: an added nullable column, filled from file names.
+    crate::screenshots::migrate(db)?;
     db.execute(
         "INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
         params!["app", serde_json::to_string(&Settings::default())?],
@@ -718,7 +723,7 @@ const LOCAL_ONLY_SOURCES: [&str; 6] = [
 /// Ids of games with a page customization (loaded once per reconcile).
 fn customized_game_ids(db: &Connection) -> Result<HashSet<String>> {
     let mut stmt = db
-        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>''")?;
+        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source")?;
     let ids = stmt
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -980,6 +985,7 @@ pub(crate) fn delete_game_rows(db: &Connection, id: &str) -> Result<()> {
         "DELETE FROM game_notes WHERE gameId=?",
         "DELETE FROM game_memories WHERE gameId=?",
         "DELETE FROM game_input WHERE gameId=?",
+        "DELETE FROM game_achievement_source WHERE gameId=?",
         "DELETE FROM game_shortcuts WHERE gameId=?",
         "DELETE FROM games WHERE id=?",
     ] {
@@ -1819,6 +1825,9 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     }
     if let Some(notes) = &backup.game_notes {
         crate::notes::restore_backup(&tx, notes, &parked)?;
+    }
+    if let Some(sources) = &backup.game_achievement_sources {
+        crate::achievements::restore_sources(&tx, sources, &parked)?;
     }
     let ids: Vec<&str> = backup.games.iter().map(|g| g.id.as_str()).collect();
     crate::storage::restore_added(&tx, &ids, backup.game_added.as_deref())?;
@@ -2889,6 +2898,7 @@ mod tests {
             game_added: None,
             play_sessions: None,
             game_links: None,
+            game_achievement_sources: None,
             launchers: None,
         };
         let text = serde_json::to_string(&backup).unwrap();
@@ -3023,6 +3033,7 @@ mod tests {
             game_added: None,
             play_sessions: None,
             game_links: None,
+            game_achievement_sources: None,
             launchers: None,
         })
         .unwrap();

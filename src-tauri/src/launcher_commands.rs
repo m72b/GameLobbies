@@ -1405,6 +1405,7 @@ mod tests {
             game_added: None,
             play_sessions: None,
             game_links: None,
+            game_achievement_sources: None,
             launchers: Some(all),
         };
         let json = serde_json::to_value(&backup).unwrap();

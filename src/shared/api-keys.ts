@@ -11,7 +11,7 @@ export const keyOrder: KeyId[] = ['steamgriddb', 'igdb', 'steam']
 export const keyInfo: Record<KeyId, { name: string; unlocks: string }> = {
   steamgriddb: { name: 'SteamGridDB API key', unlocks: 'Community cover art for games without a cover, plus hero and logo art on the game page.' },
   igdb: { name: 'IGDB (Twitch Client ID and Secret)', unlocks: 'Descriptions, genres, developers, publishers and ratings on the game page.' },
-  steam: { name: 'Steam Web API key and SteamID64', unlocks: 'Steam games you own but have not installed, listed under All.' }
+  steam: { name: 'Steam Web API key and SteamID64', unlocks: 'Steam games you own but have not installed, listed under All, plus Steam playtime and achievements.' }
 }
 
 export const sgdbSummary = (keySet: boolean): KeySummary => keySet ? { state: 'set', label: 'Key saved' } : { state: 'unset', label: 'No key set' }

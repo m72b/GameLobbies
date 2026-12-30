@@ -18,13 +18,14 @@ import { LauncherBlock } from './launcher-assign'
 import { ImageWall, useScreenshots } from './image-wall'
 import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
+import { AchievementsSection, useAchievements } from './achievements'
 import { SessionHistory } from './session-history'
 import { formatRange } from '../shared/sessions'
 import { addedTooltip, additionOf, mergeActivity } from '../shared/store-time'
 import { SteamAddedText, SteamTag } from './steam-added'
 import { elapsedSeconds, formatClock, formatDate, formatSession, formatTime, formatTotal, useNow } from './format'
 import { LaunchOptionsDialog, RouteToolPanel, type RouteTool } from './route-tools'
-import type { ArgsPreview, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
+import type { Achievement, ArgsPreview, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
 
 export interface GamePageActions {
   back(): void
@@ -51,6 +52,7 @@ export interface GamePageActions {
   unlink(game: Game, routeIndex: number): Promise<void>
 }
 
+const noAchievements: Achievement[] = []
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
 export function GamePage({ game, index, settings, launchers, running, libraryVersion, actions, origin }: { origin?: ZoomOrigin | null; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
@@ -82,6 +84,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
   const { view: wiki, setView: setWiki } = useWikimedia(game.id)
   const { shots, setShots } = useScreenshots(game.id)
   const inputState = useGameInput(game.id)
+  const achievementsState = useAchievements(game.id, game.routes.filter(item => item.sourceId === 'steam').map(item => item.appId ?? '').join(','))
   const { layout, change: changeLayout, flush: flushLayout } = useLogoLayout(game.id, art.custom)
   const now = useNow(!!running || sessions.some(session => !session.endedAt))
 
@@ -309,10 +312,13 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
           <div><span>First played</span><b>{formatDate(stats?.firstPlayed)}</b></div>
         </div>
         <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
-        <GameNotesSection gameId={game.id} shots={shots} />
+        <GameNotesSection gameId={game.id} shots={shots} achievements={achievementsState.view?.achievements ?? noAchievements} otherAccount={achievementsState.view?.progressOrigin === 'otherAccount'} />
       </section>
 
-      <ImageWall game={game} igdb={igdb} shots={shots} onShots={setShots} />
+      <div className="gp-wall-col">
+        <ImageWall game={game} igdb={igdb} shots={shots} onShots={setShots} />
+        <AchievementsSection key={game.id} gameId={game.id} title={game.title} state={achievementsState} />
+      </div>
 
       <aside className="gp-side">
         <div className={'gp-poster cover-' + cover.status} style={coverStyle(game, index)}><CoverLayer src={cover.src} status={cover.status} />{cover.status !== 'loaded' && <span>{game.title}</span>}</div>

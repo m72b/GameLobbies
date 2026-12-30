@@ -459,10 +459,19 @@ pub enum Part {
     Notes,
     /// `game_input`: controller details (follows the default rule, no choice).
     Input,
+    /// `game_achievement_source`: the Steam app the user chose for achievements (follows the
+    /// default rule, no choice).
+    Achievements,
 }
 
 impl Part {
-    pub const ALL: [Part; 4] = [Part::Hero, Part::Igdb, Part::Notes, Part::Input];
+    pub const ALL: [Part; 5] = [
+        Part::Hero,
+        Part::Igdb,
+        Part::Notes,
+        Part::Input,
+        Part::Achievements,
+    ];
 
     fn table(self) -> &'static str {
         match self {
@@ -470,6 +479,7 @@ impl Part {
             Part::Igdb => "game_metadata",
             Part::Notes => "game_notes",
             Part::Input => "game_input",
+            Part::Achievements => "game_achievement_source",
         }
     }
 
@@ -479,6 +489,7 @@ impl Part {
             Part::Igdb => "igdb",
             Part::Notes => "notes",
             Part::Input => "input",
+            Part::Achievements => "achievements",
         }
     }
 
@@ -1364,7 +1375,7 @@ fn winner(
         Part::Hero => resolved.hero.as_deref(),
         Part::Igdb => resolved.igdb.as_deref(),
         Part::Notes => resolved.notes.as_deref(),
-        Part::Input => None,
+        Part::Input | Part::Achievements => None,
     };
     let source_wins = match choice {
         Some(id) => id == source,
@@ -3009,6 +3020,7 @@ mod tests {
             play_sessions: Some(crate::sessions::export_all(&conn).unwrap()),
             launchers: None,
             game_links: Some(backup_records(&conn).unwrap()),
+            game_achievement_sources: Some(crate::achievements::export_sources(&conn).unwrap()),
         };
         let json = serde_json::to_value(&backup).unwrap();
         let parsed = validation::backup(&json).unwrap();
@@ -3324,6 +3336,7 @@ mod tests {
             play_sessions: Some(crate::sessions::export_all(conn).unwrap()),
             launchers: None,
             game_links: Some(backup_records(conn).unwrap()),
+            game_achievement_sources: Some(crate::achievements::export_sources(conn).unwrap()),
         };
         serde_json::to_value(&backup).unwrap()
     }
@@ -3438,6 +3451,8 @@ mod tests {
             [],
         )
         .unwrap();
+        crate::achievements::set_source(&conn, "a", "570").unwrap();
+        crate::achievements::set_source(&conn, "b", "730").unwrap();
         // A's notes, art and pad stay; B's are parked.
         link(&mut conn, &ids(&["a", "b"]), Some(&choices("a"))).unwrap();
         let json = full_backup(&conn);
@@ -3459,6 +3474,54 @@ mod tests {
             );
             assert_eq!(input_of(&restored, id), Some(format!("pad of {id}")));
         }
+        assert_eq!(achievement_app_of(&restored, "a").as_deref(), Some("570"));
+        assert_eq!(achievement_app_of(&restored, "b").as_deref(), Some("730"));
+    }
+
+    fn achievement_app_of(conn: &Connection, id: &str) -> Option<String> {
+        conn.query_row(
+            "SELECT externalId FROM game_achievement_source WHERE gameId=?",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap()
+    }
+
+    #[test]
+    fn the_chosen_achievement_app_follows_the_default_rule_when_linking() {
+        let db = db::Db::memory().unwrap();
+        let mut conn = db.lock();
+        rich(&mut conn);
+        let epic = "com.epicgames.launcher://apps/x?action=launch";
+        // Only the entry has one: the combined game uses it, and unlinking gives it back.
+        crate::achievements::set_source(&conn, "b", "730").unwrap();
+        link(&mut conn, &ids(&["a", "b"]), Some(&choices("a"))).unwrap();
+        assert_eq!(achievement_app_of(&conn, "a").as_deref(), Some("730"));
+        assert_eq!(achievement_app_of(&conn, "b"), None);
+        let records = records_of(&conn, "a").unwrap();
+        assert!(records[0]
+            .snapshot
+            .took
+            .contains(&"achievements".to_string()));
+        assert_eq!(unlink_to(&mut conn, "a", epic), "b");
+        assert_eq!(achievement_app_of(&conn, "a"), None);
+        assert_eq!(achievement_app_of(&conn, "b").as_deref(), Some("730"));
+
+        // Both have one: the kept game's stays, the other is parked and comes back.
+        crate::achievements::set_source(&conn, "a", "570").unwrap();
+        link(&mut conn, &ids(&["a", "b"]), Some(&choices("a"))).unwrap();
+        assert_eq!(achievement_app_of(&conn, "a").as_deref(), Some("570"));
+        assert_eq!(achievement_app_of(&conn, "b").as_deref(), Some("730"));
+        assert_eq!(unlink_to(&mut conn, "a", epic), "b");
+        assert_eq!(achievement_app_of(&conn, "a").as_deref(), Some("570"));
+        assert_eq!(achievement_app_of(&conn, "b").as_deref(), Some("730"));
+
+        // Removing the combined game removes the parked choice too.
+        link(&mut conn, &ids(&["a", "b"]), Some(&choices("a"))).unwrap();
+        db::remove_game(&conn, "a").unwrap();
+        assert_eq!(achievement_app_of(&conn, "a"), None);
+        assert_eq!(achievement_app_of(&conn, "b"), None);
     }
 
     #[test]

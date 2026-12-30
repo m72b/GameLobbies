@@ -38,7 +38,7 @@ function TimeToBeat({ time, title }: { time: IgdbTimeToBeat; title: string }) {
 }
 
 /** A picture the lightbox can show; `igdb` adds the IGDB attribution. */
-export interface LightboxImage { full: string; alt: string; igdb: boolean }
+export interface LightboxImage { full: string; alt: string; igdb: boolean; /** Shown by the counter, for example "Taken Dec 29, 2026, 2:32 PM". */ caption?: string }
 
 export function Lightbox({ images, index, onIndex, onClose }: { images: LightboxImage[]; index: number; onIndex(index: number): void; onClose(): void }) {
   const image = images[index]
@@ -69,7 +69,7 @@ export function Lightbox({ images, index, onIndex, onClose }: { images: Lightbox
       <button type="button" className="gp-lightbox-nav next" aria-label="Next picture" onClick={() => step(1)}><ChevronRight size={22} /></button>
     </>}
     <button type="button" className="gp-lightbox-close" aria-label="Close" onClick={onClose}><X size={16} /></button>
-    <div className="gp-lightbox-meta">{index + 1} / {images.length}{image.igdb && <> · <IgdbAttribution images /></>}</div>
+    <div className="gp-lightbox-meta">{index + 1} / {images.length}{image.caption && <> · {image.caption}</>}{image.igdb && <> · <IgdbAttribution images /></>}</div>
   </div>
 }
 

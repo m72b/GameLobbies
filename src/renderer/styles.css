@@ -247,7 +247,7 @@ h1,h2,h3,h4{font-weight:500}
 .gp-dismiss{background:transparent;z-index:20}
 .gp-menu{position:absolute;right:0;top:48px;left:auto;z-index:30;width:216px}
 .gp-body{display:grid;grid-template-columns:minmax(0,1fr) 272px;grid-template-rows:auto 1fr;grid-template-areas:"main side" "wall side";gap:32px;padding:32px 32px 48px;align-items:start}
-.gp-activity{grid-area:main;min-width:0}.gp-wall{grid-area:wall;min-width:0}.gp-side{grid-area:side}
+.gp-activity{grid-area:main;min-width:0}.gp-wall-col{grid-area:wall;min-width:0}.gp-wall{min-width:0}.gp-side{grid-area:side}
 /* The layout follows the game page's own width (the sidebar eats a variable part of the window), not the window's. */
 @container (min-width:1180px){.gp-body{grid-template-columns:minmax(420px,1fr) minmax(360px,1fr) 272px;grid-template-rows:auto;grid-template-areas:"main wall side"}}
 @container (max-width:859px){.gp-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"main" "wall" "side";padding:24px}.gp-side{max-width:272px}.gp-bar{padding:16px 24px}.gp-logo-wrap{left:24px;right:24px}.gp-back{left:16px}}
