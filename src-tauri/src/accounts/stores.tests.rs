@@ -89,3 +89,23 @@ fn the_battlenet_window_starts_on_an_allowed_page() {
     assert!(start_url(AccountStore::Epic).is_none());
     assert!(is_synced_store(AccountStore::Gog) && !is_synced_store(AccountStore::Steam));
 }
+
+#[test]
+fn the_playstation_window_starts_on_sony_and_reads_only_web_np_cookies() {
+    let store = AccountStore::Playstation;
+    let start = start_url(store).unwrap();
+    assert!(super::super::signin::page_allowed(&start, store));
+    assert!(!signed_in_page(store, &start));
+    assert!(is_synced_store(store));
+    assert!(super::super::signin::idp_hosts(store).is_empty());
+    for url in cookie_urls(store) {
+        let url = Url::parse(&url).unwrap();
+        assert_eq!(url.host_str(), Some("web.np.playstation.com"));
+    }
+    for host in api_hosts(store) {
+        assert!(crate::accounts::cookies::domain_allowed(
+            host,
+            cookie_domains(store)
+        ));
+    }
+}

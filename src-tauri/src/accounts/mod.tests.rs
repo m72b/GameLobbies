@@ -26,7 +26,8 @@ fn stores_and_modes_are_lowercase_ids_and_amazon_is_not_one() {
         [
             &AccountStore::Steam,
             &AccountStore::Gog,
-            &AccountStore::Battlenet
+            &AccountStore::Battlenet,
+            &AccountStore::Playstation
         ]
     );
 }

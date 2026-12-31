@@ -8,11 +8,12 @@ export function accountLine(status: AccountStatus): AccountLine {
   if (!status.available) return { state: 'soon', label: 'Sign-in comes in a later version · installed games only', pill: 'Coming soon' }
   if (status.signingIn) return { state: 'partial', label: status.store === 'steam' ? 'Continue signing in to Steam in your browser' : status.store === 'gog' ? 'Sign in to GOG in your browser, then paste the address it ends on' : 'Finish signing in to ' + status.name + ' in its sign-in window', pill: 'Signing in' }
   if (!status.signedIn) return { state: 'off', label: 'Not signed in · installed games only', pill: 'Not signed in' }
-  if (status.mode === 'installed') return { state: 'partial', label: 'Signed in · showing installed games only', pill: 'Installed only' }
+  if (status.mode === 'installed') return status.store === 'playstation' ? { state: 'partial', label: 'Signed in · PlayStation games are not listed', pill: 'Off' } : { state: 'partial', label: 'Signed in · showing installed games only', pill: 'Installed only' }
   if (status.store === 'steam' && !status.keySet) return { state: 'partial', label: 'Signed in · add a Steam Web API key to list the games you own', pill: 'Key missing' }
   if (status.last?.needsSignIn) return { state: 'partial', label: 'The saved sign-in no longer works · sign in again', pill: 'Sign in again' }
   if (status.store === 'steam') return { state: 'ok', label: 'Signed in · owned games and Steam playtime are synced', pill: 'Signed in' }
   if (status.store === 'gog') return { state: 'ok', label: 'Signed in · owned games and GOG playtime are synced', pill: 'Signed in' }
+  if (status.store === 'playstation') return { state: 'ok', label: 'Signed in · PS4 and PS5 games you bought or played are listed (console only)', pill: 'Signed in' }
   return { state: 'ok', label: 'Signed in · owned games are synced', pill: 'Signed in' }
 }
 
@@ -39,5 +40,7 @@ export function choicesFor(stores: SetupStoreInfo[], picked: SetupStore[], choic
   }
   return out
 }
+
+export const setupOptions = (store: SetupStoreInfo): SetupChoice[] => !store.signIn ? ['installed', 'skip'] : store.id === 'playstation' ? ['signin', 'skip'] : ['signin', 'installed', 'skip']
 
 export const choiceLabel: Record<SetupChoice, string> = { signin: 'Sign in', installed: 'Installed files only', skip: 'Skip' }

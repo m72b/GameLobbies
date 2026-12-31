@@ -167,7 +167,7 @@ fn steam_signs_in_in_the_browser_with_a_rust_built_url() {
         assert_eq!(method(*store), Method::Window);
         assert_eq!(
             window_start_url(*store).is_some(),
-            *store == AccountStore::Battlenet
+            matches!(*store, AccountStore::Battlenet | AccountStore::Playstation)
         );
     }
     assert!(window_start_url(AccountStore::Gog).is_none());

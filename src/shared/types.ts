@@ -4,7 +4,7 @@
 // and a session's `seconds` are seconds; IGDB time to beat is seconds; `bytes` absent means unknown;
 // `percent` runs 0 to 100; a `day` is a local `YYYY-MM-DD`; a session under 10 s is never stored.
 
-export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Rockstar Games' | 'Riot Games' | 'HoYoPlay' | 'Wargaming' | 'IndieGala' | 'Legacy Games' | 'Big Fish Games' | 'Game Jolt' | 'Meta Quest' | 'Custom'
+export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'PlayStation' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Rockstar Games' | 'Riot Games' | 'HoYoPlay' | 'Wargaming' | 'IndieGala' | 'Legacy Games' | 'Big Fish Games' | 'Game Jolt' | 'Meta Quest' | 'Custom'
 export interface GameRoute { sourceId: string; store: Store; appId?: string; launchTarget: string; launchArgs?: string; installPath?: string; owned?: boolean; installed?: boolean; installStates?: Record<string, boolean>; playtimeMinutes?: number; lastPlayed?: number; emulatorId?: string; system?: string;  launcherId?: string;  assigned?: boolean;  name?: string }
 export interface Game { id: string; title: string; cover?: string; defaultCover?: string; store: Store; genre?: string; playtimeMinutes: number; playtimeSeconds?: number; lastPlayed?: number; hidden: boolean; favorite: boolean; routes: GameRoute[] }
 export interface LibraryStats { total: number; imported?: number; errors?: string[]; scannedAt?: number; local?: LocalScanSummary }
@@ -146,7 +146,7 @@ export interface SteamOwnedAPI {
   save(key: string, steamId: string): Promise<SteamOwnedStatus>
   remove(): Promise<SteamOwnedStatus>
 }
-export type AccountStore = 'steam' | 'gog' | 'battlenet' | 'xbox' | 'epic'
+export type AccountStore = 'steam' | 'gog' | 'battlenet' | 'playstation' | 'xbox' | 'epic'
 export type AccountMode = 'account' | 'installed'
 export interface AccountStatus {
   store: AccountStore; name: string
@@ -207,7 +207,7 @@ export interface BackloggdAPI {
 }
 export type PastSessionState = 'available' | 'waiting' | 'sent' | 'tooShort' | 'tooOld'
 export interface PastSession { id: number; startedAt: number; endedAt: number; seconds: number;  day: string; state: PastSessionState }
-export type SetupStore = 'steam' | 'epic' | 'gog' | 'xbox' | 'battlenet' | 'ea' | 'ubisoft' | 'itch'
+export type SetupStore = 'steam' | 'epic' | 'gog' | 'xbox' | 'battlenet' | 'playstation' | 'ea' | 'ubisoft' | 'itch'
 export type SetupChoice = 'signin' | 'installed' | 'skip'
 export interface SetupState { version: number; completedAt?: number; skippedAt?: number; choices: Partial<Record<SetupStore, SetupChoice>> }
 export interface SetupStoreInfo { id: SetupStore; name: string; signIn: boolean; note: string }

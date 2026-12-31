@@ -27,18 +27,20 @@ pub enum SetupStore {
     Gog,
     Xbox,
     Battlenet,
+    Playstation,
     Ea,
     Ubisoft,
     Itch,
 }
 
 impl SetupStore {
-    pub const ALL: [SetupStore; 8] = [
+    pub const ALL: [SetupStore; 9] = [
         Self::Steam,
         Self::Epic,
         Self::Gog,
         Self::Xbox,
         Self::Battlenet,
+        Self::Playstation,
         Self::Ea,
         Self::Ubisoft,
         Self::Itch,
@@ -51,6 +53,7 @@ impl SetupStore {
             Self::Gog => "GOG",
             Self::Xbox => "Xbox",
             Self::Battlenet => "Battle.net",
+            Self::Playstation => "PlayStation",
             Self::Ea => "EA app",
             Self::Ubisoft => "Ubisoft Connect",
             Self::Itch => "itch.io",
@@ -64,6 +67,7 @@ impl SetupStore {
             Self::Gog => Some(AccountStore::Gog),
             Self::Xbox => Some(AccountStore::Xbox),
             Self::Battlenet => Some(AccountStore::Battlenet),
+            Self::Playstation => Some(AccountStore::Playstation),
             Self::Ea | Self::Ubisoft | Self::Itch => None,
         }
     }
@@ -77,6 +81,7 @@ impl SetupStore {
             Self::Steam => "Sign in through Steam, then add a free Steam Web API key to list the games you own.",
             Self::Gog => "Sign in to GOG in your browser (any way GOG offers) to list the games you own, with GOG's playtime. Unofficial: uses GOG Galaxy's public app id. Installed games are found on this PC either way.",
             Self::Battlenet => "Sign in to Battle.net to list the games on your account. Installed games are found on this PC either way.",
+            Self::Playstation => "Sign in to PlayStation to list the PS4 and PS5 games you bought or played. They are console games: GameLobbies lists them but can't start them. Unofficial: read the way PlayStation's website reads them.",
             Self::Epic | Self::Xbox => {
                 "Sign-in is coming in a later version. Installed games are found on this PC."
             }

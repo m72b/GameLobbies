@@ -203,6 +203,14 @@ impl StoreHttp {
     }
 
     pub async fn get(&self, url: url::Url) -> Result<Vec<u8>, FetchError> {
+        self.get_with(url, &[]).await
+    }
+
+    pub async fn get_with(
+        &self,
+        url: url::Url,
+        headers: &[(&'static str, &'static str)],
+    ) -> Result<Vec<u8>, FetchError> {
         let mut url = url;
         for _ in 0..=MAX_REDIRECTS {
             if !self.url_ok(&url) {
@@ -220,6 +228,9 @@ impl StoreHttp {
                     reqwest::header::ACCEPT,
                     "application/json, text/html;q=0.9, */*;q=0.5",
                 );
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
             if let Some(cookie) = super::lock(&self.jar).header_for(&url, now_s) {
                 request = request.header(reqwest::header::COOKIE, cookie);
             }
