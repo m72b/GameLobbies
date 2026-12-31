@@ -4,6 +4,7 @@ import type { AccountMode, AccountStatus, AccountStore } from '../shared/types'
 import { accountLine, canSync } from '../shared/accounts'
 import { StoreIcon } from './store-icons'
 import { useKeysUi } from './api-keys'
+import { BackloggdCard, type Backloggd } from './backloggd'
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
 
@@ -127,13 +128,14 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
 }
 
 /** Settings → Accounts: every store account, its status, sign in / out, mode and sync. */
-export function AccountsSection({ accounts, onRunSetup }: { accounts: Accounts; onRunSetup(): void }) {
+export function AccountsSection({ accounts, backloggd, onRunSetup }: { accounts: Accounts; backloggd: Backloggd; onRunSetup(): void }) {
   return <>
     <div className="settings-card">
       <div className="card-heading"><div><h3>Store accounts</h3><p>Optional. Without an account GameLobbies lists the games installed on this PC. Signed in, it also lists the games you own but haven't installed: Steam (with a free Web API key, and Steam's playtime), GOG (unofficial, with GOG's playtime) and Battle.net. Signing out removes the not-installed games it added; games you played, rated or customized stay.</p></div></div>
       {accounts.statuses.map(status => <AccountRow key={status.store} status={status} accounts={accounts} />)}
       <SignInNote />
     </div>
+    <BackloggdCard backloggd={backloggd} />
     <div className="settings-card">
       <h3>First-time setup</h3>
       <p className="muted-text">Walk through stores, library folders and optional keys again. Nothing changes until you choose it.</p>

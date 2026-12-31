@@ -629,10 +629,30 @@ pub(crate) fn track_started_process(
     pid: u32,
     exe: &Path,
 ) -> Result<()> {
+    track_launched(state, game_id, pid, exe, false)
+}
+
+/// [`track_started_process`] for the emulator started for a ROM route: the tracker may look at
+/// this process to tell which game it runs (`emulator_watch`). Never for a PC game's program.
+pub(crate) fn track_started_emulator(
+    state: &AppState,
+    game_id: &str,
+    pid: u32,
+    exe: &Path,
+) -> Result<()> {
+    track_launched(state, game_id, pid, exe, true)
+}
+
+fn track_launched(state: &AppState, game_id: &str, pid: u32, exe: &Path, rom: bool) -> Result<()> {
     let settings = db::get_settings(&state.db.lock())?;
-    let watching = state
-        .tracker
-        .watch_process(game_id, pid, &exe.to_string_lossy(), &settings);
+    let exe = exe.to_string_lossy();
+    let watching = if rom {
+        state
+            .tracker
+            .watch_rom_process(game_id, pid, &exe, &settings)
+    } else {
+        state.tracker.watch_process(game_id, pid, &exe, &settings)
+    };
     if !watching {
         db::mark_game_played(&state.db.lock(), game_id, now_ms())?;
     }
@@ -819,7 +839,8 @@ async fn start_direct(
         DirectLaunch::Emulator(exe, argv, cwd) => {
             let pid = spawn_detached_in(&exe, &argv, Some(&cwd))
                 .map_err(|e| anyhow!("Could not start {}: {e}", exe.display()))?;
-            track_started_process(state, game_id, pid, &exe)
+            // `DirectLaunch::Emulator` is only made for ROM routes (`prepare_direct`).
+            track_started_emulator(state, game_id, pid, &exe)
         }
         DirectLaunch::Local(how, args) => {
             match how {

@@ -169,6 +169,23 @@
     "allow-accounts-sync",
     "allow-accounts-submit-code",
     "allow-setup-get",
-    "allow-setup-save"
+    "allow-setup-save",
+    "allow-unknown-games-list",
+    "allow-unknown-games-add",
+    "allow-unknown-games-dismiss",
+    "allow-unknown-games-ignored",
+    "allow-unknown-games-unignore",
+    "allow-backloggd-status",
+    "allow-backloggd-connect",
+    "allow-backloggd-cancel",
+    "allow-backloggd-disconnect",
+    "allow-backloggd-set-auto",
+    "allow-backloggd-show",
+    "allow-backloggd-retry",
+    "allow-backloggd-resolve",
+    "allow-backloggd-game",
+    "allow-backloggd-set-game",
+    "allow-backloggd-past-sessions",
+    "allow-backloggd-add-sessions"
   ]
 }

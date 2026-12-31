@@ -585,6 +585,37 @@ pub fn match_executable(file_name: &str) -> Option<(&'static KnownEmulator, usiz
         .map(|e| (e, e.executables.len()))
 }
 
+/// Emulator file names that are ordinary words or plausible names of other programs (`eden`,
+/// `fusion`, `orchid`, ...). Process tracking treats them as an emulator only when a configured
+/// profile or an emulator library root vouches for them (see `tracker::Targets::is_emulator`,
+/// `emulator_watch`); scans that already know they are in an emulator folder may still use
+/// [`match_executable`].
+pub const AMBIGUOUS_EXECUTABLES: &[&str] = &[
+    "fusion.exe",
+    "eden.exe",
+    "citron.exe",
+    "eglantine.exe",
+    "lichii.exe",
+    "orchid.exe",
+    "selevet.exe",
+    "sudachi.exe",
+    "azahar.exe",
+    "redream.exe",
+];
+
+/// True for an emulator file name that alone does not prove an emulator (see
+/// [`AMBIGUOUS_EXECUTABLES`]).
+pub fn is_ambiguous_executable(file_name: &str) -> bool {
+    AMBIGUOUS_EXECUTABLES.contains(&file_name.to_lowercase().as_str())
+}
+
+/// A known emulator by its file name alone: [`match_executable`] without the ambiguous names.
+pub fn match_distinctive_executable(file_name: &str) -> Option<&'static KnownEmulator> {
+    (!is_ambiguous_executable(file_name))
+        .then(|| emulator_for_executable(file_name))
+        .flatten()
+}
+
 /// The known emulator an executable file name belongs to (`"Dolphin.exe"` → Dolphin).
 pub fn emulator_for_executable(file_name: &str) -> Option<&'static KnownEmulator> {
     match_executable(file_name).map(|(known, _)| known)

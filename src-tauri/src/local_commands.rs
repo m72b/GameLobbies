@@ -17,13 +17,13 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-type CmdResult<T> = Result<T, String>;
+pub(crate) type CmdResult<T> = Result<T, String>;
 
-fn err(e: impl Into<anyhow::Error>) -> String {
+pub(crate) fn err(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
 }
 
-fn notify_library(app: &AppHandle, state: &AppState) {
+pub(crate) fn notify_library(app: &AppHandle, state: &AppState) {
     state.tracker.library_changed();
     let _ = app.emit("library:changed", ());
 }
@@ -43,7 +43,7 @@ fn list_emulators(state: &AppState) -> CmdResult<Vec<EmulatorProfile>> {
     Ok(emulators::refresh_available(profiles))
 }
 
-fn id_arg(value: &str, what: &str) -> CmdResult<String> {
+pub(crate) fn id_arg(value: &str, what: &str) -> CmdResult<String> {
     let value = value.trim();
     if value.is_empty() || value.chars().count() > 512 {
         return Err(format!("{what} is invalid."));
@@ -304,7 +304,7 @@ pub struct IgnoredPath {
     added_at: i64,
 }
 
-fn ignored(state: &AppState, kind: &str) -> CmdResult<Vec<IgnoredPath>> {
+pub(crate) fn ignored(state: &AppState, kind: &str) -> CmdResult<Vec<IgnoredPath>> {
     Ok(db::ignores(&state.db.lock(), kind)
         .map_err(err)?
         .into_iter()
@@ -312,7 +312,7 @@ fn ignored(state: &AppState, kind: &str) -> CmdResult<Vec<IgnoredPath>> {
         .collect())
 }
 
-fn unignore(state: &AppState, kind: &str, path: &str) -> CmdResult<()> {
+pub(crate) fn unignore(state: &AppState, kind: &str, path: &str) -> CmdResult<()> {
     let key = crate::localscan::path_key(path).ok_or("That path is invalid.")?;
     if !db::remove_ignore(&state.db.lock(), kind, &key).map_err(err)? {
         return Err("That path isn't on the list.".into());
@@ -478,8 +478,23 @@ pub async fn library_set_emulator(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddedLocalGame {
-    game_id: String,
-    games: Vec<Game>,
+    pub(crate) game_id: String,
+    pub(crate) games: Vec<Game>,
+}
+
+/// Stores a game made from a chosen file and returns its id with the library. An existing game
+/// with the same file is reused instead of duplicated. The caller notifies the library change.
+pub(crate) fn store_local_game(state: &AppState, game: Game) -> CmdResult<AddedLocalGame> {
+    let identity = db::route_identity(&game.routes[0]);
+    let mut conn = state.db.lock();
+    db::upsert_imported_games(&mut conn, std::slice::from_ref(&game)).map_err(err)?;
+    let games = db::all_games(&conn).map_err(err)?;
+    let game_id = games
+        .iter()
+        .find(|g| g.routes.iter().any(|r| db::route_identity(r) == identity))
+        .map(|g| g.id.clone())
+        .unwrap_or(game.id);
+    Ok(AddedLocalGame { game_id, games })
 }
 
 /// Native file picker for a game (.exe/.lnk/.url) or ROM file; adds it and returns the new
@@ -513,21 +528,9 @@ pub async fn library_add_local_game(
             ));
         }
     };
-    let identity = db::route_identity(&game.routes[0]);
-    let (game_id, games) = {
-        let mut conn = state.db.lock();
-        db::upsert_imported_games(&mut conn, std::slice::from_ref(&game)).map_err(err)?;
-        let games = db::all_games(&conn).map_err(err)?;
-        // An existing game with the same file is reused instead of duplicated.
-        let id = games
-            .iter()
-            .find(|g| g.routes.iter().any(|r| db::route_identity(r) == identity))
-            .map(|g| g.id.clone())
-            .unwrap_or(game.id);
-        (id, games)
-    };
+    let added = store_local_game(&state, game)?;
     notify_library(&app, &state);
-    Ok(Some(AddedLocalGame { game_id, games }))
+    Ok(Some(added))
 }
 
 #[cfg(test)]

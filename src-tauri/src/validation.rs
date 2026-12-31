@@ -81,6 +81,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "steamGridDbNsfw",
     "steamGridDbHumor",
     "detectExternalLaunches",
+    "suggestUnknownGames",
     "trackingExcludedGameIds",
     "autoCheckUpdates",
     "disabledStores",
@@ -697,6 +698,7 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         "steamGridDbNsfw",
         "steamGridDbHumor",
         "detectExternalLaunches",
+        "suggestUnknownGames",
         "autoCheckUpdates",
         "minimizeOnLaunch",
         "launchOnBoot",
@@ -1492,6 +1494,21 @@ mod tests {
                 ["detectExternalLaunches"],
             false
         );
+        assert_eq!(
+            settings_patch(&json!({ "suggestUnknownGames": false })).unwrap()
+                ["suggestUnknownGames"],
+            false
+        );
+        assert!(settings_patch(&json!({ "suggestUnknownGames": "no" })).is_err());
+        assert!(settings_patch(&json!({ "suggestUnknownGames": 0 })).is_err());
+        // Stored settings from before the option suggest, like a new library.
+        let mut stored = serde_json::to_value(crate::types::Settings::default()).unwrap();
+        stored
+            .as_object_mut()
+            .unwrap()
+            .remove("suggestUnknownGames");
+        let stored: crate::types::Settings = serde_json::from_value(stored).unwrap();
+        assert!(stored.suggest_unknown_games);
         assert_eq!(
             settings_patch(&json!({ "minimizeOnLaunch": false })).unwrap()["minimizeOnLaunch"],
             false

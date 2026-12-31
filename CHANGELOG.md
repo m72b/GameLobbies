@@ -11,6 +11,12 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 - **Memories timeline** on the game page: written memories, the achievements you unlocked (with their unlock time) and your screenshots (with when they were taken) in one list, grouped by day, with filters. Screenshots now keep the date they were taken, and the picture viewer shows it.
 - **GOG achievements** on the game page of your GOG games, with unlock dates, how rare each one is and your progress. It uses the GOG account you signed in to under **Settings → Accounts**; no key is needed. A game with both a Steam and a GOG entry shows Steam's. GOG records achievements only when you play while signed in to GOG Galaxy.
 - **Link to Steam** for games you own outside Steam: enter the Steam App ID (or the game's Steam store address) to see its official achievements. This only shows achievements; it doesn't change how the game launches and doesn't unlock anything.
+- **Games that aren't in your library**: when you play one, GameLobbies asks whether to add it, and the time you already played counts. **Not a game** stops it asking about that program. Turn it off with **Ask about games that aren't in your library** in **Settings → Playtime and stats**.
+- **Playtime for games opened inside an emulator**: ROM games in your library are tracked when you open the emulator yourself, and tracking follows when you switch games inside it. How well this works depends on the emulator.
+- **Automatic Backloggd logging**: connect your account under **Settings → Accounts** and finished sessions are added to your Backloggd journal. A game you play for the first time is set to Playing with its start date. Hidden and excluded games are never logged. Backloggd has no official way for apps to do this, so check its terms first; a change to its site can stop it. **Add past sessions…** on a game's page sends older sessions too, one entry per day.
+
+### Changed
+- A game that sits directly in a shared folder, such as `D:\Games\game.exe`, now has its playtime tracked.
 
 ## [1.1.0] — 2026-12-29
 

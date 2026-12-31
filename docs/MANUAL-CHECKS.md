@@ -42,3 +42,35 @@ Behaviour to know:
 2. Add a local game's `.exe` to the launcher and press **Play**. The script opens in its working folder and GameLobbies waits for **Continue**; press it and confirm the game starts and its session is tracked.
 3. Edit the `.cmd` file, press **Play** again and confirm GameLobbies refuses to run the changed script. Open the launcher settings and save to review and confirm the new fingerprint; **Play** should work again.
 4. Try a `.cmd` in **Start games through it** mode and a script larger than 1 MB; both must be refused.
+
+## Games that aren't in the library
+
+1. Start a PC game that isn't in the library and play for two minutes. The question appears, clear of other notices, also in a narrow window.
+2. Choose **Add to library**. The Windows dialog shows the right program. The game shows as playing, and its session starts when the game did, not when it was added.
+3. Repeat with another game, but quit it before answering, then add it at once. The whole session is in its play history, once.
+4. Repeat with a game that has its own launcher program. The time is not counted twice.
+5. Choose **Not a game** for a program; it is not asked about again after a restart. **Ask again** in **Settings → Playtime and stats** brings the question back.
+6. Watch a full-screen video in a browser and in a media player for four minutes. No question appears.
+
+## Games opened inside an emulator
+
+Check each emulator you use, at least one disc-based and one cartridge-based system, and RetroArch.
+
+1. Open the emulator yourself and load a ROM from the library. Its game shows as playing within about 15 seconds.
+2. Switch to another library ROM inside the emulator. Tracking moves to the new game.
+3. Close the game but leave the emulator open. Tracking ends within about a minute.
+4. Start a ROM from GameLobbies, then switch games inside the emulator. Both games get their own session.
+5. Browse the emulator's game list without starting anything. No game shows as playing.
+
+## Backloggd logging
+
+Use an account you can afford to test with, and a game you haven't logged. Stop at the first wrong result; the log lines start with `Backloggd`.
+
+1. Connect under **Settings → Accounts**. The window's title shows `backloggd.com`; after signing in it closes and the card shows your username.
+2. Play the game for three minutes and close it. Within a few minutes the entry shows **Logged** and **First session**. On Backloggd the day has three minutes, is marked as started, and the game is set to Playing.
+3. Play it again the same day. The time is added to the day's total; the start date and status stay.
+4. Set another game to Completed on Backloggd and play it. The time is added and it stays Completed.
+5. Play a hidden game and a game set to **Don't log**. Neither appears in the list or on Backloggd.
+6. Close GameLobbies while an entry shows **Saving**. After a restart the time is on Backloggd exactly once.
+7. Turn off the network, play, turn it back on. The entry is logged later, for the day it was played.
+8. On a game's page choose **Add past sessions…**, pick two days from different months, one of them with two sessions. Each day gets one entry with its whole time, everything else on the game's page stays, and the days then show **On Backloggd** in the list.

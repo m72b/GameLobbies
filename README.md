@@ -57,10 +57,12 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
   <img src="docs/images/statistics.jpg" alt="The Statistics view: a bar for each store with its share of the library" width="740">
 </p>
 
-- Tracks play sessions for games you launch and for store games you start elsewhere.
+- Tracks play sessions for games you launch and for games you start elsewhere, including ROMs opened in an emulator.
+- Notices when you play a game that isn't in your library and offers to add it, with the time you already played.
 - Steam and GOG hours are added to every game they know: each game shows the larger of GameLobbies's own time and the store's, and the activity list says how much came from the store.
 - **Statistics**: an overview of your library, what you have and haven't played, your top playtime and how many games each store has.
 - Full play history with exact times, corrections, a journal per session, and sharing as text or Markdown.
+- Optional: logs your finished sessions in your own Backloggd journal automatically.
 
 **Fits your PC**
 - A calm dark interface where the cover art brings the colour, readable at any window size: the side menu folds into icons in a smaller window.
@@ -141,7 +143,7 @@ Each store can be turned off in **Settings → Libraries**.
 ## Privacy and data
 
 - Everything is stored locally in `%APPDATA%\app.gamelobby.desktop`: the library database, cached artwork, screenshots and logs.
-- GameLobbies only goes online for the features you use: store accounts you sign in to, the Steam Web API (your owned games, playtime and achievements, with your own key), SteamGridDB, IGDB, Wikidata, Wikipedia and Wikimedia Commons (unless turned off), the Steam artwork CDN, themes you add, and update checks on GitHub.
+- GameLobbies only goes online for the features you use: store accounts you sign in to, Backloggd if you connect it, the Steam Web API (your owned games, playtime and achievements, with your own key), SteamGridDB, IGDB, Wikidata, Wikipedia and Wikimedia Commons (unless turned off), the Steam artwork CDN, themes you add, and update checks on GitHub.
 - JSON backups include your games, settings, emulators, custom launchers, play history and the Steam App IDs you linked for achievements, but never API keys or store sign-ins.
 
 ### Data sources and terms
@@ -152,7 +154,7 @@ Each service is used under its own terms:
 - **IGDB** data is requested with your own Twitch application under the [Twitch Developer Services Agreement](https://www.twitch.tv/p/legal/developer-agreement/) and IGDB's terms, and is shown with an "IGDB.com" attribution.
 - **Steam** store artwork belongs to Valve and the games' publishers.
 
-GameLobbies does not contact HowLongToBeat or Backloggd; those buttons only open their search pages in your browser. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
+GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser. It contacts Backloggd only if you connect your account, to log your own play sessions; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
 
 ## Building from source
 

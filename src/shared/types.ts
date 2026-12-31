@@ -48,6 +48,11 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
    */
   detectExternalLaunches: boolean
   /**
+   * Offer to add PC games that are being played but are not in the library (see `unknownGames`).
+   * Only has an effect while `tracking` and `detectExternalLaunches` are on. Default true.
+   */
+  suggestUnknownGames: boolean
+  /**
    * Game ids that are never detected or tracked; launching one from GameLobbies only updates
    * `lastPlayed`. Distinct ids, each at most 512 characters, at most 5000. Default [].
    * Prefer `tracking.setExcluded(gameId, excluded)` to change a single game.
@@ -473,6 +478,26 @@ export interface StoreTime { source: PlaytimeSource; seconds: number; trackedSec
  */
 export interface TrackingAPI { status(): Promise<RunningGame[]>; onChanged(callback: (running: RunningGame[]) => void): () => void; sessions(gameId: string, limit?: number): Promise<PlaySession[]>; stats(gameId: string): Promise<PlayStats>; setExcluded(gameId: string, excluded: boolean): Promise<Settings> }
 /**
+ * A PC game that is being (or was just) played but is not in the library.
+ * - `kind`: "program" is a program to add from its executable; "store" looks like a store game
+ *   that a library scan should find (the backend claims the entry itself once a scan does).
+ * - `exe`: the executable's full path (show it as a tooltip).
+ * - `running`: still open. `startedAt`: ms. `seconds`: total noticed so far when sent.
+ */
+export interface UnknownGame { id: string; title: string; exe: string; kind: 'program' | 'store'; running: boolean; startedAt: number; seconds: number }
+/**
+ * Games played that are not in the library (needs `Settings.suggestUnknownGames`, `tracking` and
+ * `detectExternalLaunches`). Errors reject with a message fit to show.
+ * - list(): what is waiting now.
+ * - add({id}): the backend shows a native confirmation, then adds the program to the library and
+ *   counts the time already noticed. Same result as `library.addLocalGame`; null = cancelled.
+ * - dismiss(id, forever): hides the entry. forever = never ask about this program again (see
+ *   ignored/unignore). Returns what is still waiting.
+ * - ignored() / unignore(path): programs the user chose "never ask" for, by executable path.
+ * - onChanged(cb): pushed with the full list whenever it changes. Returns an unsubscribe function.
+ */
+export interface UnknownGamesAPI { list(): Promise<UnknownGame[]>; add(id: string): Promise<AddedLocalGame | null>; dismiss(id: string, forever: boolean): Promise<UnknownGame[]>; ignored(): Promise<IgnoredPath[]>; unignore(path: string): Promise<IgnoredPath[]>; onChanged(callback: (games: UnknownGame[]) => void): () => void }
+/**
  * Game page art: candidate image URLs in priority order. Try `hero[0]`, and on an image load
  * error the next one, and so on; an empty array means no art (show a fallback).
  * Order: the user's custom hero/logo if set (see `GamePageCustom`), then Steam's
@@ -630,6 +655,73 @@ export interface AccountsAPI {
   submitCode(store: AccountStore, code: string): Promise<AccountStatus[]>
   onChanged(callback: (statuses: AccountStatus[]) => void): () => void
 }
+/** Where the Backloggd connection stands. `needsYou`: signed out or blocked; only the person can fix it (see `message`). */
+export type BackloggdConnection = 'disconnected' | 'connecting' | 'connected' | 'needsYou'
+/** `needsGame`: no Backloggd game is known yet; `check`: unsure the day was saved. */
+export type BackloggdEntryState = 'waiting' | 'sending' | 'sent' | 'failed' | 'needsGame' | 'check'
+/** One finished play session as it goes to the person's Backloggd journal. */
+export interface BackloggdEntry {
+  id: string; gameId: string; title: string
+  /** Local day, YYYY-MM-DD. */
+  day: string
+  minutes: number
+  state: BackloggdEntryState
+  /** The first logged session of the game (the game was added as Playing). */
+  first: boolean
+  /** The game could not be set to Playing on Backloggd. */
+  statusNotSet: boolean
+  message?: string
+  /** The game's Backloggd page (an address), once known. */
+  page?: string
+  updatedAt: number
+}
+export interface BackloggdStatus {
+  state: BackloggdConnection
+  username?: string
+  connectedAt?: number
+  /** Log finished sessions automatically. */
+  auto: boolean
+  busy: boolean
+  message?: string
+  /** Newest first, at most 50. */
+  entries: BackloggdEntry[]
+}
+/** How a game is matched on Backloggd: `user` set by the person, `igdb` found from its IGDB match, `none` not known. */
+export interface BackloggdGame { page?: string; source: 'user' | 'igdb' | 'none'; excluded: boolean }
+/**
+ * Automatic Backloggd logging (`window.lobby.backloggd`). Backloggd has no official interface for apps:
+ * Rust signs in through a window showing Backloggd's own page and keeps the session; the renderer
+ * never sees a password or cookie. Every call that changes something returns the new status, and
+ * `onChanged` fires on any change. Errors reject with a message for the person.
+ */
+export interface BackloggdAPI {
+  status(): Promise<BackloggdStatus>
+  /** Opens Backloggd's sign-in window. Returns at once; the outcome arrives through `onChanged`. */
+  connect(): Promise<BackloggdStatus>
+  /** Closes the sign-in window without connecting. */
+  cancel(): Promise<BackloggdStatus>
+  /** Forgets the sign-in on this PC. Nothing on Backloggd is removed. */
+  disconnect(): Promise<BackloggdStatus>
+  setAuto(enabled: boolean): Promise<BackloggdStatus>
+  /** Brings the Backloggd window forward (sign-in, or the page that needs you). */
+  show(): Promise<BackloggdStatus>
+  /** Sends a failed or waiting entry again. */
+  retry(id: string): Promise<BackloggdStatus>
+  /** Answers a `check` entry: `logged` is true when the person found the day on Backloggd; false sends it again. */
+  resolve(id: string, logged: boolean): Promise<BackloggdStatus>
+  game(gameId: string): Promise<BackloggdGame>
+  /** `page` is an address on backloggd.com or its name from the address; null goes back to automatic. */
+  setGame(gameId: string, page: string | null, excluded: boolean): Promise<BackloggdGame>
+  /** The game's finished play sessions, newest first, with whether each can still be added. */
+  pastSessions(gameId: string): Promise<{ sessions: PastSession[] }>
+  /** Queues the chosen sessions (`PastSession.id`), one entry per day; progress shows in `entries`. Rejects with a message for the person. */
+  addSessions(gameId: string, ids: number[]): Promise<BackloggdStatus>
+  onChanged(callback: (status: BackloggdStatus) => void): () => void
+}
+/** `available` can be picked; `waiting` is queued; `sent` is on Backloggd; `tooShort` and `tooOld` can't be added. */
+export type PastSessionState = 'available' | 'waiting' | 'sent' | 'tooShort' | 'tooOld'
+/** A finished play session that could be added to Backloggd. */
+export interface PastSession { id: number; startedAt: number; endedAt: number; seconds: number; /** Local day, YYYY-MM-DD. */ day: string; state: PastSessionState }
 export type SetupStore = 'steam' | 'epic' | 'gog' | 'xbox' | 'battlenet' | 'ea' | 'ubisoft' | 'itch'
 export type SetupChoice = 'signin' | 'installed' | 'skip'
 export interface SetupState { version: number; completedAt?: number; skippedAt?: number; choices: Partial<Record<SetupStore, SetupChoice>> }
@@ -804,8 +896,10 @@ export interface LobbyAPI {
   steamGridDb: SteamGridDbAPI
   steamOwned: SteamOwnedAPI
   accounts: AccountsAPI
+  backloggd: BackloggdAPI
   setup: SetupAPI
   tracking: TrackingAPI
+  unknownGames: UnknownGamesAPI
   art: ArtAPI
   igdb: IgdbAPI
   wikimedia: WikimediaAPI

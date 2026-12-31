@@ -18,12 +18,15 @@ import { GamePage, type GamePageActions } from './game-page'
 import { SettingsView, anchorFor, defaultPage, sectionFor, type SettingsPage } from './settings-view'
 import { ApiKeysSheet, KeysUiContext, useApiKeys } from './api-keys'
 import { useAccounts } from './accounts'
+import { BackloggdNotice, useBackloggd } from './backloggd'
+import { pastAddedText } from '../shared/backloggd'
 import { SetupView } from './setup-view'
 import type { KeyId } from '../shared/api-keys'
 import { applyMotion, currentMotion, durationFor, play } from './motion'
 import { beginClose, captureLibrary, fadeIn, originOf, zoomOut, type ZoomOrigin } from './zoom'
 import { gridKey, isRectVisible, rectOf, type Rect } from '../shared/motion'
 import { LinkReview } from './link-review'
+import { UnknownGameNotice } from './unknown-game-notice'
 import { routeRef } from '../shared/routes'
 import { SessionHistory } from './session-history'
 import { elapsedSeconds, formatClock, useNow } from './format'
@@ -155,6 +158,7 @@ export default function App() {
   }
   const keys = useApiKeys(notice)
   const accounts = useAccounts(notice, () => void keys.reload())
+  const backloggd = useBackloggd(notice)
   useEffect(() => {
     void window.lobby.setup.get().then(info => { setSetupInfo(info); if (info.show) setSetupOpen(true) }).catch(() => undefined)
   }, [])
@@ -204,6 +208,8 @@ export default function App() {
   }
   openSettingsRef.current = openSettings
   const closeSettings = () => setSettingsOpen(false)
+  /** Opens Settings → Accounts at the Backloggd card. */
+  const openBackloggd = () => { openSettings('accounts'); setSettingsAnchor('settings-backloggd') }
   /** Shows Statistics in place of the library (like Settings; Back or Escape returns). */
   const openStats = () => {
     if (!settingsOpen && !openId && !statsOpen) savedScroll.current = scrollRef.current?.scrollTop ?? savedScroll.current
@@ -678,8 +684,8 @@ export default function App() {
     </aside>
     <main ref={mainRef} className={'main' + (pageOpen ? ' page-open' : '') + (settingsOpen || setupOpen ? ' settings-open' : '') + (statsOpen && !pageOpen && !settingsOpen ? ' stats-open' : '')}>
       {setupOpen && setupInfo && <SetupView info={setupInfo} accounts={accounts} keys={keys} say={notice} onDone={closeSetup} />}
-      {!setupOpen && settingsOpen && <SettingsView settings={settings} onSettings={setSettings} say={notice} keys={keys} accounts={accounts} onRunSetup={() => void openSetup()} page={settingsPage} onPage={setSettingsPage} anchor={settingsAnchor} onAnchorDone={() => setSettingsAnchor(undefined)} onClose={closeSettings} />}
-      {!setupOpen && pageOpen && openGameData && <GamePage origin={zoomRef.current} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} />}
+      {!setupOpen && settingsOpen && <SettingsView settings={settings} onSettings={setSettings} say={notice} keys={keys} accounts={accounts} backloggd={backloggd} onRunSetup={() => void openSetup()} page={settingsPage} onPage={setSettingsPage} anchor={settingsAnchor} onAnchorDone={() => setSettingsAnchor(undefined)} onClose={closeSettings} />}
+      {!setupOpen && pageOpen && openGameData && <GamePage origin={zoomRef.current} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} backloggdConnected={backloggd.status?.state === 'connected' || backloggd.status?.state === 'needsYou'} onBackloggdAdded={(next, days) => { backloggd.apply(next); notice(pastAddedText(days)) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && statsOpen && <StatsView say={notice} onClose={closeStats} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && storageOpen && <StorageView notice={notice} onClose={() => setStorageOpen(false)} onOpen={id => { const game = games.find(item => item.id === id); if (game) { setStorageOpen(false); openGame(game) } }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !storageOpen && <>
@@ -819,6 +825,8 @@ export default function App() {
       <button type="button" className="primary-button" onClick={() => { setUpdateNotice(null); openSettings('updates') }}>View update</button>
       <button type="button" className="update-notice-close" title="Dismiss" aria-label="Dismiss update notice" onClick={() => setUpdateNotice(null)}><X size={16} /></button>
     </div>}
+    <BackloggdNotice status={backloggd.status} enabled={!setupOpen && !(settingsOpen && settingsPage === 'Accounts')} belowUpdate={!!updateNotice} onOpen={openBackloggd} />
+    <UnknownGameNotice enabled={settings.tracking && settings.detectExternalLaunches && settings.suggestUnknownGames} scanning={scanBusy} say={notice} onAdded={result => setGames(result.games)} onScan={scan} />
     <ApiKeysSheet open={sheet.open} focus={sheet.focus} keys={keys} onClose={closeSheet} />
   </div></KeysUiContext.Provider>
 }

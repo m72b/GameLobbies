@@ -192,6 +192,9 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
     crate::achievements::migrate(db)?;
     // When each screenshot was taken: an added nullable column, filled from file names.
     crate::screenshots::migrate(db)?;
+    // Backloggd logging (sent days, chosen pages, the connection): added tables, no
+    // `user_version` change.
+    crate::backloggd::migrate(db)?;
     db.execute(
         "INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
         params!["app", serde_json::to_string(&Settings::default())?],
@@ -1556,6 +1559,8 @@ pub fn remove_emulator(db: &Connection, id: &str) -> Result<bool> {
 
 pub const IGNORE_EMULATOR: &str = "emulator";
 pub const IGNORE_PATH: &str = "path";
+/// Programs the user said are not games (`unknown_games`); never suggested again.
+pub const IGNORE_NOT_GAME: &str = "not-game";
 
 pub fn add_ignore(db: &Connection, kind: &str, key: &str, path: &str) -> Result<()> {
     db.execute(

@@ -2,7 +2,7 @@
 // Replaces the Electron preload script; the API shape is unchanged.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { AccountStatus, ArtChangedEvent, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RunningGame, Settings, SettingsSection, SteamGridDbFetchSummary, UpdateProgress } from '../shared/types'
+import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RunningGame, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UpdateProgress } from '../shared/types'
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -158,6 +158,21 @@ const api: LobbyAPI = {
     submitCode: (store, code) => call('accounts_submit_code', { store, code }),
     onChanged: callback => subscribe<AccountStatus[]>('accounts:changed', callback)
   },
+  backloggd: {
+    status: () => call('backloggd_status'),
+    connect: () => call('backloggd_connect'),
+    cancel: () => call('backloggd_cancel'),
+    disconnect: () => call('backloggd_disconnect'),
+    setAuto: enabled => call('backloggd_set_auto', { enabled }),
+    show: () => call('backloggd_show'),
+    retry: id => call('backloggd_retry', { id }),
+    resolve: (id, logged) => call('backloggd_resolve', { id, logged }),
+    game: gameId => call('backloggd_game', { gameId }),
+    setGame: (gameId, page, excluded) => call('backloggd_set_game', { gameId, page, excluded }),
+    pastSessions: gameId => call('backloggd_past_sessions', { gameId }),
+    addSessions: (gameId, ids) => call('backloggd_add_sessions', { gameId, ids }),
+    onChanged: callback => subscribe<BackloggdStatus>('backloggd:changed', callback)
+  },
   setup: {
     get: () => call('setup_get'),
     save: patch => call('setup_save', { patch })
@@ -168,6 +183,14 @@ const api: LobbyAPI = {
     sessions: (gameId, limit) => call('tracking_sessions', { gameId, limit }),
     stats: gameId => call('tracking_stats', { gameId }),
     setExcluded: (gameId, excluded) => call('tracking_set_excluded', { gameId, excluded })
+  },
+  unknownGames: {
+    list: () => call('unknown_games_list'),
+    add: id => call('unknown_games_add', { id }),
+    dismiss: (id, forever) => call('unknown_games_dismiss', { id, forever }),
+    ignored: () => call('unknown_games_ignored'),
+    unignore: path => call('unknown_games_unignore', { path }),
+    onChanged: callback => subscribe<UnknownGame[]>('unknown-games:changed', callback)
   },
   art: {
     get: gameId => call('art_get', { gameId }),

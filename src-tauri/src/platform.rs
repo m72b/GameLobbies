@@ -227,7 +227,29 @@ pub struct WindowInfo {
     pub minimized: bool,
     pub width: i32,
     pub height: i32,
+    /// The window's rectangle contains the whole monitor it is mostly on.
+    pub covers_monitor: bool,
+    /// Has a title bar (`WS_CAPTION`). A maximized window has one; a borderless game window
+    /// that fills the screen does not.
+    pub captioned: bool,
+    /// `WS_EX_TRANSPARENT` or `WS_EX_NOACTIVATE`: click-through or never-focused overlays.
+    pub overlay: bool,
+    /// The window the user is typing into (`GetForegroundWindow`).
+    pub foreground: bool,
 }
+
+/// A top-level window with its class name (`UnityWndClass`, `SDL_app`, ...).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WindowEntry {
+    pub info: WindowInfo,
+    pub class: String,
+    /// The caption, read only for the processes [`top_level_windows`] was asked about
+    /// (emulators); empty for every other window.
+    pub title: String,
+}
+
+/// Longest window title read, in UTF-16 units.
+pub const MAX_WINDOW_TITLE: usize = 512;
 
 /// True for a window a user is actually playing in: visible, not cloaked, not a tool window,
 /// a main (owner-less or app) window, with a real size. Minimized windows still count.
@@ -239,25 +261,54 @@ pub fn is_play_window(w: &WindowInfo) -> bool {
         && (w.minimized || (w.width > 0 && w.height > 0))
 }
 
-pub fn processes_with_play_windows() -> std::collections::HashSet<u32> {
-    top_level_windows()
+/// The processes owning a play window in `windows`.
+pub fn play_window_pids(windows: &[WindowEntry]) -> std::collections::HashSet<u32> {
+    windows
         .iter()
-        .filter(|w| is_play_window(w))
-        .map(|w| w.pid)
+        .filter(|w| is_play_window(&w.info))
+        .map(|w| w.info.pid)
         .collect()
 }
 
+/// True when the window rectangle `window` (left, top, right, bottom) contains the whole
+/// monitor rectangle `monitor`. Pure so the borderless-fullscreen test is unit-tested.
+pub fn rect_covers(window: (i32, i32, i32, i32), monitor: (i32, i32, i32, i32)) -> bool {
+    monitor.2 > monitor.0
+        && monitor.3 > monitor.1
+        && window.0 <= monitor.0
+        && window.1 <= monitor.1
+        && window.2 >= monitor.2
+        && window.3 >= monitor.3
+}
+
+/// Every visible top-level window, enumerated once. Hidden windows are skipped (most of them).
+/// The titles of the windows of `titles_of` (process ids) are read too. `GetWindowTextW` on
+/// another process's window copies the caption the system keeps and sends no message, so a
+/// hung program can't block it; on this process's own windows it would send `WM_GETTEXT` to
+/// the UI thread, so those are never asked.
 #[cfg(windows)]
-fn top_level_windows() -> Vec<WindowInfo> {
+pub fn top_level_windows(titles_of: &std::collections::HashSet<u32>) -> Vec<WindowEntry> {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
-        IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+        EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect,
+        GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE,
+        GWL_STYLE, GW_OWNER, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TRANSPARENT,
     };
 
+    struct Collected<'a> {
+        foreground: HWND,
+        titles_of: &'a std::collections::HashSet<u32>,
+        own_pid: u32,
+        windows: Vec<WindowEntry>,
+    }
+
     unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let windows = &mut *(lparam as *mut Vec<WindowInfo>);
+        let collected = &mut *(lparam as *mut Collected);
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, &mut pid);
         let visible = IsWindowVisible(hwnd) != 0;
@@ -275,32 +326,66 @@ fn top_level_windows() -> Vec<WindowInfo> {
         ) >= 0;
         let mut rect: RECT = std::mem::zeroed();
         GetWindowRect(hwnd, &mut rect);
-        windows.push(WindowInfo {
-            pid,
-            visible,
-            tool_window: ex_style & WS_EX_TOOLWINDOW != 0,
-            app_window: ex_style & WS_EX_APPWINDOW != 0,
-            owned: !GetWindow(hwnd, GW_OWNER).is_null(),
-            cloaked: cloak_ok && cloaked != 0,
-            minimized: IsIconic(hwnd) != 0,
-            width: rect.right - rect.left,
-            height: rect.bottom - rect.top,
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        let mut monitor_info: MONITORINFO = std::mem::zeroed();
+        monitor_info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let covers_monitor = !monitor.is_null()
+            && GetMonitorInfoW(monitor, &mut monitor_info) != 0
+            && rect_covers(
+                (rect.left, rect.top, rect.right, rect.bottom),
+                (
+                    monitor_info.rcMonitor.left,
+                    monitor_info.rcMonitor.top,
+                    monitor_info.rcMonitor.right,
+                    monitor_info.rcMonitor.bottom,
+                ),
+            );
+        let mut class = [0u16; 256];
+        let class_len = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+        let title = if pid != collected.own_pid && collected.titles_of.contains(&pid) {
+            let mut text = [0u16; MAX_WINDOW_TITLE];
+            let len = GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32).max(0) as usize;
+            String::from_utf16_lossy(&text[..len.min(text.len())])
+        } else {
+            String::new()
+        };
+        collected.windows.push(WindowEntry {
+            info: WindowInfo {
+                pid,
+                visible,
+                tool_window: ex_style & WS_EX_TOOLWINDOW != 0,
+                app_window: ex_style & WS_EX_APPWINDOW != 0,
+                owned: !GetWindow(hwnd, GW_OWNER).is_null(),
+                cloaked: cloak_ok && cloaked != 0,
+                minimized: IsIconic(hwnd) != 0,
+                width: rect.right - rect.left,
+                height: rect.bottom - rect.top,
+                covers_monitor,
+                captioned: style & WS_CAPTION == WS_CAPTION,
+                overlay: ex_style & (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) != 0,
+                foreground: hwnd == collected.foreground,
+            },
+            class: String::from_utf16_lossy(&class[..class_len.min(class.len())]),
+            title,
         });
         1
     }
 
-    let mut windows: Vec<WindowInfo> = Vec::new();
+    let mut collected = Collected {
+        foreground: unsafe { GetForegroundWindow() },
+        titles_of,
+        own_pid: std::process::id(),
+        windows: Vec::new(),
+    };
     unsafe {
-        EnumWindows(
-            Some(collect),
-            &mut windows as *mut Vec<WindowInfo> as LPARAM,
-        );
+        EnumWindows(Some(collect), &mut collected as *mut Collected as LPARAM);
     }
-    windows
+    collected.windows
 }
 
 #[cfg(not(windows))]
-fn top_level_windows() -> Vec<WindowInfo> {
+pub fn top_level_windows(_titles_of: &std::collections::HashSet<u32>) -> Vec<WindowEntry> {
     Vec::new()
 }
 
@@ -815,6 +900,49 @@ mod tests {
     }
 
     #[test]
+    fn a_window_covers_a_monitor_only_when_it_contains_it() {
+        let monitor = (0, 0, 1920, 1080);
+        assert!(rect_covers((0, 0, 1920, 1080), monitor));
+        // A maximized window overhangs its monitor by the frame; it still "covers" it (the
+        // caption check tells it apart from a borderless game window).
+        assert!(rect_covers((-8, -8, 1928, 1088), monitor));
+        assert!(!rect_covers((0, 0, 1920, 1040), monitor));
+        assert!(!rect_covers((100, 0, 2020, 1080), monitor));
+        // Second monitor to the left (negative coordinates).
+        assert!(rect_covers((-1920, 0, 0, 1080), (-1920, 0, 0, 1080)));
+        assert!(!rect_covers((0, 0, 1920, 1080), (-1920, 0, 0, 1080)));
+        // An empty monitor rectangle never counts.
+        assert!(!rect_covers((0, 0, 10, 10), (0, 0, 0, 0)));
+    }
+
+    #[test]
+    fn play_window_pids_come_from_the_play_windows_only() {
+        let play = WindowEntry {
+            info: WindowInfo {
+                pid: 7,
+                visible: true,
+                width: 800,
+                height: 600,
+                ..Default::default()
+            },
+            class: "UnityWndClass".into(),
+            title: String::new(),
+        };
+        let tool = WindowEntry {
+            info: WindowInfo {
+                pid: 8,
+                tool_window: true,
+                ..play.info
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            play_window_pids(&[play, tool]),
+            std::collections::HashSet::from([7])
+        );
+    }
+
+    #[test]
     fn encodes_like_javascript() {
         assert_eq!(
             encode_uri_component("a b/c?d&e~f(g)"),
@@ -833,8 +961,15 @@ mod tests {
         assert!(processes
             .iter()
             .any(|p| p.path.eq_ignore_ascii_case(&me) && p.pid == std::process::id()));
-        // A test runner has no visible window; the call itself must work.
-        let _ = processes_with_play_windows();
+        // A test runner has no visible window; the call itself must work, and titles are only
+        // read for the processes asked about (never this one's own windows).
+        let all: std::collections::HashSet<u32> = processes.iter().map(|p| p.pid).collect();
+        let windows = top_level_windows(&all);
+        let _ = play_window_pids(&windows);
+        assert!(windows
+            .iter()
+            .filter(|w| w.info.pid == std::process::id())
+            .all(|w| w.title.is_empty()));
         let sealed = protect(b"secret").unwrap();
         assert_ne!(sealed, b"secret");
         assert_eq!(unprotect(&sealed).unwrap(), b"secret");

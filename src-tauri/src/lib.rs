@@ -24,12 +24,14 @@ mod achievements;
 mod applog;
 mod art;
 mod autostart;
+mod backloggd;
 mod catalog;
 mod commands;
 mod covercache;
 mod db;
 mod dbrepair;
 mod diagnostics;
+mod emulator_watch;
 mod emulators;
 mod game_shortcuts;
 mod health;
@@ -66,6 +68,8 @@ mod theme;
 mod tracker;
 mod tray;
 mod types;
+mod unknown_game_commands;
+mod unknown_games;
 mod updater;
 mod validation;
 mod wikimedia;
@@ -262,6 +266,7 @@ pub fn run() {
             });
             scan::configure_schedule(app.handle(), hours);
             tracker::start(app.handle());
+            backloggd::start(app.handle());
             let mode = tray::init(
                 app.handle(),
                 &startup,
@@ -452,6 +457,23 @@ pub fn run() {
             accounts::accounts_submit_code,
             accounts::setup::setup_get,
             accounts::setup::setup_save,
+            unknown_game_commands::unknown_games_list,
+            unknown_game_commands::unknown_games_add,
+            unknown_game_commands::unknown_games_dismiss,
+            unknown_game_commands::unknown_games_ignored,
+            unknown_game_commands::unknown_games_unignore,
+            backloggd::backloggd_status,
+            backloggd::backloggd_connect,
+            backloggd::backloggd_cancel,
+            backloggd::backloggd_disconnect,
+            backloggd::backloggd_set_auto,
+            backloggd::backloggd_show,
+            backloggd::backloggd_retry,
+            backloggd::backloggd_resolve,
+            backloggd::backloggd_game,
+            backloggd::backloggd_set_game,
+            backloggd::backloggd_past_sessions,
+            backloggd::backloggd_add_sessions,
         ]))
         .run(tauri::generate_context!())
         .expect("error while running GameLobbies");

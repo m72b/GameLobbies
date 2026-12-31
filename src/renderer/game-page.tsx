@@ -20,12 +20,13 @@ import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
 import { AchievementsSection, useAchievements } from './achievements'
 import { SessionHistory } from './session-history'
+import { BackloggdGameRow } from './backloggd'
 import { formatRange } from '../shared/sessions'
 import { addedTooltip, additionOf, mergeActivity } from '../shared/store-time'
 import { SteamAddedText, SteamTag } from './steam-added'
 import { elapsedSeconds, formatClock, formatDate, formatSession, formatTime, formatTotal, useNow } from './format'
 import { LaunchOptionsDialog, RouteToolPanel, type RouteTool } from './route-tools'
-import type { Achievement, ArgsPreview, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
+import type { Achievement, ArgsPreview, BackloggdStatus, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
 
 export interface GamePageActions {
   back(): void
@@ -55,7 +56,7 @@ export interface GamePageActions {
 const noAchievements: Achievement[] = []
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
-export function GamePage({ game, index, settings, launchers, running, libraryVersion, actions, origin }: { origin?: ZoomOrigin | null; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
+export function GamePage({ game, index, settings, launchers, running, libraryVersion, actions, origin, backloggdConnected, onBackloggdAdded }: { origin?: ZoomOrigin | null; /** Past sessions were queued for Backloggd. */ onBackloggdAdded(status: BackloggdStatus, days: number): void; /** Backloggd logging is set up: show its row. */ backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
   const pageRef = useRef<HTMLDivElement>(null)
   // Opening animation (zoom from the clicked poster); runs once, when the page first appears.
   const openedFrom = useRef(origin ?? null)
@@ -364,6 +365,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
         <YourScore gameId={game.id} />
         <IgdbRatings view={igdb} />
         <ControllerBlock gameId={game.id} state={inputState} />
+        <BackloggdGameRow gameId={game.id} title={game.title} onAdded={onBackloggdAdded} hidden={game.hidden} tracked={!settings.trackingExcludedGameIds.includes(game.id)} connected={backloggdConnected} />
         <div className="gp-side-block"><div className="detail-label">Install folder</div>
           <div className="muted-text gp-path">{installFolder || 'Unknown'}</div>
           <button className="secondary-button gp-folder" onClick={() => actions.openFolder(game)}><FolderOpen size={16} /> Open folder</button>

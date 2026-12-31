@@ -258,6 +258,10 @@ pub struct Settings {
     /// (Steam, Epic, desktop shortcuts). Off = only games launched from GameLobbies are tracked.
     #[serde(default = "default_true")]
     pub detect_external_launches: bool,
+    /// With `tracking` and `detectExternalLaunches` on, notice PC games that are not in the library
+    /// and offer to add them (see `unknown_games`). Stored settings without it default to on.
+    #[serde(default = "default_true")]
+    pub suggest_unknown_games: bool,
     /// Games that are never detected or tracked (launching them only sets `lastPlayed`).
     /// Limits are enforced by `validation::settings_patch`.
     #[serde(default)]
@@ -319,6 +323,7 @@ impl Default for Settings {
             steam_grid_db_nsfw: false,
             steam_grid_db_humor: false,
             detect_external_launches: true,
+            suggest_unknown_games: true,
             tracking_excluded_game_ids: Vec::new(),
             auto_check_updates: true,
             disabled_stores: Vec::new(),

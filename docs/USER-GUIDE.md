@@ -11,6 +11,7 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Linked games, versions and launch options](#linked-games-versions-and-launch-options)
 - [Launch options](#launch-options)
 - [Play session history](#play-session-history)
+- [Backloggd logging](#backloggd-logging)
 - [Steam achievements](#steam-achievements)
 - [Memories timeline](#memories-timeline)
 - [Statistics](#statistics)
@@ -123,7 +124,15 @@ The key and SteamID are encrypted for your Windows user, are never shown again, 
 
 Scanning combines routes when their stable source and external app identity match. Games with the same title remain separate unless a source provides a shared identity; use **Link other games…** on a game's page to combine them yourself after a review (see [Linked games](#linked-games-versions-and-launch-options)). This avoids merging unrelated games such as different releases with identical names. On a game's page, **Play from** chooses the store or launcher to start it with. Installed discovery for the other listed stores is local-only; those integrations do not retrieve complete online account catalogs.
 
-Windows playtime tracking looks for a running process inside the selected game's install folder while GameLobbies is open. It records elapsed time and last-played time locally. Routes without a usable install folder can still update last-played when launched, but cannot be process-tracked.
+Windows playtime tracking looks for a running process inside the selected game's install folder while GameLobbies is open. It records elapsed time and last-played time locally. A game that sits directly in a shared folder, such as `D:\Games\game.exe`, is recognised by that exact program. Other routes without a usable install folder can still update last-played when launched, but cannot be process-tracked.
+
+**Games that aren't in your library.** When a program looks like a game and isn't in your library, GameLobbies asks whether you want to add it. It asks after about a minute when the program clearly uses a game engine or sits in a store's games folder, and after three minutes when the only sign is that it fills the screen. The question stays if you quit the game first.
+- **Add to library** shows the program in a Windows dialog, then adds it. The time you already played counts too.
+- **Scan libraries** appears instead for games installed by a store, so the store's own entry is added.
+- **Not a game** never asks about that program again. Undo it under **Settings → Playtime and stats** with **Ask again**.
+- The **X** asks again the next time you start the program, and forgets the time noticed so far.
+
+Unanswered questions, and the time noticed for them, are forgotten when GameLobbies closes. Games that run through a shared program, such as Java, are not noticed; add those yourself. Turn the questions off with **Ask about games that aren't in your library**; they also need **Track playtime** and **Detect games launched outside GameLobbies**.
 
 Emulators are configured as profiles and can be found automatically in emulator folders. See [Emulators and ROM library](#emulators-and-rom-library).
 
@@ -142,7 +151,9 @@ Add library folders in **Settings → Library folders**: one or more **Game fold
 
 **Emulator folders** are searched up to four levels deep for known emulators: Dolphin, PCSX2, RPCS3, DuckStation, PPSSPP, Ryujinx, yuzu forks, Cemu, xemu, Xenia and Xenia Canary, melonDS, Azahar/Lime3DS/Citra, mGBA, Project64, Snes9x, Mesen, Flycast, Vita3K, shadPS4, and RetroArch. Emulators can also be added manually with **Browse**. Each profile has editable launch arguments (a new emulator, or a new program or arguments, is confirmed in a Windows dialog) with the placeholders `{rom}`, `{romdir}`, and `{romname}`. Quotes group text. If `{rom}` is missing, the ROM path is appended. RetroArch needs its core set in the arguments before it can be used. The default argument templates come from each emulator's documentation; edit them if your build differs. A removed emulator stays removed on rescan, and you can restore it from **Ignored emulators**. A second copy of an already-known emulator is added disabled.
 
-Each ROM game uses the best matching enabled emulator, or the one you pick on its game page. Launching never uses a shell: each argument is passed separately, so file names with spaces, quotes, `&`, `%`, or `^` are safe. Playtime for emulator games is tracked for games started from GameLobbies, by the emulator process it launched.
+Each ROM game uses the best matching enabled emulator, or the one you pick on its game page. Launching never uses a shell: each argument is passed separately, so file names with spaces, quotes, `&`, `%`, or `^` are safe. 
+
+**Playtime for emulator games** is tracked for ROM games in your library, also when you open the emulator yourself (with **Detect games launched outside GameLobbies** on) and when you switch games inside it. GameLobbies recognises the game from the ROM file the emulator has open, its window title, the command it was started with, or RetroArch's history. It looks only at emulators and never reads their memory. How well this works depends on the emulator: some load a small ROM and close the file. If the game can't be recognised, a game started from GameLobbies counts until the emulator closes, and one opened in the emulator isn't tracked. An emulator running as administrator can be recognised less often.
 
 Rescans are safe. Titles, favorites, covers, playtime, and emulator choices are kept, and nothing is duplicated. Possible duplicates go to **Settings → Review**, where you can keep them separate, link them after reviewing what is combined, or dismiss them. Offline or unreadable folders never remove games. If a scan would remove more than half of a folder's games (and more than 20), it holds off and reports it. Unreadable subfolders and unsupported files are listed in the scan summary and in Review.
 
@@ -278,8 +289,30 @@ Every tracked session (game, start, end, duration and whether it was launched fr
 - **Corrections.** You can correct a finished session's start and end (the end must be after the start, not in the future, and not overlap another session of the same game) or delete it after confirming. Corrected sessions are marked **Edited**, and the game's playtime changes by the same amount. Playtime imported from stores is kept.
 - **Added from Steam.** For a game Steam reports time for (needs the Steam Web API key, see [Steam games you own but haven't installed](#steam-games-you-own-but-havent-installed)), the activity list and the full history show one extra entry, **Added from Steam · 125 h**, with a small Steam icon, dated at the last Steam sync. It is the hours Steam has that GameLobbies didn't track (Steam's total minus what GameLobbies recorded, for example 165 h on Steam and 40 h recorded add 125 h); hover it for both figures. It is hidden when there is nothing to add. It is not a session: it can't be edited, deleted, shared or exported, and it isn't counted under **Sessions**. A game linked from several Steam entries uses the largest Steam figure.
 - **Journal.** Each session can have a short note (up to 2,000 characters) and screenshots you added to the game.
-- **Share.** **Share session** builds a plain-text or Markdown summary (game, date, start and end, duration, store or emulator and system, note) to copy or save through a Save dialog, and can open a Backloggd search for the game in your browser. Nothing leaves your PC unless you copy, save or open a link.
+- **Share.** **Share session** builds a plain-text or Markdown summary (game, date, start and end, duration, store or emulator and system, note) to copy or save through a Save dialog, and can open a Backloggd search for the game in your browser. Sharing sends nothing by itself: nothing leaves your PC unless you copy, save or open a link.
 - **Storage and backups.** History, notes and screenshot links are stored in the local library database in the app data folder (see [Local data](#local-data)). Library backups include finished sessions and their notes; importing a backup restores them for games in the library and skips sessions you already have.
+
+## Backloggd logging
+
+GameLobbies can add your finished play sessions to your own [Backloggd](https://backloggd.com) journal. It is off until you connect an account.
+
+Backloggd has no official way for apps to do this. GameLobbies fills in the site's own log form in a window you signed in to, so check Backloggd's terms first, and expect that a change to the site can stop it until GameLobbies is updated. Your sessions always stay in GameLobbies.
+
+**Connect.** Choose **Settings → Accounts → Connect Backloggd** and sign in on Backloggd's own page. GameLobbies never reads your password. The sign-in is kept on this PC in the app data folder. What gets logged appears on your profile.
+
+**What is logged**
+- Sessions that start after you connect, once the game has been closed for a short while (for older ones, see **Past sessions** below). The time is added to what that day already has. A session past midnight counts for the day it started. Days with less than a minute are skipped.
+- A game you play for the first time is set to **Playing**, and that day is marked as **Started**. The same goes for a game that is only in your Backlog or Wishlist. A finished status, such as Completed, is never changed, and GameLobbies never marks a game as finished. If GameLobbies can't read a game's status for certain, it logs the time and tells you to set Playing yourself.
+- Hidden games, games you left out of tracking and games set to **Don't log** on their page are never logged. That also goes for what you played meanwhile, if you show or include the game again later.
+- Shortening or deleting a session in GameLobbies doesn't change what is already on Backloggd.
+
+**Past sessions.** Choose **Add past sessions…** in the Backloggd part of a game's page to send sessions from before you connected, or others that weren't logged. Tick whole days or single sessions. Each day becomes one entry with all the time you picked for it, and several days are saved together. The time is added to what Backloggd already shows, and GameLobbies can't tell which days you logged there yourself, so leave those out. An existing start date isn't changed. The game is set to Playing only if you played it in the last 30 days. Sessions more than two years old can't be added, and time imported from a store has no dates, so it isn't listed.
+
+**Which game.** GameLobbies uses the game's saved IGDB page. If there is none, the entry shows **Needs the game**: paste the game's Backloggd address once. You can change the page on the game's own page in GameLobbies.
+
+**When something needs you.** The activity list under **Settings → Accounts** shows every entry. If Backloggd asks for a check or a new sign-in, choose **Open Backloggd** and finish it yourself; GameLobbies never answers such checks. If a save may or may not have gone through, GameLobbies reads the day again, and asks you when it still can't tell, so time isn't added twice.
+
+**Pause or disconnect.** Turn off **Log sessions automatically** to keep sessions waiting. **Disconnect** removes the sign-in from this PC; nothing already on Backloggd is removed.
 
 ## Steam achievements
 

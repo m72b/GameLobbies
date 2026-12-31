@@ -3,10 +3,14 @@
 //! One background monitor ([`start`], spawned at app setup) polls the process list every
 //! [`POLL_INTERVAL`] while `settings.tracking` is on. Each running executable is attributed to
 //! the library game whose install folder contains it ([`Targets::attribute`]; the most
-//! specific folder wins when install folders nest). With `detectExternalLaunches` on, any
+//! specific folder wins when install folders nest). A game whose install folder is too generic
+//! to use (a drive root, `D:\Games`, Downloads) but that is started by an `.exe` is matched by
+//! that exact program instead (`Targets::owner`; the Windows folder, store client folders and
+//! emulator folders are still refused). With `detectExternalLaunches` on, any
 //! installed game is detected however it was started; with it off, only games launched from
 //! GameLobbies ([`Tracker::watch`]) are tracked, and the process list isn't read at all while
-//! nothing is launching or running.
+//! nothing is launching or running. With it on, the process list is read while the library has
+//! install folders or ROM games, something is tracked, or suggestions are on.
 //!
 //! False positives are avoided by:
 //! - [`PathGuard`]: install folders that are drive roots, generic container folders
@@ -17,8 +21,10 @@
 //! - GameLobbies's own executable is ignored.
 //! - A matched process only counts while it owns a play window
 //!   (`platform::is_play_window`: visible, not DWM-cloaked, not a tool window, an owner-less
-//!   or app window with a real size; minimized counts). Windows are enumerated once per poll,
-//!   and only when some process matches a game. Services and wallpaper renderers never count.
+//!   or app window with a real size; minimized counts). Windows are enumerated at most once per
+//!   poll, and only when some process matches a game, an emulator runs or suggestions are on;
+//!   window titles are read for emulator processes only. Services and wallpaper renderers never
+//!   count.
 //! - [`Policy`] (from the settings at every poll): excluded games, and detected games while
 //!   `detectExternalLaunches` is off, are closed on the next poll and never picked up.
 //!
@@ -32,23 +38,54 @@
 //! - A GameLobbies launch waits in the `launching` state for up to [`START_TIMEOUT_MS`].
 //!
 //! Locking: the session state (`Tracker::sessions`) may be held while taking the database
-//! lock, never the other way round. The install-folder snapshot (`Tracker::targets`) is a leaf
-//! lock. No lock is held across an `.await`.
+//! lock, never the other way round. The install-folder snapshot (`Tracker::targets`), the ROM
+//! index (`Tracker::roms`), the emulator watcher (`Tracker::emulators`) and the launched
+//! processes (`Tracker::watched`) are leaf locks. No lock is held across an `.await`.
 //!
 //! Emulator games: a ROM route's install folder is its ROM folder and the emulator is shared
 //! by many games, so ROM routes are never detection targets, and neither is anything inside
-//! an emulator library root or an emulator's folder. A ROM game is tracked only when Game
-//! Lobby launched it: [`Tracker::watch_process`] follows the emulator process it started
-//! (by process id and executable path, no window needed) until it exits.
+//! an emulator library root or an emulator's folder. Instead, [`crate::emulator_watch`] names
+//! the library ROM game a running emulator has loaded (from the files it has open, its command
+//! line, RetroArch's content history and its window title; see that module), and the poll
+//! merges the answers into the same `seen` map, so sessions, exclusions, the grace period and
+//! saving work as for PC games:
+//! - With `detectExternalLaunches` on, an emulator the user opened (a profile's executable or a
+//!   known emulator, owning a play window) is tracked as a `detected` session of the game it
+//!   runs, and only while a game is identified in it.
+//! - [`Tracker::watch_rom_process`] follows the emulator process GameLobbies started for a ROM
+//!   route (by process id and executable path, no window needed). Until a game is identified in it, it counts for the
+//!   launched game until it exits, as it always did; once one is, the identification decides,
+//!   so switching game inside the emulator moves the session. With detection off, a different
+//!   game identified there ends the launched game's session but is not tracked itself.
+//! - The ROM index is rebuilt in the background after a library change ([`refresh`]; only when
+//!   ROM routes, emulator profiles or emulator roots changed), so a slow share never delays a
+//!   poll; the previous index stays in use meanwhile. Emulators are only looked at while the
+//!   library has ROM games. The same refresh reads the programs the library's `.lnk` launch
+//!   targets start (COM, on a thread of its own, cached by size and write time), so a game added
+//!   from a shortcut with arguments owns its program (`Targets::build_with`).
+//!
+//! Programs that are not in the library: with `tracking`, `detectExternalLaunches` and
+//! `suggestUnknownGames` on, the same poll feeds `unknown_games` (candidates from the process
+//! and window lists, a pure state machine for what to ask about). The poll is also the ONE place
+//! that credits time played before such a program was added: entries whose program a library
+//! target owns are claimed and settled per game ([`settle_claims`]): their runs are merged, time
+//! already stored or tracked is cut away, the rest is written as finished detected sessions, and
+//! a run that goes on in this very poll is seeded into [Sessions] (`Sessions::seed`). `Tracker::unknown` is a leaf lock like
+//! `targets`: it is never held across another lock or an `.await`, and the poll takes it in
+//! short sections between the session and database locks. Event `unknown-games:changed`
+//! carries the whole list when it, a `running` flag or a full minute changes.
 //!
 //! Events: `tracking:changed` (payload `RunningGame[]`) whenever the running set or a state
 //! changes, and at least every [`HEARTBEAT_MS`] while something runs; `library:changed` when
 //! stored playtime changes (first save, each full minute, session end).
 
+use crate::catalog;
 use crate::db::{self, Db};
-use crate::platform::{processes_with_play_windows, running_processes, ProcessInfo};
+use crate::emulator_watch::{self, EmuProcess, RomIndex};
+use crate::platform::{play_window_pids, running_processes, top_level_windows, ProcessInfo};
 use crate::state::AppState;
 use crate::types::{now_ms, Game, Settings};
+use crate::unknown_games::{self, Unknown as UnknownGames};
 use rusqlite::Connection;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -305,6 +342,27 @@ impl PathGuard {
     pub fn is_self(&self, exe: &str) -> bool {
         self.self_exe.as_deref() == Some(exe)
     }
+
+    /// True for a path inside a store client's own folder (not in one of its game libraries).
+    pub fn in_client_folder(&self, path: &str) -> bool {
+        self.launchers.iter().any(|l| {
+            is_within(&l.folder, path) && !l.libraries.iter().any(|lib| is_within(lib, path))
+        })
+    }
+
+    /// True for a path inside one of a store client's game library folders.
+    pub fn in_store_library(&self, path: &str) -> bool {
+        self.launchers
+            .iter()
+            .any(|l| l.libraries.iter().any(|lib| is_within(lib, path)))
+    }
+
+    /// Whether one executable (normalized) may be matched exactly as a game's program even
+    /// though its folder is too generic to use: not in the Windows folder, not in a store
+    /// client's own folder.
+    pub fn allows_exact_executable(&self, exe: &str) -> bool {
+        !self.forbidden.iter().any(|f| is_within(f, exe)) && !self.in_client_folder(exe)
+    }
 }
 
 fn launcher(folder: &str, libraries: &[&str]) -> Launcher {
@@ -382,31 +440,101 @@ pub fn is_helper_executable(exe: &str) -> bool {
 pub struct Targets {
     /// (folder + `\`, game id), longest folder first.
     entries: Vec<(String, String)>,
+    /// Normalized executable → game id, for installed non-ROM routes whose install folder is
+    /// unusable (a drive root, `D:\Games`, Downloads, ...) but whose launch target is an `.exe`:
+    /// only that exact program counts. Wins over a folder match.
+    exact: HashMap<String, String>,
+    /// Emulator and library-root folders (normalized), as given to [`Targets::build`].
+    excluded: Vec<String>,
+    /// Normalized executables of the configured emulator profiles.
+    emulator_exes: HashSet<String>,
+    /// The programs the library's installed PC routes start (normalized `.exe` launch targets,
+    /// and the programs their shortcuts point at): a program noticed before it was added is
+    /// credited even without a game signal when it is exactly one of these.
+    programs: HashSet<String>,
+}
+
+/// A shortcut's program that may own a game's processes: a real program outside the Windows
+/// folder and store clients, not a runtime, browser, chat, store client or other well-known
+/// non-game program (those would claim every use of that program for one game).
+fn plausible_game_program(exe: &str, guard: &PathGuard) -> bool {
+    let stem = exe
+        .rsplit('\\')
+        .next()
+        .unwrap_or(exe)
+        .strip_suffix(".exe")
+        .unwrap_or("");
+    !stem.is_empty()
+        && guard.allows_exact_executable(exe)
+        && !unknown_games::is_runtime_stem(stem)
+        && unknown_games::non_game_group(stem).is_none()
 }
 
 impl Targets {
+    /// [`Targets::build_with`] without shortcut targets (tests).
+    #[cfg(test)]
+    pub fn build(games: &[Game], guard: &PathGuard, excluded: &[String]) -> Self {
+        Self::build_with(games, guard, excluded, &HashMap::new())
+    }
+
     /// Uses every installed route's install folder that the guard allows. ROM routes (and
     /// any route with an emulator) are skipped, as are folders that are inside, equal to or
-    /// contain one of `excluded` (emulator roots and emulator folders, normalized).
-    pub fn build(games: &[Game], guard: &PathGuard, excluded: &[String]) -> Self {
-        let mut entries: Vec<(String, String)> = games
-            .iter()
-            .flat_map(|game| {
-                game.routes
-                    .iter()
-                    .filter(|r| r.installed != Some(false))
-                    .filter(|r| r.source_id != "rom" && r.emulator_id.is_none())
-                    .filter_map(|r| r.install_path.as_deref())
-                    .filter_map(normalize_path)
+    /// contain one of `excluded` (emulator roots and emulator folders, normalized). A route
+    /// with no usable folder (or one that overlaps an emulator folder) is matched by its exact
+    /// program instead: its `.exe` launch target, or for a `.lnk` launch target the program
+    /// `shortcuts` (normalized `.lnk` → normalized target, read off the async threads) says it
+    /// starts, when that is a plausible game program. Never a program in a folder the guard
+    /// forbids, a store client's folder or an excluded emulator folder, and never an emulator.
+    pub fn build_with(
+        games: &[Game],
+        guard: &PathGuard,
+        excluded: &[String],
+        shortcuts: &HashMap<String, String>,
+    ) -> Self {
+        let mut entries: Vec<(String, String)> = Vec::new();
+        let mut exact: HashMap<String, String> = HashMap::new();
+        let mut programs: HashSet<String> = HashSet::new();
+        for game in games {
+            for route in game
+                .routes
+                .iter()
+                .filter(|r| r.installed != Some(false))
+                .filter(|r| r.source_id != "rom" && r.emulator_id.is_none())
+            {
+                let target = normalize_path(&route.launch_target);
+                let program = match target.as_deref() {
+                    Some(t) if t.ends_with(".exe") => Some(t.to_string()),
+                    Some(t) if t.ends_with(".lnk") => shortcuts
+                        .get(t)
+                        .filter(|exe| exe.ends_with(".exe") && plausible_game_program(exe, guard))
+                        .cloned(),
+                    _ => None,
+                };
+                programs.extend(program.clone());
+                let folder = route
+                    .install_path
+                    .as_deref()
+                    .and_then(normalize_path)
                     .filter(|path| guard.allows_install_path(path))
                     .filter(|path| {
                         !excluded
                             .iter()
                             .any(|e| is_within(e, path) || is_within(path, e))
-                    })
-                    .map(|path| (format!("{path}\\"), game.id.clone()))
-            })
-            .collect();
+                    });
+                if let Some(path) = folder {
+                    entries.push((format!("{path}\\"), game.id.clone()));
+                    continue;
+                }
+                let Some(exe) = program
+                    .filter(|exe| guard.allows_exact_executable(exe))
+                    .filter(|exe| !excluded.iter().any(|e| is_within(e, exe)))
+                    .filter(|exe| catalog::match_distinctive_executable(file_name(exe)).is_none())
+                else {
+                    continue;
+                };
+                exact.entry(exe).or_insert_with(|| game.id.clone());
+            }
+        }
         entries.sort_by(|a, b| {
             b.0.len()
                 .cmp(&a.0.len())
@@ -414,15 +542,55 @@ impl Targets {
                 .then_with(|| a.1.cmp(&b.1))
         });
         entries.dedup();
-        Self { entries }
+        Self {
+            entries,
+            exact,
+            excluded: excluded.to_vec(),
+            emulator_exes: HashSet::new(),
+            programs,
+        }
+    }
+
+    /// True for exactly a program the library's PC routes start (see `programs`).
+    pub fn is_program(&self, exe: &str) -> bool {
+        self.programs.contains(exe)
+    }
+
+    /// Adds the configured emulator programs (normalized), which the unknown-game detection
+    /// must never suggest.
+    pub fn with_emulator_exes(mut self, exes: impl IntoIterator<Item = String>) -> Self {
+        self.emulator_exes = exes.into_iter().collect();
+        self
+    }
+
+    /// True for a program that is an emulator: a configured emulator profile's executable,
+    /// anything inside an emulator or emulator-root folder, or a known emulator's file name
+    /// (an ambiguous one, `catalog::AMBIGUOUS_EXECUTABLES`, only in those places).
+    pub fn is_emulator(&self, exe: &str) -> bool {
+        self.emulator_exes.contains(exe)
+            || catalog::match_distinctive_executable(file_name(exe)).is_some()
+            || self.excluded.iter().any(|e| is_within(e, exe))
+    }
+
+    /// The library game whose target owns the executable (normalized): an exact program match,
+    /// else the most specific install folder.
+    pub fn owner(&self, exe: &str) -> Option<&str> {
+        if let Some(id) = self.exact.get(exe) {
+            return Some(id);
+        }
+        self.entries
+            .iter()
+            .find(|(p, _)| exe.starts_with(p))
+            .map(|(_, id)| id.as_str())
     }
 
     pub fn has_game(&self, game_id: &str) -> bool {
         self.entries.iter().any(|(_, id)| id == game_id)
+            || self.exact.values().any(|id| id == game_id)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.entries.is_empty() && self.exact.is_empty()
     }
 
     /// Running processes that belong to a library game: (game id, process). Helpers and Game
@@ -439,10 +607,7 @@ impl Targets {
                 if guard.is_self(&exe) || is_helper_executable(&exe) {
                     return None;
                 }
-                self.entries
-                    .iter()
-                    .find(|(p, _)| exe.starts_with(p))
-                    .map(|(_, id)| (id.clone(), process))
+                self.owner(&exe).map(|id| (id.to_string(), process))
             })
             .collect()
     }
@@ -620,6 +785,15 @@ impl Sessions {
         self.entries.contains_key(game_id)
     }
 
+    /// When the tracked run of a game started: `None` when the game isn't tracked or is still
+    /// launching (no run yet).
+    pub fn run_start(&self, game_id: &str) -> Option<i64> {
+        self.entries
+            .get(game_id)
+            .and_then(|e| e.run.as_ref())
+            .map(|r| r.started_at)
+    }
+
     /// A GameLobbies launch: wait for the game's process. No-op if it is already tracked.
     pub fn launch(&mut self, game_id: &str, now: i64) {
         if !self.entries.contains_key(game_id) {
@@ -633,6 +807,35 @@ impl Sessions {
             );
             self.pending_change = true;
         }
+    }
+
+    /// A game that was added to the library while it was already running (suggested by
+    /// `unknown_games`): starts a detected session whose run began at `started_at`, so the
+    /// next tick stores its full length. Does nothing (false) when the game is tracked already
+    /// or the policy does not allow it.
+    pub fn seed(
+        &mut self,
+        game_id: &str,
+        started_at: i64,
+        now: i64,
+        exe: &str,
+        policy: &Policy,
+    ) -> bool {
+        if self.entries.contains_key(game_id) || !policy.allows(game_id, Source::Detected) {
+            return false;
+        }
+        let mut run = Run::new(started_at.min(now), exe);
+        run.last_seen_at = now;
+        self.entries.insert(
+            game_id.to_string(),
+            Entry {
+                source: Source::Detected,
+                requested_at: now,
+                run: Some(run),
+            },
+        );
+        self.pending_change = true;
+        true
     }
 
     /// Advances every tracked game given the games being played now (game id → executable).
@@ -890,12 +1093,16 @@ pub fn apply(conn: &Connection, sessions: &mut Sessions, effects: Vec<Effect>) {
 // ---------------------------------------------------------------------------
 // The monitor
 
-/// A process GameLobbies started for a game (emulator launches).
+/// A process GameLobbies started for a game: an emulator for a ROM route, or a custom
+/// launcher's or launch type's program for a PC game.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchedProcess {
     pub pid: u32,
     /// Normalized executable path; guards against process id reuse.
     pub exe: String,
+    /// Started for a ROM route, so the process is an emulator. Only these are ever inspected
+    /// by `emulator_watch`; a PC game's program (perhaps under anti-cheat) never is.
+    pub rom: bool,
 }
 
 /// Games whose launched process is running now: matched by process id and executable.
@@ -923,6 +1130,24 @@ pub struct Tracker {
     targets: Mutex<Arc<Targets>>,
     /// False when the library changed since `targets` was built.
     targets_current: AtomicBool,
+    /// Programs that look like games but are not in the library (a leaf lock).
+    unknown: Mutex<UnknownGames>,
+    /// The library's ROM games by the files an emulator opens for them (a leaf lock). Replaced
+    /// by the background refresh; the poll uses whatever is there.
+    roms: Mutex<Arc<RomIndex>>,
+    /// False when the library changed since the last background refresh started.
+    refresh_current: AtomicBool,
+    /// A background refresh is running.
+    refreshing: AtomicBool,
+    /// What the background refresh keeps between runs (a leaf lock).
+    refresh_cache: Mutex<RefreshCache>,
+    /// Normalized `.lnk` launch target → the program it starts (normalized), read off the async
+    /// threads by the background refresh (a leaf lock).
+    shortcut_targets: Mutex<Arc<HashMap<String, String>>>,
+    /// What each emulator process has loaded (a leaf lock).
+    emulators: Mutex<emulator_watch::Watcher>,
+    /// An emulator inspection is running; a stuck one keeps the next from starting.
+    inspecting: Arc<AtomicBool>,
     guard: OnceLock<PathGuard>,
     wake: Notify,
 }
@@ -940,6 +1165,14 @@ impl Tracker {
         processes.retain(|p| !children.iter().any(|child| child.id() == p.pid));
     }
 
+    /// The programs that may be games (a leaf lock: never held while taking another lock or
+    /// across an .await).
+    pub fn unknown(&self) -> MutexGuard<'_, UnknownGames> {
+        self.unknown
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     /// The session state. May be held while locking the database, never the reverse.
     pub fn sessions(&self) -> MutexGuard<'_, Sessions> {
         self.sessions
@@ -947,7 +1180,7 @@ impl Tracker {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn guard(&self) -> &PathGuard {
+    pub(crate) fn guard(&self) -> &PathGuard {
         self.guard.get_or_init(PathGuard::from_environment)
     }
 
@@ -959,14 +1192,53 @@ impl Tracker {
     /// Games were added, removed or edited: rebuild the install folders on the next poll.
     pub fn library_changed(&self) {
         self.targets_current.store(false, Ordering::SeqCst);
+        self.refresh_current.store(false, Ordering::SeqCst);
         self.wake();
+    }
+
+    fn emulators(&self) -> MutexGuard<'_, emulator_watch::Watcher> {
+        self.emulators.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The ROM index in use (empty until the first background refresh finished).
+    fn current_roms(&self) -> Arc<RomIndex> {
+        self.roms.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    fn shortcut_targets(&self) -> Arc<HashMap<String, String>> {
+        self.shortcut_targets
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    /// Starts the background refresh when the library changed since the last one and none is
+    /// running. The poll never waits for it: the old ROM index and shortcut targets stay in use
+    /// until it replaces them (and wakes the monitor).
+    fn refresh_library(&self, app: &AppHandle) {
+        if self.refreshing.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        if self.refresh_current.swap(true, Ordering::SeqCst) {
+            self.refreshing.store(false, Ordering::SeqCst);
+            return;
+        }
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<AppState>();
+            let changed = refresh(&state.tracker, &state.db).await;
+            state.tracker.refreshing.store(false, Ordering::SeqCst);
+            if changed {
+                state.tracker.wake();
+            }
+        });
     }
 
     /// The install folders, rebuilt from the database only when the library changed.
     /// Locks the database briefly; must not be called while holding it.
     pub fn targets(&self, db: &Db) -> Arc<Targets> {
         if !self.targets_current.swap(true, Ordering::SeqCst) {
-            let loaded = (|| -> anyhow::Result<(Vec<Game>, Vec<String>)> {
+            let loaded = (|| -> anyhow::Result<(Vec<Game>, Vec<String>, Vec<String>)> {
                 let conn = db.lock();
                 let games = db::all_games(&conn)?;
                 let mut excluded: Vec<String> = crate::roots::list(&conn)?
@@ -974,18 +1246,25 @@ impl Tracker {
                     .filter(|r| r.kind == "emulators")
                     .map(|r| r.key())
                     .collect();
+                let emulator_exes: Vec<String> = db::emulator_profiles(&conn)?
+                    .iter()
+                    .filter_map(|p| normalize_path(&p.executable))
+                    .collect();
                 excluded.extend(
-                    db::emulator_profiles(&conn)?
+                    emulator_exes
                         .iter()
-                        .filter_map(|p| normalize_path(&p.executable))
                         .filter_map(|exe| exe.rsplit_once('\\').map(|(dir, _)| dir.to_string()))
                         .filter(|dir| depth(dir) > 0),
                 );
-                Ok((games, excluded))
+                Ok((games, excluded, emulator_exes))
             })();
             match loaded {
-                Ok((games, excluded)) => {
-                    let built = Arc::new(Targets::build(&games, self.guard(), &excluded));
+                Ok((games, excluded, emulator_exes)) => {
+                    let shortcuts = self.shortcut_targets();
+                    let built = Arc::new(
+                        Targets::build_with(&games, self.guard(), &excluded, &shortcuts)
+                            .with_emulator_exes(emulator_exes),
+                    );
                     *self.targets.lock().unwrap_or_else(|p| p.into_inner()) = built;
                 }
                 Err(e) => {
@@ -1025,8 +1304,32 @@ impl Tracker {
 
     /// An emulator GameLobbies started for `game_id` (process `pid`, executable `exe`).
     /// Returns false when it can't be tracked (tracking off, the game excluded); the caller
-    /// then just marks it played. The session ends when that process exits.
+    /// then just marks it played. The session ends when that process exits, or follows the game
+    /// `emulator_watch` identifies in it once it identifies one.
     pub fn watch_process(&self, game_id: &str, pid: u32, exe: &str, settings: &Settings) -> bool {
+        self.watch_launched(game_id, pid, exe, settings, false)
+    }
+
+    /// [`Tracker::watch_process`] for the emulator started for a ROM route: `emulator_watch`
+    /// may look at this process to tell which game it runs.
+    pub fn watch_rom_process(
+        &self,
+        game_id: &str,
+        pid: u32,
+        exe: &str,
+        settings: &Settings,
+    ) -> bool {
+        self.watch_launched(game_id, pid, exe, settings, true)
+    }
+
+    fn watch_launched(
+        &self,
+        game_id: &str,
+        pid: u32,
+        exe: &str,
+        settings: &Settings,
+        rom: bool,
+    ) -> bool {
         let Some(exe) = normalize_path(exe) else {
             return false;
         };
@@ -1041,7 +1344,7 @@ impl Tracker {
         }
         let mut sessions = self.sessions();
         self.watched()
-            .insert(game_id.to_string(), WatchedProcess { pid, exe });
+            .insert(game_id.to_string(), WatchedProcess { pid, exe, rom });
         sessions.launch(game_id, now_ms());
         drop(sessions);
         self.wake();
@@ -1069,17 +1372,330 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// The programs of this poll that may be games nobody told GameLobbies about (see
+/// `unknown_games`). `None` when a background task failed: the poll is skipped.
+async fn unknown_sightings(
+    state: &AppState,
+    targets: &Targets,
+    processes: &[ProcessInfo],
+    windows: &[crate::platform::WindowEntry],
+) -> Option<Vec<unknown_games::Sighting>> {
+    let tracker = &state.tracker;
+    let (loaded, generation) = {
+        let unknown = tracker.unknown();
+        (unknown.ignored(), unknown.ignored_generation())
+    };
+    let ignored = match loaded {
+        Some(keys) => keys,
+        None => {
+            let read = db::ignore_keys(&state.db.lock(), db::IGNORE_NOT_GAME);
+            match read {
+                Ok(keys) => {
+                    // Refused when a dismissal or an unignore changed the list after the
+                    // generation was taken: this poll uses what it read, the next reads again.
+                    tracker.unknown().set_ignored(generation, keys.clone());
+                    Arc::new(keys)
+                }
+                Err(e) => {
+                    log::warn!("Could not read the list of programs that are not games: {e:#}");
+                    Arc::new(HashSet::new())
+                }
+            }
+        }
+    };
+    let env = unknown_games::Env {
+        guard: tracker.guard(),
+        targets,
+        ignored: &ignored,
+    };
+    let found = unknown_games::candidates(processes, windows, &env);
+    let missing = tracker.unknown().missing_facts(&found);
+    if !missing.is_empty() {
+        // Engine files and the version resource are read once per program, off the async
+        // threads and with no lock held.
+        let read = tauri::async_runtime::spawn_blocking(move || {
+            missing
+                .into_iter()
+                .map(|(key, exe)| (key, unknown_games::read_facts(&exe)))
+                .collect::<Vec<_>>()
+        })
+        .await;
+        match read {
+            Ok(read) => tracker.unknown().remember_facts(read),
+            Err(e) => {
+                log::warn!("Game suggestions failed: {e}");
+                return None;
+            }
+        }
+    }
+    let sightings = tracker.unknown().sightings(&found);
+    Some(sightings)
+}
+
+/// What the background refresh keeps between runs.
+#[derive(Debug, Default)]
+struct RefreshCache {
+    /// `emulator_watch::fingerprint` of the last ROM index built.
+    fingerprint: Option<u64>,
+    sheets: emulator_watch::SheetCache,
+    /// Normalized `.lnk` → (its size and write time when read, the program it starts).
+    shortcuts: HashMap<String, ShortcutRead>,
+}
+
+type ShortcutRead = (Option<(u64, i64)>, Option<String>);
+
+/// Size and last write time of a file (ms), to tell whether it changed.
+fn file_stamp(path: &str) -> Option<(u64, i64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let written = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    Some((meta.len(), i64::try_from(written.as_millis()).ok()?))
+}
+
+/// The programs `links` (normalized `.lnk` paths) start, read through the shell link COM object
+/// only for shortcuts that are new or changed since `known`. Blocking (COM): run it on a thread
+/// of its own.
+fn resolve_shortcuts(
+    links: Vec<String>,
+    known: HashMap<String, ShortcutRead>,
+) -> HashMap<String, ShortcutRead> {
+    links
+        .into_iter()
+        .map(|link| {
+            let stamp = file_stamp(&link);
+            if let Some(read) = known.get(&link).filter(|(was, _)| *was == stamp) {
+                return (link, read.clone());
+            }
+            let target = stamp
+                .and_then(|_| crate::platform::resolve_shortcut(std::path::Path::new(&link)).ok())
+                .and_then(|(target, _)| crate::localscan::path_key(&target));
+            (link, (stamp, target))
+        })
+        .collect()
+}
+
+/// The `.lnk` launch targets of the library's installed PC routes, normalized.
+fn shortcut_links(games: &[Game]) -> Vec<String> {
+    let mut links: Vec<String> = games
+        .iter()
+        .flat_map(|g| g.routes.iter())
+        .filter(|r| r.installed != Some(false))
+        .filter(|r| r.source_id != "rom" && r.emulator_id.is_none())
+        .filter_map(|r| normalize_path(&r.launch_target))
+        .filter(|t| t.ends_with(".lnk"))
+        .collect();
+    links.sort();
+    links.dedup();
+    links
+}
+
+/// The background refresh after a library change: the programs the library's shortcuts start,
+/// and the ROM index (rebuilt only when ROM routes, emulator profiles or emulator roots changed,
+/// reading only sheets that changed). The database is locked briefly; the slow parts run off
+/// the async threads with no lock held. Returns whether anything the poll uses changed.
+async fn refresh(tracker: &Tracker, db: &Db) -> bool {
+    let loaded = (|| -> anyhow::Result<_> {
+        let conn = db.lock();
+        let roots: Vec<String> = crate::roots::list(&conn)?
+            .into_iter()
+            .filter(|r| r.kind == "emulators")
+            .map(|r| r.key())
+            .collect();
+        Ok((db::all_games(&conn)?, db::emulator_profiles(&conn)?, roots))
+    })();
+    let (games, profiles, roots) = match loaded {
+        Ok(loaded) => loaded,
+        Err(e) => {
+            tracker.refresh_current.store(false, Ordering::SeqCst);
+            log::warn!("Game tracking could not read the library: {e:#}");
+            return false;
+        }
+    };
+    let cache = || {
+        tracker
+            .refresh_cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+    };
+    let mut changed = false;
+    let links = shortcut_links(&games);
+    let known = std::mem::take(&mut cache().shortcuts);
+    match crate::platform::on_thread(move || resolve_shortcuts(links, known)).await {
+        Ok(resolved) => {
+            let targets: HashMap<String, String> = resolved
+                .iter()
+                .filter_map(|(link, (_, target))| Some((link.clone(), target.clone()?)))
+                .collect();
+            if *tracker.shortcut_targets() != targets {
+                *tracker
+                    .shortcut_targets
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = Arc::new(targets);
+                // The install folders are rebuilt with them at the next poll.
+                tracker.targets_current.store(false, Ordering::SeqCst);
+                changed = true;
+            }
+            cache().shortcuts = resolved;
+        }
+        Err(e) => log::warn!("Game shortcuts could not be read: {e:#}"),
+    }
+    let fingerprint = emulator_watch::fingerprint(&games, &profiles, &roots);
+    if cache().fingerprint == Some(fingerprint) {
+        return changed;
+    }
+    let sheets = std::mem::take(&mut cache().sheets);
+    let built = tauri::async_runtime::spawn_blocking(move || {
+        let mut sheets = sheets;
+        let index = RomIndex::from_library(&games, &profiles, &roots, &mut sheets);
+        (index, sheets)
+    })
+    .await;
+    match built {
+        Ok((index, sheets)) => {
+            *tracker.roms.lock().unwrap_or_else(|p| p.into_inner()) = Arc::new(index);
+            let mut cache = cache();
+            cache.sheets = sheets;
+            cache.fingerprint = Some(fingerprint);
+            true
+        }
+        Err(e) => {
+            tracker.refresh_current.store(false, Ordering::SeqCst);
+            log::warn!("Emulator game tracking could not build its game list: {e}");
+            changed
+        }
+    }
+}
+
+/// The ROM games the emulator processes of this poll have loaded. The watcher lock is taken
+/// twice, briefly, never across the inspection's `.await`.
+async fn emulator_games(
+    tracker: &Tracker,
+    roms: &RomIndex,
+    emulators: &[EmuProcess],
+    windows: &[crate::platform::WindowEntry],
+) -> emulator_watch::Output {
+    // Also forgets the processes that exited.
+    let requests = tracker.emulators().requests(emulators, roms);
+    let inspected = emulator_watch::inspect(requests, tracker.inspecting.clone()).await;
+    let pids: HashSet<u32> = emulators.iter().map(EmuProcess::pid).collect();
+    let titles = emulator_watch::window_titles(windows, &pids);
+    tracker
+        .emulators()
+        .observe(emulators, inspected.as_ref(), &titles, roms)
+}
+
+/// What [settle_claims] did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Settled {
+    /// Entries to forget: credited, or deliberately not credited (an excluded game).
+    pub claimed: Vec<String>,
+    /// Stored playtime changed.
+    pub credited: bool,
+}
+
+/// Writes the time played before programs were added (see unknown_games). Claims are settled per
+/// game, because several programs of one folder (a launcher and its game) can be claimed by the
+/// same game at once and their runs overlap:
+/// - all runs of the game's claims are merged into one timeline, and every part that overlaps a
+///   session already stored for the game, or the run the tracker follows now, is cut away
+///   ([`unknown_games::credit_runs`], one transaction per game), so nothing is counted twice;
+/// - when the game is running in this poll (`seen`, the poll's game id → executable) and isn't
+///   tracked yet, the part of its current run after the stored time starts a session backdated
+///   to that point ([`Sessions::seed`]); everything else is written as finished sessions.
+///   A program that has just quit (still inside its grace period, not in `seen`) is NOT seeded:
+///   that run would never be seen again and its time would be lost; it is written as a finished
+///   run ending when it was last seen.
+///
+/// An excluded game is claimed without crediting. When the database write fails, none of the
+/// game's entries are claimed, so the next poll tries again.
+pub fn settle_claims(
+    conn: &Connection,
+    sessions: &mut Sessions,
+    policy: &Policy,
+    claims: &[unknown_games::Claim],
+    seen: &HashMap<String, String>,
+    now: i64,
+) -> Settled {
+    let mut settled = Settled::default();
+    let mut by_game: BTreeMap<&str, Vec<&unknown_games::Claim>> = BTreeMap::new();
+    for claim in claims {
+        by_game
+            .entry(claim.game_id.as_str())
+            .or_default()
+            .push(claim);
+    }
+    for (game_id, group) in by_game {
+        let ids = group.iter().map(|c| c.id.clone());
+        if policy.excluded.contains(game_id) {
+            settled.claimed.extend(ids);
+            continue;
+        }
+        let spans: Vec<unknown_games::Span> = group
+            .iter()
+            .flat_map(|c| c.past.iter().copied().chain(c.current))
+            .collect();
+        let running = seen.get(game_id);
+        let can_seed = running.is_some()
+            && !sessions.contains(game_id)
+            && policy.allows(game_id, Source::Detected);
+        // The merged run holding the latest current span is the one that goes on.
+        let live = group
+            .iter()
+            .filter_map(|c| c.current)
+            .max_by_key(|s| s.last_seen)
+            .filter(|_| can_seed)
+            .and_then(|latest| {
+                unknown_games::merge_spans(&spans)
+                    .into_iter()
+                    .find(|m| m.start <= latest.start && latest.last_seen <= m.last_seen)
+            });
+        // A run the tracker already follows owns its time from its start on.
+        let blocked: Vec<unknown_games::Span> = sessions
+            .run_start(game_id)
+            .map(|start| unknown_games::Span {
+                start,
+                last_seen: i64::MAX,
+            })
+            .into_iter()
+            .collect();
+        match unknown_games::credit_runs(conn, game_id, &spans, &blocked, live, now) {
+            Ok(credited) => {
+                settled.credited |= credited.stored;
+                if let (Some(start), Some(exe)) = (credited.seed_from, running) {
+                    sessions.seed(game_id, start, now, exe, policy);
+                }
+                settled.claimed.extend(ids);
+            }
+            Err(e) => log::error!("Could not credit the time played before adding: {e:#}"),
+        }
+    }
+    settled
+}
+
 async fn poll(app: &AppHandle, last_emit: &mut i64) {
     let state = app.state::<AppState>();
     let tracker = &state.tracker;
     let settings = db::get_settings(&state.db.lock()).unwrap_or_default();
     let tracking = settings.tracking && cfg!(windows);
     let policy = Policy::from_settings(&settings);
+    // Suggesting programs that are not in the library needs tracking and external detection too.
+    let suggest = tracking && policy.detect_external && settings.suggest_unknown_games;
+    let mut targets: Option<Arc<Targets>> = None;
+    let mut sightings: Vec<unknown_games::Sighting> = Vec::new();
     let seen = if !tracking || (!policy.detect_external && tracker.sessions().is_empty()) {
         HashMap::new()
     } else {
-        let targets = tracker.targets(&state.db);
-        if targets.is_empty() && tracker.sessions().is_empty() {
+        let found = tracker.targets(&state.db);
+        targets = Some(found.clone());
+        // Emulators are looked at only when the library has ROM games: launched ones always,
+        // the others with external detection on. The index is rebuilt in the background.
+        tracker.refresh_library(app);
+        let roms = tracker.current_roms();
+        let external_emulators = policy.detect_external && !roms.is_empty();
+        if found.is_empty() && tracker.sessions().is_empty() && !suggest && !external_emulators {
             HashMap::new()
         } else {
             let mut processes = match tauri::async_runtime::spawn_blocking(running_processes).await
@@ -1091,25 +1707,94 @@ async fn poll(app: &AppHandle, last_emit: &mut i64) {
                 }
                 Err(e) => return log::warn!("Game process tracking failed: {e}"),
             };
-            // Windows are only enumerated when some process could belong to a game.
-            let with_window = if targets.candidates(&processes, tracker.guard()).is_empty() {
-                HashSet::new()
+            tracker.exclude_configuration(&mut processes);
+            let watched = tracker.watched().clone();
+            let mut emulators = if roms.is_empty() {
+                Vec::new()
             } else {
-                match tauri::async_runtime::spawn_blocking(processes_with_play_windows).await {
-                    Ok(pids) => pids,
+                emulator_watch::emulator_processes(
+                    &processes,
+                    &roms,
+                    &watched,
+                    policy.detect_external,
+                    tracker.guard(),
+                )
+            };
+            // Windows are enumerated once per poll, and only when some process could belong to
+            // a game, an emulator runs, or suggestions look for new ones. Titles are read for
+            // the emulators' windows only.
+            let windows = if suggest
+                || !emulators.is_empty()
+                || !found.candidates(&processes, tracker.guard()).is_empty()
+            {
+                let title_pids: HashSet<u32> = emulators.iter().map(EmuProcess::pid).collect();
+                match tauri::async_runtime::spawn_blocking(move || top_level_windows(&title_pids))
+                    .await
+                {
+                    Ok(windows) => windows,
                     Err(e) => return log::warn!("Game window check failed: {e}"),
                 }
+            } else {
+                Vec::new()
             };
-            tracker.exclude_configuration(&mut processes);
-            let mut seen = targets.attribute(&processes, tracker.guard(), &with_window);
-            // Launched emulators count by process, without a window check.
-            seen.extend(watched_running(&tracker.watched(), &processes));
+            let with_window = play_window_pids(&windows);
+            emulator_watch::set_windows(&mut emulators, &with_window);
+            let mut seen = found.attribute(&processes, tracker.guard(), &with_window);
+            // The ROM game each emulator has loaded (see `emulator_watch`).
+            let identified = emulator_games(tracker, &roms, &emulators, &windows).await;
+            // Launched emulators count by process, without a window check, until a game is
+            // identified in them.
+            let mut launched_running = watched;
+            launched_running.retain(|_, w| !identified.overridden.contains(&w.pid));
+            seen.extend(watched_running(&launched_running, &processes));
+            seen.extend(identified.seen);
+            if suggest {
+                match unknown_sightings(&state, &found, &processes, &windows).await {
+                    Some(found) => sightings = found,
+                    None => return,
+                }
+            }
             seen
         }
     };
     let now = now_ms();
+    // The unanswered programs: updated with this poll's sightings (or forgotten when the
+    // suggestions are off), then those that a library game owns now are claimed below. The
+    // lock is a leaf and is released before any other lock is taken.
+    let claims = {
+        let mut unknown = tracker.unknown();
+        match (&targets, suggest) {
+            (Some(targets), true) => {
+                unknown.tick(now, &sightings);
+                unknown.claims(
+                    |key| targets.owner(key).map(String::from),
+                    |key| targets.is_program(key),
+                )
+            }
+            _ => {
+                unknown.clear();
+                Vec::new()
+            }
+        }
+    };
+    let mut claimed: Vec<String> = Vec::new();
+    let mut credited = false;
     let (tick, snapshot) = {
         let mut sessions = tracker.sessions();
+        // The one place time before a program was added is credited (`unknown_games`): the
+        // finished runs become sessions, a run that goes on starts a session at its start.
+        if !claims.is_empty() {
+            let settled = settle_claims(
+                &state.db.lock(),
+                &mut sessions,
+                &policy,
+                &claims,
+                &seen,
+                now,
+            );
+            claimed = settled.claimed;
+            credited = settled.credited;
+        }
         let mut tick = if tracking {
             sessions.tick(now, &seen, &policy)
         } else {
@@ -1125,12 +1810,20 @@ async fn poll(app: &AppHandle, last_emit: &mut i64) {
             .retain(|game_id, _| sessions.contains(game_id));
         (tick, sessions.snapshot(now))
     };
-    if tick.library_changed {
+    let unknown_list = {
+        let mut unknown = tracker.unknown();
+        unknown.remove_claimed(&claimed);
+        unknown.take_changed().then(|| unknown.list())
+    };
+    if tick.library_changed || credited {
         let _ = app.emit("library:changed", ());
     }
     if tick.running_changed || (!snapshot.is_empty() && now - *last_emit >= HEARTBEAT_MS) {
         *last_emit = now;
         let _ = app.emit("tracking:changed", &snapshot);
+    }
+    if let Some(list) = unknown_list {
+        let _ = app.emit("unknown-games:changed", &list);
     }
     // A finished session may have unlocked achievements: refresh them in the background (never
     // waits for Steam here).
@@ -1138,7 +1831,6 @@ async fn poll(app: &AppHandle, last_emit: &mut i64) {
         crate::achievements::after_sessions(app, tick.ended);
     }
 }
-
 /// Ends every tracked play session now, keeping the time saved up to the last poll, as when
 /// tracking is turned off. Called before an update installer closes the app so no session is
 /// left open. Games still running are picked up again as new sessions by the next poll.
@@ -1825,6 +2517,7 @@ mod tests {
             WatchedProcess {
                 pid: processes[0].pid,
                 exe: n(&processes[0].path),
+                rom: true,
             },
         )]
         .into();
@@ -1835,6 +2528,7 @@ mod tests {
             WatchedProcess {
                 pid: processes[1].pid,
                 exe: n(&processes[0].path),
+                rom: true,
             },
         )]
         .into();
@@ -1842,5 +2536,192 @@ mod tests {
             watched_running(&reused, &processes).is_empty(),
             "pid reused by another exe"
         );
+    }
+
+    fn exe_game(id: &str, folder: Option<&str>, target: &str) -> Game {
+        let mut g = game(id, &[]);
+        g.routes = vec![GameRoute {
+            source_id: "local".into(),
+            store: "Custom".into(),
+            launch_target: target.into(),
+            install_path: folder.map(String::from),
+            installed: Some(true),
+            ..Default::default()
+        }];
+        g
+    }
+
+    #[test]
+    fn a_game_in_a_generic_folder_is_matched_by_its_exact_program() {
+        let g = guard();
+        let targets = Targets::build(
+            &[
+                exe_game("games-dir", Some(r"D:\Games"), r"D:\Games\foo.exe"),
+                exe_game("root", Some(r"D:\"), r"D:\bar.exe"),
+                exe_game("downloads", None, r"C:\Users\me\Downloads\baz.exe"),
+                exe_game("folder", Some(r"D:\Games\Qux"), r"D:\Games\Qux\qux.exe"),
+                exe_game("windows", None, r"C:\Windows\System32\mspaint.exe"),
+                exe_game("client", None, r"C:\Program Files (x86)\Steam\steam.exe"),
+                exe_game("emu", None, r"F:\Tools\mGBA\mgba.exe"),
+                exe_game("uri", Some(r"D:\Games"), "steam://rungameid/1"),
+                exe_game("script", Some(r"D:\Games"), r"D:\Games\start.bat"),
+            ],
+            &g,
+            &[n(r"F:\Tools\mGBA")],
+        );
+        for id in ["games-dir", "root", "downloads", "folder"] {
+            assert!(targets.has_game(id), "{id}");
+        }
+        for id in ["windows", "client", "emu", "uri", "script"] {
+            assert!(!targets.has_game(id), "{id}");
+        }
+        assert!(!targets.is_empty());
+        assert_eq!(targets.owner(&n(r"D:\Games\foo.exe")), Some("games-dir"));
+        assert_eq!(targets.owner(&n(r"D:\bar.exe")), Some("root"));
+        // Only that exact program, not its neighbours; an allowed folder keeps matching its tree.
+        assert_eq!(targets.owner(&n(r"D:\Games\other.exe")), None);
+        assert_eq!(targets.owner(&n(r"D:\Games\Qux\bin\x.exe")), Some("folder"));
+        let processes = procs(&[
+            r"D:\Games\foo.exe",
+            r"D:\Games\other.exe",
+            r"C:\Users\me\Downloads\baz.exe",
+            r"D:\Games\Qux\qux.exe",
+        ]);
+        let found = targets.attribute(&processes, &g, &all_pids(&processes));
+        let mut ids: Vec<&str> = found.keys().map(String::as_str).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, ["downloads", "folder", "games-dir"]);
+        // A helper with the same folder never counts.
+        let helper = procs(&[r"D:\Games\setup.exe"]);
+        assert!(targets.candidates(&helper, &g).is_empty());
+        // Only games with no targets make the set empty.
+        assert!(Targets::build(&[exe_game("x", Some(r"D:\Games"), "x")], &g, &[]).is_empty());
+    }
+
+    #[test]
+    fn emulators_and_store_places_are_told_apart() {
+        let g = guard();
+        let targets = Targets::build(&[], &g, &[n(r"E:\Emulators")])
+            .with_emulator_exes([n(r"F:\Tools\MyEmu.exe")]);
+        assert!(targets.is_emulator(&n(r"D:\x\Dolphin.exe")));
+        assert!(targets.is_emulator(&n(r"F:\Tools\MyEmu.exe")));
+        assert!(targets.is_emulator(&n(r"E:\Emulators\any\thing.exe")));
+        assert!(!targets.is_emulator(&n(r"D:\Games\foo.exe")));
+        assert!(g.in_client_folder(&n(r"C:\Program Files (x86)\Steam\bin\x.exe")));
+        assert!(!g.in_client_folder(&n(r"C:\Program Files (x86)\Steam\steamapps\common\A\a.exe")));
+        assert!(g.in_store_library(&n(r"C:\Program Files (x86)\Steam\steamapps\common\A\a.exe")));
+        assert!(!g.in_store_library(&n(r"D:\Games\a.exe")));
+    }
+
+    #[test]
+    fn seeding_starts_a_backdated_session_that_the_next_tick_stores() {
+        let mut s = Sessions::default();
+        // Not allowed: nothing is created.
+        assert!(!s.seed("a", T0, T0 + 50_000, r"C:\a.exe", &off()));
+        assert!(s.is_empty());
+        let excluded = Policy {
+            detect_external: true,
+            excluded: HashSet::from(["a".to_string()]),
+        };
+        assert!(!s.seed("a", T0, T0 + 50_000, r"C:\a.exe", &excluded));
+        assert!(s.seed("a", T0, T0 + 50_000, r"C:\a.exe", &on()));
+        // Tracked already: left alone.
+        assert!(!s.seed("a", T0 - 10_000, T0 + 50_000, r"C:\a.exe", &on()));
+        let snap = s.snapshot(T0 + 50_000);
+        assert_eq!(
+            (snap[0].started_at, snap[0].session_seconds, snap[0].source),
+            (T0, 50, Source::Detected)
+        );
+        let t = s.tick(T0 + 55_000, &seen(&["a"]), &on());
+        assert_eq!(saves(&t), [(55, 55, None)]);
+        assert!(t.running_changed || t.library_changed);
+    }
+
+    #[test]
+    fn a_game_beside_an_emulator_folder_is_matched_by_its_exact_program() {
+        // D:\Portable holds the game and an emulator's folder: the folder can't be a target, so
+        // the game's own program is; an emulator program never is.
+        let g = guard();
+        let targets = Targets::build(
+            &[
+                exe_game("beside", Some(r"D:\Portable"), r"D:\Portable\game.exe"),
+                exe_game(
+                    "emu-named",
+                    Some(r"D:\Portable"),
+                    r"D:\Portable\dolphin.exe",
+                ),
+                exe_game("in-emu", Some(r"D:\Portable"), r"D:\Portable\Dolphin\x.exe"),
+            ],
+            &g,
+            &[n(r"D:\Portable\Dolphin")],
+        );
+        assert_eq!(targets.owner(&n(r"D:\Portable\game.exe")), Some("beside"));
+        assert_eq!(targets.owner(&n(r"D:\Portable\other.exe")), None);
+        assert_eq!(targets.owner(&n(r"D:\Portable\dolphin.exe")), None);
+        assert_eq!(targets.owner(&n(r"D:\Portable\Dolphin\x.exe")), None);
+        assert!(targets.is_program(&n(r"D:\Portable\game.exe")));
+    }
+
+    #[test]
+    fn a_shortcut_launch_owns_the_game_program_it_starts() {
+        let g = guard();
+        let shortcuts: HashMap<String, String> = [
+            (r"c:\users\me\desktop\hero.lnk", r"d:\games\hero\hero.exe"),
+            (
+                r"c:\users\me\desktop\web.lnk",
+                r"c:\program files\browser\chrome.exe",
+            ),
+            (r"c:\users\me\desktop\jar.lnk", r"c:\java\bin\javaw.exe"),
+            (
+                r"c:\users\me\desktop\sys.lnk",
+                r"c:\windows\system32\cmd.exe",
+            ),
+            (r"c:\users\me\desktop\store.lnk", r"c:\apps\steam.exe"),
+        ]
+        .into_iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+        let lnk =
+            |id: &str, name: &str| exe_game(id, None, &format!(r"C:\Users\me\Desktop\{name}"));
+        let games = [
+            lnk("hero", "Hero.lnk"),
+            lnk("web", "Web.lnk"),
+            lnk("jar", "Jar.lnk"),
+            lnk("sys", "Sys.lnk"),
+            lnk("store", "Store.lnk"),
+            lnk("unread", "Unread.lnk"),
+        ];
+        let targets = Targets::build_with(&games, &g, &[], &shortcuts);
+        assert_eq!(targets.owner(&n(r"D:\Games\Hero\Hero.exe")), Some("hero"));
+        assert!(targets.is_program(&n(r"D:\Games\Hero\Hero.exe")));
+        for exe in [
+            r"C:\Program Files\Browser\chrome.exe",
+            r"C:\Java\bin\javaw.exe",
+            r"C:\Windows\System32\cmd.exe",
+            r"C:\Apps\steam.exe",
+        ] {
+            assert_eq!(targets.owner(&n(exe)), None, "{exe}");
+        }
+        // Without the shortcut read yet, nothing is owned (the next refresh adds it).
+        assert!(Targets::build(&games, &g, &[]).is_empty());
+    }
+
+    #[test]
+    fn ambiguous_emulator_names_are_emulators_only_in_emulator_places() {
+        let g = guard();
+        let targets = Targets::build(&[], &g, &[n(r"E:\Emulators")])
+            .with_emulator_exes([n(r"F:\Switch\eden.exe")]);
+        assert!(!targets.is_emulator(&n(r"D:\Games\Eden\eden.exe")));
+        assert!(!targets.is_emulator(&n(r"D:\Games\Fusion\Fusion.exe")));
+        assert!(targets.is_emulator(&n(r"E:\Emulators\Eden\eden.exe")));
+        assert!(targets.is_emulator(&n(r"F:\Switch\eden.exe")));
+        assert!(targets.is_emulator(&n(r"D:\x\Dolphin.exe")));
+        // So a game called Eden is a game: it can own its program.
+        let targets = Targets::build(
+            &[exe_game("eden", Some(r"D:\Games"), r"D:\Games\eden.exe")],
+            &g,
+            &[],
+        );
+        assert_eq!(targets.owner(&n(r"D:\Games\eden.exe")), Some("eden"));
     }
 }

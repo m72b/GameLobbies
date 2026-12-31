@@ -268,6 +268,8 @@ h1,h2,h3,h4{font-weight:500}
 .gp-poster{aspect-ratio:2/3;width:100%;border-radius:var(--radius);display:flex;align-items:flex-end;justify-content:center;padding:16px;text-align:center}
 .gp-poster span{font-size:16px;font-weight:500;text-shadow:0 2px 8px #000;overflow-wrap:anywhere}
 .gp-side-block{border-top:1px solid var(--line);padding-top:16px}
+/* The name of each block in the side column, like the Activity heading. Labels inside a block stay small. */
+.gp-side-block>.detail-label{font-family:var(--display);font-size:16px;line-height:24px;font-weight:700;color:var(--text);margin-bottom:12px}
 .gp-route-row{display:flex;align-items:center;gap:8px;padding:4px 0}
 .gp-path{word-break:break-all;margin-bottom:8px}
 .gp-folder{height:32px;font-size:13px}
@@ -749,3 +751,47 @@ h1,h2,h3,h4{font-weight:500}
 .cz-wiki-note{font-size:12px;color:var(--muted)}
 .cz-grid.cover{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
 .cz-grid.cover .cz-tile{aspect-ratio:2/3}.cz-grid.cover .cz-tile img{width:100%;height:100%;object-fit:cover;display:block}
+/* Prompt for a game that is being played but is not in the library. Sits above the toast (bottom centre) and below the update notice (top right). */
+.unknown-notice{position:fixed;z-index:54;right:24px;bottom:84px;display:flex;align-items:flex-start;gap:12px;width:min(440px,calc(100vw - 48px));padding:12px 8px 12px 16px;background:var(--surface-2);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--shadow-pop);font-size:13px;animation:page-in var(--dur) var(--ease-out) both}
+.unknown-notice-icon{color:var(--text-2);flex:none;margin-top:2px}
+.unknown-notice-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.unknown-notice-body b{font-weight:500;overflow-wrap:anywhere}
+.unknown-notice-body>span{color:var(--text-2);line-height:1.5;overflow-wrap:anywhere}
+.unknown-notice-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.unknown-notice-actions .primary-button,.unknown-notice-actions .secondary-button{height:32px;font-size:13px;padding:0 12px}
+.unknown-notice-more{color:var(--muted);font-size:12px}
+:root[data-motion="reduced"] .unknown-notice{animation:view-fade var(--dur) linear both}
+/* Backloggd: Settings card, entries, the in-app notice (top right, under the update notice) and the game page row. */
+.bl-note{align-items:flex-start}.bl-note ul{margin:0;padding-left:16px;display:grid;gap:4px}
+.bl-needs{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:8px 0;padding:12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:13px;line-height:1.5}.bl-needs svg{flex:none;color:var(--warn)}.bl-needs span{flex:1;min-width:160px}.bl-needs .primary-button{height:32px;font-size:13px}
+.bl-activity{margin-top:16px}.bl-activity .detail-label{margin-bottom:4px}.bl-entries{list-style:none;margin:0;padding:0}
+.bl-entry{padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.bl-entry-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}.bl-entry-title{font-weight:500;min-width:0;overflow-wrap:anywhere}.bl-entry-when{color:var(--muted);font-size:12px}.bl-entry-line .external-link{margin-left:auto;font-size:12px}
+.bl-state{font-size:12px;color:var(--muted)}.bl-state.ok{color:var(--text-2)}.bl-state.problem{color:var(--danger)}.bl-state.action{color:var(--warn)}
+.bl-entry small{display:block;color:var(--muted);font-size:12px;line-height:1.5;margin-top:4px}.bl-entry small.key-row-problem{color:var(--danger)}.bl-entry small.inline-warning{color:var(--warn)}
+.bl-entry-extra{display:grid;gap:4px;margin-top:4px}.bl-entry-extra .secondary-button,.bl-entry-extra .primary-button{justify-self:start;height:32px;font-size:13px}
+.bl-entry-extra .account-actions{margin-top:4px}
+.bl-address{display:block;font-size:12px;color:var(--text-2)}.bl-address input{display:block;width:100%;min-height:36px;margin-top:8px;padding:7px 12px}
+.bl-notice{position:fixed;z-index:53;right:24px;top:calc(var(--bar-h) + 8px);display:flex;align-items:flex-start;gap:12px;width:min(380px,calc(100vw - 48px));padding:12px 8px 12px 16px;background:var(--surface-2);border:1px solid var(--line-strong);border-radius:12px;box-shadow:var(--shadow-pop);font-size:13px;animation:page-in var(--dur) var(--ease-out) both}
+.bl-notice.below-update{top:calc(var(--bar-h) + 76px)}
+.bl-notice-icon{color:var(--text-2);flex:none;margin-top:2px}.bl-notice-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.bl-notice-body b{font-weight:500}.bl-notice-body>span{color:var(--text-2);line-height:1.5;overflow-wrap:anywhere}
+.bl-notice-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.bl-notice-actions .primary-button{height:32px;font-size:13px;padding:0 12px}.bl-notice-more{color:var(--muted);font-size:12px}
+:root[data-motion="reduced"] .bl-notice{animation:view-fade var(--dur) linear both}
+.bl-game-line{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;line-height:20px;color:var(--text)}.bl-game-line>span{min-width:0}
+/* The icon stays on the text's line. */
+.bl-game-line .external-link,.bl-entry .external-link{display:inline-flex;align-items:center;gap:6px;margin-top:0;white-space:nowrap}.bl-game-line .external-link{flex:none;font-size:14px;font-weight:500}.bl-game-line .external-link:hover{text-decoration:underline}
+.bl-game-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.bl-game-actions .secondary-button{flex:1 1 auto;padding:0 12px}
+.bl-game-edit{display:grid;gap:4px;margin-top:8px}.bl-game-edit .account-actions .primary-button,.bl-game-edit .account-actions .secondary-button{height:32px;font-size:13px}
+.bl-game .form-error{margin-top:8px}
+.bl-game-past{display:grid;gap:8px;margin-top:12px}.bl-game-past .secondary-button{width:100%}.bl-game-past small{font-size:13px;line-height:1.5;color:var(--text-2)}
+.bl-past-modal{width:min(560px,94vw);max-height:88vh;display:flex;flex-direction:column;outline:none}.bl-past-modal .modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.bl-past-modal .modal-head h2{display:flex;align-items:center;gap:8px;margin:0;font-size:16px}
+.bl-past-for{margin:8px 0 0}.bl-past-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--text-2)}
+.bl-past-tools{display:flex;gap:16px;margin:12px 0 4px}
+.bl-past-list{flex:1;min-height:120px;overflow-y:auto;margin-top:4px;border-top:1px solid var(--line)}
+.bl-past-day{content-visibility:auto;contain-intrinsic-size:auto 120px;padding:8px 0;border-bottom:1px solid var(--line)}
+.bl-past-day-head{display:flex;align-items:center;gap:8px;font-size:13px}.bl-past-day-head b{font-weight:500}
+.bl-past-day ul{list-style:none;margin:4px 0 0;padding:0 0 0 24px}
+.bl-past-row{display:flex;align-items:center;gap:12px;padding:4px 0;font-size:13px}.bl-past-row label{display:flex;align-items:center;gap:8px;flex:1;min-width:0}.bl-past-row.off{color:var(--muted)}
+.bl-past-dur{color:var(--text-2);font-size:12px}.bl-past-why{font-size:12px;color:var(--muted);min-width:110px;text-align:right}
+.bl-past-modal input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex:none;margin:0}
+.bl-past-foot{margin-top:12px;display:grid;gap:8px}.bl-past-foot .modal-actions{margin-top:0}.bl-past-sum{display:grid;gap:2px;font-size:13px}.bl-past-sum small{margin:0}
