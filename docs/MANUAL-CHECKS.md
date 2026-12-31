@@ -74,3 +74,19 @@ Use an account you can afford to test with, and a game you haven't logged. Stop 
 6. Close GameLobbies while an entry shows **Saving**. After a restart the time is on Backloggd exactly once.
 7. Turn off the network, play, turn it back on. The entry is logged later, for the day it was played.
 8. On a game's page choose **Add past sessions…**, pick two days from different months, one of them with two sessions. Each day gets one entry with its whole time, everything else on the game's page stays, and the days then show **On Backloggd** in the list.
+
+## Save backups
+
+The tests cover the copying, restoring, clean-up and import with temporary folders. These need a real desktop. Use a build with `GAME_LOBBY_DATA_DIR` set to a throwaway folder and a **made-up save folder** first; use real saves only after copying them somewhere safe yourself.
+
+1. Choose a folder with two or three files, **Back up now**, change one file, delete one, add one, then **Restore…**: the preview says 1 added, 1 replaced, 1 left alone, and the files match afterwards. A **Before a restore** backup is in the history.
+2. Open one of the files in a program that locks it (for example a `.xlsx` in Excel) and restore: it fails with that file's name and every file is as it was before.
+3. Start the game and open **Restore…**: it says the game is running and the restore button is off. Close the game, **Check again**.
+4. Turn on automatic backups, play a game with a save folder set up for at least a minute, save, and close it: within about a minute (GameLobbies first makes sure the game has really closed) a backup with the reason **Game closed** appears. Play again without saving: no new backup.
+5. End GameLobbies in Task Manager during a restore of a large folder, then start it again: the game's page offers **Undo the restore**, and undoing brings the earlier files back.
+6. Put the backup location on a USB drive, unplug it, open the game's page and Settings: both say the location isn't available and nothing is created elsewhere. Plug it in again: the history is back.
+7. **Export** a backup, import it on another PC (or a second throwaway data folder), choose that PC's save folder and restore.
+8. Windows dialogs: close each one without choosing (**Choose folder…**, **Export**, **Import**, **Change location…**). Nothing changes, no error appears and the buttons work again. Choose `C:\` and your Documents folder as a save folder: both are refused with a reason.
+9. Cancel a backup and a location change of a folder of a few GB while they run. The history has no half-finished backup, the old location is still in use and the app still responds. A restore can be cancelled only until it starts replacing files.
+10. Change the location, then **Delete the old copy**: the history still opens and an old backup still restores.
+11. For a few games you own, compare the folder offered under **Set up** with where the game really saves. Games in `src-tauri/src/save_catalog.json` can be set up automatically; all others come from the community list, which `node .github/scripts/save-list.mjs` rebuilds before a release.

@@ -42,6 +42,8 @@ flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tauri-plugin-single-instance = "2"
 log = "0.4"
+same-file = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

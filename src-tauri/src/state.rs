@@ -23,6 +23,7 @@ pub struct AppState {
     pub accounts: crate::accounts::AccountsState,
     pub achievements: crate::achievements::AchievementsState,
     pub gog_achievements: crate::achievements::AchievementsState,
+    pub save_backups: crate::save_backup_commands::SaveBackupsState,
 }
 
 impl AppState {

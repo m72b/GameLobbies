@@ -783,6 +783,9 @@ pub async fn launch_game(
         .get(route_index)
         .ok_or_else(|| anyhow!("No launch route is configured."))?;
     let state = app.state::<AppState>();
+    if state.save_backups.restoring(&game.id) {
+        bail!("This game's saves are being restored. Try again when that has finished.");
+    }
     if wait == LauncherWait::IfNotRunning
         && crate::game_shortcuts::play(&state, &game.id, route).await?
     {

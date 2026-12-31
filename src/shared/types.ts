@@ -345,6 +345,89 @@ export interface RetroAPI {
   rematch(gameId: string): Promise<AchievementsView>
   onChanged(callback: (status: RetroStatus) => void): () => void
 }
+export type SaveBackupReason = 'manual' | 'gameClosed' | 'preRestore' | 'import'
+export type SaveBackupOverride = 'default' | 'on' | 'off'
+export type SaveBackupOperation = 'backup' | 'restore' | 'import' | 'export' | 'move'
+export type SaveBackupPhase = 'checking' | 'copying' | 'verifying' | 'applying'
+export interface SaveRoot { id: string; path: string; exists: boolean }
+export interface SaveMapping { id: string; gameId: string; routeKey?: string; routeLabel?: string; label: string; source: 'catalog' | 'user'; roots: SaveRoot[]; enabled: boolean; exclusions: string[]; snapshotCount: number; lastBackupAt?: number; missing: boolean }
+export interface SaveSnapshot { id: string; gameId: string; mappingId?: string; routeKey?: string; routeLabel?: string; createdAt: number; reason: SaveBackupReason; label?: string; pinned: boolean; bytes: number; files: number; missing: boolean }
+export interface SaveJob { id: string; gameId: string; operation: SaveBackupOperation; phase: SaveBackupPhase; done: number; total: number; cancellable: boolean; message?: string }
+export interface SaveJobResult { operation: SaveBackupOperation; state: 'done' | 'unchanged' | 'failed' | 'cancelled' | 'interrupted' | 'deferred'; message?: string; finishedAt: number }
+export interface InterruptedRestore { id: string; snapshotId: string; startedAt: number; replaced: number; added: number }
+export interface SaveBackupsView {
+  gameId: string
+  title: string
+  mappings: SaveMapping[]
+  snapshots: SaveSnapshot[]
+  totalBytes: number
+  lastBackupAt?: number
+  routes: Array<{ key: string; label: string }>
+  emulated: boolean
+  override: SaveBackupOverride
+  automatic: boolean
+  trackingOff: boolean
+  storeAvailable: boolean
+  job?: SaveJob
+  lastResult?: SaveJobResult
+  interrupted?: InterruptedRestore
+}
+export interface SaveCandidate { id: string; routeKey: string; routeLabel: string; label: string; confidence: 'exact' | 'choose' | 'notFound'; note?: string; roots: Array<{ id: string; path: string }>; exclusions: string[] }
+export interface PickedSaveFolder { path: string; files: number; bytes: number; tooLarge: boolean; warning?: string }
+export interface SaveMappingInput { id?: string; routeKey?: string; label: string; paths: string[]; enabled: boolean; exclusions: string[] }
+export interface SaveBackupOutcome { view: SaveBackupsView; created: number; unchanged: number; warning?: string }
+export type RestoreAction = 'add' | 'replace' | 'same'
+export interface RestorePlan {
+  planId: string
+  snapshot: SaveSnapshot
+  mappingId: string
+  roots: Array<{ id: string; path: string; exists: boolean; folderId: string }>
+  files: Array<{ rootId: string; path: string; action: RestoreAction; bytes: number; liveBytes?: number }>
+  add: number
+  replace: number
+  same: number
+  kept: number
+  bytes: number
+  differentRoute: boolean
+  foldersUnsure: boolean
+  running: 'closed' | 'running' | 'unknown'
+  runningDetail?: string
+}
+export interface RestoreOutcome { view: SaveBackupsView; restored: number; preRestoreId?: string }
+export interface ImportOutcome { view: SaveBackupsView; snapshotId: string; originTitle: string; sameGame: boolean }
+export interface SaveSnapshotFiles { files: Array<{ rootId: string; path: string; bytes: number; modifiedAt: number }>; total: number }
+export interface SaveBackupSettings { location: string; customLocation: boolean; previousLocation?: string; automatic: boolean; keep: number; budgetMb: number; notifySuccess: boolean; notifyFailure: boolean }
+export interface SaveBackupGameTotal { gameId: string; title: string; inLibrary: boolean; snapshots: number; bytes: number; lastBackupAt?: number }
+export interface SaveBackupOverview { settings: SaveBackupSettings; totalBytes: number; snapshots: number; games: SaveBackupGameTotal[]; available: boolean; overBudget: boolean; trackingOff: boolean; message?: string; job?: SaveJob }
+export interface SaveBackupNotice { gameId: string; title: string; kind: 'saved' | 'failed' | 'deferred'; message: string }
+export interface SaveBackupsAPI {
+  get(gameId: string): Promise<SaveBackupsView>
+  detect(gameId: string): Promise<SaveCandidate[]>
+  browseFolder(gameId: string): Promise<PickedSaveFolder | null>
+  useCandidate(gameId: string, candidateId: string): Promise<SaveBackupsView>
+  setMapping(gameId: string, mapping: SaveMappingInput): Promise<SaveBackupsView>
+  removeMapping(gameId: string, mappingId: string): Promise<SaveBackupsView>
+  setOverride(gameId: string, override: SaveBackupOverride): Promise<SaveBackupsView>
+  create(gameId: string, mappingId?: string): Promise<SaveBackupOutcome>
+  files(snapshotId: string): Promise<SaveSnapshotFiles>
+  previewRestore(snapshotId: string, mappingId: string, folders?: Record<string, string>): Promise<RestorePlan>
+  restore(snapshotId: string, mappingId: string, confirmation: { planId: string; confirmedClosed: boolean; differentRoute: boolean; folders?: Record<string, string> }): Promise<RestoreOutcome>
+  recover(id: string, action: 'undo' | 'keep'): Promise<SaveBackupsView>
+  update(snapshotId: string, label: string | null, pinned: boolean): Promise<SaveBackupsView>
+  delete(snapshotIds: string[]): Promise<SaveBackupsView>
+  deleteGame(gameId: string): Promise<void>
+  export(snapshotId: string): Promise<string | null>
+  import(gameId: string): Promise<ImportOutcome | null>
+  cancel(jobId: string): Promise<void>
+  overview(): Promise<SaveBackupOverview>
+  setSettings(settings: Partial<Pick<SaveBackupSettings, 'automatic' | 'keep' | 'budgetMb' | 'notifySuccess' | 'notifyFailure'>>): Promise<SaveBackupOverview>
+  moveStorage(): Promise<SaveBackupOverview | null>
+  removeOldStorage(): Promise<SaveBackupOverview>
+  openFolder(): Promise<void>
+  onChanged(callback: (event: { gameId?: string }) => void): () => void
+  onProgress(callback: (job: SaveJob) => void): () => void
+  onNotice(callback: (notice: SaveBackupNotice) => void): () => void
+}
 export interface LobbyAPI {
   window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void>; isMaximized(): Promise<boolean> }
   library: { shortcuts(gameId: string, route: RouteRef, action: ShortcutAction, options?: { name?: string; suggestion?: number }): Promise<GameShortcuts>; list(): Promise<Game[]>; scan(): Promise<LibraryStats>; launch(id: string, route?: number): Promise<LaunchOutcome>; continueLaunch(id: string, pendingId: string): Promise<LaunchOutcome>; cancelLaunch(pendingId: string): Promise<void>; pendingLaunch(pendingId: string): Promise<PendingLaunchStatus>; save(game: Partial<Game> & { id: string }): Promise<Game[]>; remove(id: string): Promise<Game[]>; linkPreview(gameIds: string[], title?: string): Promise<LinkPreview>; link(gameIds: string[], choices: LinkChoices, reviewId?: string): Promise<Game[]>; unlinkPreview(gameId: string, route: RouteRef): Promise<UnlinkPreview>; unlink(gameId: string, route: RouteRef): Promise<{ gameId: string; games: Game[] }>; renameRoute(gameId: string, route: RouteRef, name: string): Promise<Game[]>; setRouteArgs(gameId: string, route: RouteRef, args: string): Promise<Game[]>;  routeArgsPending(gameId: string, route: RouteRef): Promise<boolean>;  routeArgsCheck(gameId: string, route: RouteRef, args: string): Promise<ArgsPreview>; resetPlaytime(): Promise<Game[]>; setCover(id: string, dataUrl: string | null): Promise<Game[]>; chooseCover(id: string): Promise<Game[]>; chooseInstallFolder(id: string): Promise<void>; add(title: string, target: string): Promise<Game[]>; stores(): Promise<StoreStatus[]>; onChanged(callback: () => void): () => void
@@ -360,6 +443,7 @@ export interface LobbyAPI {
   review: ReviewAPI
   health: HealthAPI
   backup: { export(): Promise<string | null>; import(): Promise<number> }
+  saveBackups: SaveBackupsAPI
   plugins: { list(): Promise<PluginManifest[]>; install(): Promise<PluginManifest[]> }
   steamGridDb: SteamGridDbAPI
   steamOwned: SteamOwnedAPI

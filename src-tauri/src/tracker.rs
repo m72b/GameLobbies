@@ -1582,6 +1582,7 @@ async fn poll(app: &AppHandle, last_emit: &mut i64) {
         let _ = app.emit("unknown-games:changed", &list);
     }
     if !tick.ended.is_empty() {
+        crate::save_backup_commands::after_sessions(app, tick.ended.clone());
         crate::achievements::after_sessions(app, tick.ended);
     }
 }

@@ -221,5 +221,6 @@ GameLobbies is an independent project. It is not affiliated with or endorsed by 
 
 - [Playnite](https://playnite.link/) inspired the idea of one library for every store. GameLobbies includes none of its code or assets.
 - Cover art comes from the [SteamGridDB](https://www.steamgriddb.com/) community, and game details from [IGDB.com](https://www.igdb.com/), [Wikidata](https://www.wikidata.org/), [Wikipedia](https://en.wikipedia.org/) and [Wikimedia Commons](https://commons.wikimedia.org/).
+- Save folder suggestions: source [PCGamingWiki](https://www.pcgamingwiki.com/) and its contributors, through the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest) by Matthew T. Kennerly and, for a few more games, the [extra manifests](https://github.com/BloodShed-Oni/ludusavi-extra-manifests) by BloodShed (both [MIT License](docs/THIRD-PARTY-NOTICES.md)).
 - The [Quantico](https://fonts.google.com/specimen/Quantico) font by Matthew Desmond is bundled through [`@fontsource/quantico`](https://fontsource.org/fonts/quantico) under the [SIL Open Font License 1.1](https://openfontlicense.org/).
 - The app icon uses letter shapes from [Roboto](https://fonts.google.com/specimen/Roboto) (Apache License 2.0).

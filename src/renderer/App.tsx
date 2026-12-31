@@ -18,6 +18,9 @@ import { StorageView } from './storage-view'
 import { StatsView } from './stats-view'
 import { AchievementsDashboardView } from './achievements-dashboard'
 import { UnlockNotices } from './unlock-notices'
+import { SaveBackupNotices } from './save-backup-notices'
+import { formatBytes } from '../shared/storage'
+import { removeBackupsPrompt } from '../shared/save-backups'
 import { RecentShelf } from './recent-shelf'
 import { GamePage, type GamePageActions } from './game-page'
 import { SettingsView, anchorFor, defaultPage, sectionFor, type SettingsPage } from './settings-view'
@@ -315,9 +318,20 @@ export default function App() {
     }
     if (action === 'Open install folder') return window.lobby.library.chooseInstallFolder(game.id)
     if (action === 'Remove' && window.confirm('Remove ' + game.title + ' from your library?')) {
+      let deleteBackups = false
+      try {
+        const saves = await window.lobby.saveBackups.get(game.id)
+        deleteBackups = saves.snapshots.length > 0 && window.confirm(removeBackupsPrompt(game.title, saves.snapshots.length, formatBytes(saves.totalBytes)))
+      } catch (error) {
+        notice('Save backups could not be checked, so none were deleted: ' + (error instanceof Error ? error.message : 'unknown error'))
+      }
       await window.lobby.library.remove(game.id)
       setOpenId(current => current === game.id ? null : current)
       await refresh()
+      if (deleteBackups) {
+        try { await window.lobby.saveBackups.deleteGame(game.id); notice('Removed ' + game.title + ' and its save backups') }
+        catch (error) { notice(game.title + ' was removed, but its save backups were not deleted: ' + (error instanceof Error ? error.message : 'unknown error')) }
+      }
     }
   }
   const scan = async () => {
@@ -868,6 +882,7 @@ export default function App() {
     </div>}
     <BackloggdNotice status={backloggd.status} enabled={!setupOpen && !(settingsOpen && settingsPage === 'Accounts')} belowUpdate={!!updateNotice} onOpen={openBackloggd} />
     <div className="corner-notices">
+      <SaveBackupNotices onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />
       <UnlockNotices enabled={settings.achievementNotifications !== false} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />
       <UnknownGameNotice enabled={settings.tracking && settings.detectExternalLaunches && settings.suggestUnknownGames} scanning={scanBusy} say={notice} onAdded={result => setGames(result.games)} onScan={scan} />
     </div>

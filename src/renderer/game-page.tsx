@@ -23,6 +23,7 @@ import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
 import { AchievementsSection, timelineSets, useAchievements } from './achievements'
 import { SessionHistory } from './session-history'
+import { SaveBackupsSection } from './save-backups'
 import { BackloggdGameRow } from './backloggd'
 import { formatRange } from '../shared/sessions'
 import { addedTooltip, additionOf, mergeActivity } from '../shared/store-time'
@@ -305,6 +306,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
         </div>
         <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
         <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} />
+        <SaveBackupsSection key={game.id} gameId={game.id} title={game.title} />
       </section>
 
       <div className="gp-wall-col">

@@ -15,6 +15,7 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Steam achievements](#steam-achievements)
 - [RetroAchievements](#retroachievements)
 - [Memories timeline](#memories-timeline)
+- [Save backups](#save-backups)
 - [Statistics](#statistics)
 - [Themes](#themes)
 - [Extensions](#extensions)
@@ -396,6 +397,29 @@ The date of a screenshot comes from its file name when it has a date in it (for 
 
 **All**, **Written**, **Achievements** and **Screenshots** filter the timeline when it has more than one kind. The first five days show, with **Show all** for the rest. Within a day, long lists are cut to 6 achievements and 8 screenshots, with **Show more** to expand them.
 
+## Save backups
+
+The **Save backups** section on a game's page copies that game's save files so you can go back to an earlier one. It is separate from **Export library**, which never contains save files.
+
+**Set it up.** GameLobbies knows where about 10,000 Steam and GOG games usually keep their saves, and offers the folder when it exists on your PC. Most of these come from the community-made [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest) list, built from [PCGamingWiki](https://www.pcgamingwiki.com/), and a few from BloodShed's [extra manifests](https://github.com/BloodShed-Oni/ludusavi-extra-manifests). It is part of GameLobbies, is updated with new versions, and nothing is looked up online. It can be wrong for your version, so check the folder before you use it. When a game has a folder for each account, each one is offered separately. Some games also keep saves in the Windows registry, which isn't backed up. For every other game, including all Epic Games titles, use **Choose folder…**. **Configure folders** adds more folders, picks the game version they belong to, and lists files to leave out, one per line: a name (`cache`), a pattern (`*.log`) or a path inside the folder (`Logs/old*`). Whole drives, Windows folders, your whole Documents or AppData folder and folders on a network share (`\\server\...`) can't be chosen. Linked files and folders inside a save folder are left out.
+
+**Back up now** copies the files, checks the copy and adds it to **View history**. When nothing has changed, no new backup is made. A backup can hold up to 50,000 files and 20 GB.
+
+**Automatic backups** are off until you turn on **Back up automatically** under **Settings → Backup and sync**. A backup is then made within about a minute after a game has closed, if GameLobbies tracked it (playtime tracking must be on). If any of the game's programs is still running, or GameLobbies can't tell, the backup waits and tries again for half an hour. A game without a save folder set up gets one automatically only when it is one of the few dozen games whose folder GameLobbies knows for certain; folders from the community list always wait for your choice. **Automatic backup for this game** overrides the setting for one game. Games in an emulator are backed up automatically only with **Always back up**, because memory cards and save states can be shared between games.
+
+**Restore.** Choose a backup in the history (or **Restore…** for the latest one). The preview lists which files would be added and replaced. Files that aren't part of the backup are left alone. Close the game first: a running game blocks the restore, and when GameLobbies can't tell, it asks you to confirm. Before anything is replaced, your current files are saved as a **Before a restore** backup; if that fails, nothing is changed. To go back, restore that backup; files the first restore added stay in the folder, because they weren't part of it. If a file can't be replaced, the files already replaced are put back. If the PC or the app stops during a restore, the game's page offers **Undo the restore** or **Keep files as they are**.
+
+**Cloud saves.** Steam Cloud and similar services work on the same files and may replace restored ones the next time they sync. GameLobbies doesn't control them, so check the store's sync state before you play.
+
+**Linked games.** Each version keeps its own save folders and backups. Restoring one version's backup into another's folder needs an extra confirmation. When a backup with several folders goes into a save location it wasn't made from, you choose where each folder goes. Unlinking a version gives its folders and backups back to it.
+
+**Keep and clean up.** Under **Settings → Backup and sync** you choose how many backups to keep for each game (20 at first) and a space limit (10 GB at first, 0 for none). Older backups are removed first. Pinned backups and the newest usable backup of each save location are never removed this way, so the limit can be exceeded; Settings says so when it is.
+
+**Export and import.** **Export** writes one backup to a `.zip` file with the save files and a list of them, without any folder names from your PC. **Import…** in the history adds such a file as a pinned backup. It is checked first and never restored by itself. A backup made for another game shows a warning.
+
+**Location.** Backups are kept in GameLobbies's data folder. **Change location…** copies them to another folder and checks the copy; the old copy stays until you choose **Delete the old copy**. Each backup is deleted there only after its copy in the current location has been checked; backups that exist only in the old location are kept. A folder that already holds other save backups is refused, unless GameLobbies has no backups yet, for example after a reinstall: then it takes them over. If the chosen drive isn't connected, backups stop with a message instead of starting over somewhere else.
+
+**Removing a game** asks separately whether to delete its save backups. If you keep them, they stay listed under **Settings → Backup and sync**. Your real save files are never deleted.
 ## Statistics
 
 **Statistics** in the side menu opens a Statistics view in place of the library, like Settings: **Back** or **Esc** returns, and a game in the Top playtime list opens its page. Everything is calculated from your library on this PC; nothing is sent anywhere.

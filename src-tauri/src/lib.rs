@@ -52,6 +52,13 @@ mod redact;
 mod review;
 mod romhash;
 mod roots;
+mod save_archive;
+mod save_backup_commands;
+mod save_backups;
+mod save_community;
+mod save_detection;
+mod save_files;
+mod save_restore;
 mod scan;
 mod screenshots;
 mod secrets;
@@ -236,10 +243,12 @@ pub fn run() {
                 accounts: accounts::AccountsState::new(fresh_install),
                 achievements: Default::default(),
                 gog_achievements: Default::default(),
+                save_backups: Default::default(),
             });
             scan::configure_schedule(app.handle(), hours);
             tracker::start(app.handle());
             backloggd::start(app.handle());
+            save_backup_commands::start(app.handle());
             let mode = tray::init(
                 app.handle(),
                 &startup,
@@ -454,6 +463,29 @@ pub fn run() {
             backloggd::backloggd_set_game,
             backloggd::backloggd_past_sessions,
             backloggd::backloggd_add_sessions,
+            save_backup_commands::save_backups_get,
+            save_backup_commands::save_backups_detect,
+            save_backup_commands::save_backups_browse_folder,
+            save_backup_commands::save_backups_use_candidate,
+            save_backup_commands::save_backups_set_mapping,
+            save_backup_commands::save_backups_remove_mapping,
+            save_backup_commands::save_backups_set_override,
+            save_backup_commands::save_backups_create,
+            save_backup_commands::save_backups_files,
+            save_backup_commands::save_backups_preview_restore,
+            save_backup_commands::save_backups_restore,
+            save_backup_commands::save_backups_recover,
+            save_backup_commands::save_backups_update,
+            save_backup_commands::save_backups_delete,
+            save_backup_commands::save_backups_delete_game,
+            save_backup_commands::save_backups_export,
+            save_backup_commands::save_backups_import,
+            save_backup_commands::save_backups_cancel,
+            save_backup_commands::save_backups_overview,
+            save_backup_commands::save_backups_set_settings,
+            save_backup_commands::save_backups_move_storage,
+            save_backup_commands::save_backups_remove_old_storage,
+            save_backup_commands::save_backups_open_folder,
         ]))
         .run(tauri::generate_context!())
         .expect("error while running GameLobbies");

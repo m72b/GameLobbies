@@ -2,7 +2,7 @@
 // Replaces the Electron preload script; the API shape is unchanged.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress } from '../shared/types'
+import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, SaveBackupNotice, SaveJob, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress } from '../shared/types'
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -126,6 +126,34 @@ const api: LobbyAPI = {
   backup: {
     export: () => call('backup_export'),
     import: () => call('backup_import')
+  },
+  saveBackups: {
+    get: gameId => call('save_backups_get', { gameId }),
+    detect: gameId => call('save_backups_detect', { gameId }),
+    browseFolder: gameId => call('save_backups_browse_folder', { gameId }),
+    useCandidate: (gameId, candidateId) => call('save_backups_use_candidate', { gameId, candidateId }),
+    setMapping: (gameId, mapping) => call('save_backups_set_mapping', { gameId, mapping }),
+    removeMapping: (gameId, mappingId) => call('save_backups_remove_mapping', { gameId, mappingId }),
+    setOverride: (gameId, override) => call('save_backups_set_override', { gameId, value: override }),
+    create: (gameId, mappingId) => call('save_backups_create', { gameId, mappingId: mappingId ?? null }),
+    files: snapshotId => call('save_backups_files', { snapshotId }),
+    previewRestore: (snapshotId, mappingId, folders) => call('save_backups_preview_restore', { snapshotId, mappingId, folders }),
+    restore: (snapshotId, mappingId, confirmation) => call('save_backups_restore', { snapshotId, mappingId, confirmation }),
+    recover: (id, action) => call('save_backups_recover', { id, action }),
+    update: (snapshotId, label, pinned) => call('save_backups_update', { snapshotId, label, pinned }),
+    delete: snapshotIds => call('save_backups_delete', { snapshotIds }),
+    deleteGame: gameId => call('save_backups_delete_game', { gameId }),
+    export: snapshotId => call('save_backups_export', { snapshotId }),
+    import: gameId => call('save_backups_import', { gameId }),
+    cancel: jobId => call('save_backups_cancel', { jobId }),
+    overview: () => call('save_backups_overview'),
+    setSettings: settings => call('save_backups_set_settings', { settings }),
+    moveStorage: () => call('save_backups_move_storage'),
+    removeOldStorage: () => call('save_backups_remove_old_storage'),
+    openFolder: () => call('save_backups_open_folder'),
+    onChanged: callback => subscribe<{ gameId?: string }>('save-backups:changed', callback),
+    onProgress: callback => subscribe<SaveJob>('save-backups:progress', callback),
+    onNotice: callback => subscribe<SaveBackupNotice>('save-backups:notice', callback)
   },
   plugins: {
     list: () => call('plugins_list'),
