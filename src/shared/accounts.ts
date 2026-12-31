@@ -7,7 +7,7 @@ export interface AccountLine { state: AccountState; label: string; pill: string 
 export function accountLine(status: AccountStatus): AccountLine {
   if (!status.available) return { state: 'installed', label: 'No sign-in for this store · games installed on this PC are found', pill: 'Installed only' }
   if (status.signingIn) return { state: 'partial', label: status.store === 'steam' ? 'Continue signing in to Steam in your browser' : status.store === 'gog' ? 'Sign in to GOG in your browser, then paste the address it ends on' : 'Finish signing in to ' + status.name + ' in its sign-in window', pill: 'Signing in' }
-  if (!status.signedIn) return { state: 'off', label: 'Not signed in · installed games only', pill: 'Not signed in' }
+  if (!status.signedIn) return { state: 'off', label: status.store === 'playstation' ? 'Sign in to list your PS4 and PS5 games' : 'Not signed in · installed games only', pill: 'Not signed in' }
   if (status.mode === 'installed') return status.store === 'playstation' ? { state: 'partial', label: 'Signed in · PlayStation games are not listed', pill: 'Off' } : { state: 'partial', label: 'Signed in · showing installed games only', pill: 'Installed only' }
   if (status.store === 'steam' && !status.keySet) return { state: 'partial', label: 'Signed in · add a Steam Web API key to list the games you own', pill: 'Key missing' }
   if (status.last?.needsSignIn) return { state: 'partial', label: 'The saved sign-in no longer works · sign in again', pill: 'Sign in again' }
