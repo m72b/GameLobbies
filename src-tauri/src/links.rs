@@ -1273,6 +1273,7 @@ pub fn link(
             crate::game_shortcuts::hand_over(&tx, sid, &keep_id, route, false)?;
         }
         crate::save_backups::link_game(&tx, &keep_id, sid)?;
+        crate::collections::link_game(&tx, &keep_id, sid)?;
         crate::achievements::retro_db::forget_automatic(&tx, sid)?;
         crate::achievements::retro_db::forget_automatic(&tx, &keep_id)?;
         for part in Part::ALL {
@@ -1821,6 +1822,7 @@ pub fn unlink(conn: &mut Connection, game_id: &str, route: &RouteRef) -> Result<
         &own_keys,
         p.member.as_ref().map(|m| m.member_id.as_str()),
     )?;
+    crate::collections::unlink_game(&tx, game_id, &p.new_id)?;
     for id in &p.sessions {
         tx.execute(
             "UPDATE play_sessions SET gameId=?1 WHERE id=?2 AND gameId=?3",

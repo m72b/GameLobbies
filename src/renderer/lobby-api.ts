@@ -69,7 +69,9 @@ const api: LobbyAPI = {
   },
   theme: {
     load: url => call('theme_load', { url }),
-    reset: () => call('theme_reset')
+    reset: () => call('theme_reset'),
+    repoList: indexUrl => call('theme_repo_list', { indexUrl }),
+    repoApply: (indexUrl, file) => call('theme_repo_apply', { indexUrl: indexUrl ?? '', file })
   },
   emulators: {
     list: () => call('emulators_list'),
@@ -126,6 +128,13 @@ const api: LobbyAPI = {
   backup: {
     export: () => call('backup_export'),
     import: () => call('backup_import')
+  },
+  collections: {
+    list: () => call('collections_list'),
+    create: name => call('collections_create', { name }),
+    rename: (id, name) => call('collections_rename', { id, name }),
+    remove: id => call('collections_delete', { id }),
+    setForGame: (gameId, collectionIds) => call('collections_set_for_game', { gameId, collectionIds })
   },
   saveBackups: {
     get: gameId => call('save_backups_get', { gameId }),

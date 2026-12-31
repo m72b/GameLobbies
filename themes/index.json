@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "themes": [
+    { "name": "Midnight Ink", "author": "GameLobbies", "description": "Deep blue-black with a soft sky-blue accent.", "file": "midnight-ink.json" },
+    { "name": "Ember", "author": "GameLobbies", "description": "Warm charcoal with an amber glow.", "file": "ember.json" },
+    { "name": "Orchid", "author": "GameLobbies", "description": "Dark plum with a gentle lilac accent.", "file": "orchid.json" },
+    { "name": "Slate Teal", "author": "GameLobbies", "description": "Cool slate with a clear teal accent.", "file": "slate-teal.json" },
+    { "name": "Graphite", "author": "GameLobbies", "description": "Neutral greys, square corners and no colour.", "file": "graphite.json" },
+    { "name": "Forest Night", "author": "GameLobbies", "description": "Dark green surfaces with a bright mint accent.", "file": "example.json" }
+  ]
+}

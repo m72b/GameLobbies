@@ -169,7 +169,7 @@ export function useCardDrag(options: Options) {
     const { cols, rowStart } = options
     const across = slot % cols - index % cols
     const down = rowStart(Math.floor(slot / cols)) - rowStart(Math.floor(index / cols))
-    return { transform: 'translate(calc(' + across + ' * (100% + var(--gap))),' + down + 'px)' }
+    return { transform: 'translate(calc(' + across + ' * (100% + var(--grid-gap,var(--gap)))),' + down + 'px)' }
   }
 
   const isHeld = (index: number) => held ? held.from === index : landing === index

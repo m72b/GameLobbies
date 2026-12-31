@@ -8,6 +8,7 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Store libraries](#store-libraries)
 - [Emulators and ROM library](#emulators-and-rom-library)
 - [Custom launchers](#custom-launchers)
+- [Collections](#collections)
 - [Linked games, versions and launch options](#linked-games-versions-and-launch-options)
 - [Launch options](#launch-options)
 - [Play session history](#play-session-history)
@@ -110,6 +111,10 @@ GameLobbies has a built-in source of game details that needs no key or account: 
 ### Motion
 
 Screens and game pages animate subtly: a game page grows out of the poster you clicked, the library fades when you switch launcher or filter, and buttons respond to a press. **Settings → Appearance → Reduce motion** sets this: **Full** always animates, **Follow Windows** (the default) uses Windows' animation setting, **Reduced** keeps only short fades, and **Off** turns every animation off. If Windows' *Animation effects* are off, Follow Windows reduces motion and Settings shows a note saying so; choose **Full** to see every animation anyway.
+
+### Grid density
+
+**Settings → Appearance → Grid density** sets how much room the library has between posters and under their titles. **Default** follows your theme's spacing, **Comfortable** is looser and **Compact** is tighter, so more games fit on screen. It works together with **Poster width** and with the spacing a theme sets.
 
 ### Startup and behavior
 
@@ -247,6 +252,17 @@ These show how the arguments are put together, for made-up launchers. They are n
 - A fixed flag with a folder: program `ArcadeBox.exe`, arguments `--portable --folder {target}`, target **Folder**. It runs `ArcadeBox.exe --portable --folder D:\Arcade\Pac-Man`.
 - The first example with launch options `-windowed -nosplash` on one game: it runs `ModHub.exe --open D:\Games\Retro\Chrono.iso -windowed -nosplash`. The confirmation lists the four arguments and says that 3 and 4 are the game's launch options.
 - A launcher that doesn't take games on its command line (for example one you only sign in to, which then unlocks its games' files): don't use arguments; set it to **Open it first, then start games directly** instead.
+
+## Collections
+
+Collections group games the way you like, for example "Co-op nights" or "Finish this year". They also work as tags: a game can be in as many collections as you want.
+
+- **Make one:** press **New collection** under **Collections** in the side menu, or use **Settings → Collections**. A name can have up to 40 characters, names are not case-sensitive ("Co-op" and "co-op" are the same), and you can have up to 100 collections.
+- **Add a game:** right-click a game and choose **Add to collection…**, or open its page and use **⋯ → Add to collection…** or the **Collections** block on the page. Tick the collections you want and press **Save**. You can also create a new collection in the same window.
+- **See a collection:** pick it under **Collections** in the side menu. The number next to it counts the games you can see (hidden games, and not-installed games when you show installed games only, are not counted). Sorting, search and your own drag order keep working inside a collection. Pick it again to go back to all games. When the side menu is folded, each collection shows its first letter.
+- **Rename or delete:** in **Settings → Collections**. Deleting a collection never deletes any game.
+
+Collections are kept when you remove a game from the library, link games (the linked game is in every collection its entries were in) and unlink them again (both games stay in the collections of the original). A game that is in a collection counts as customised, so a scan never removes it. Collections are part of **Back up library** and come back with **Restore**; backups made before collections existed still restore, and games that are not in your library are skipped.
 
 ## Linked games, versions and launch options
 
@@ -438,6 +454,12 @@ The **Save backups** section on a game's page copies that game's save files so y
 GameLobbies ships with a built-in dark fallback theme. Additional themes can be loaded from HTTPS JSON or token-only CSS URLs and applied without restarting the app. Theme values are validated design tokens; remote CSS is not injected as executable stylesheet content. A theme may define its name, colors, font, corner radius, spacing, hover effect, and an HTTPS background image. Loaded theme data is cached locally for offline use.
 
 Theme JSON example: [`themes/example.json`](../themes/example.json). CSS themes should define supported `--token-name` values inside a `:root` block.
+
+### Theme repository
+
+**Settings → Appearance → Theme repository** lists ready-made themes. Press **Browse themes** to load the list, then **Apply** on a card; the colours on each card show what the theme looks like. The built-in list comes from this project's [`themes`](../themes/index.json) folder. To use another list, paste its HTTPS address into **Index address**; **Use the default index** goes back.
+
+An index is a small JSON file: `{ "version": 1, "themes": [{ "name", "author", "description", "file" }] }`. Each `file` is the name of a theme file (JSON or token-only CSS) in the same folder as the index. Only listed files in that folder are fetched, and they are checked the same way as any remote theme, so a theme can only change colours, corners, spacing, the font and the hover effect. Nothing is run. The address must be HTTPS on a public website name (no IP addresses or local names). The list is only fetched when you press **Browse themes** or **Apply**.
 
 ## Local data
 

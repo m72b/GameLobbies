@@ -1,0 +1,13 @@
+{
+  "name": "Ember",
+  "bg": "#14100e",
+  "surface": "#1c1613",
+  "surface2": "#292019",
+  "accent": "#f2a65a",
+  "text": "#f4ede6",
+  "muted": "#a2927f",
+  "radius": "8px",
+  "gap": "16px",
+  "font": "Segoe UI Variable Text, Segoe UI, sans-serif",
+  "hover": "glow"
+}

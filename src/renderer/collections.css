@@ -1,0 +1,29 @@
+/* Collections: side menu marks, the add dialog, game page labels and the Settings card. */
+.coll-mark{flex:none;width:16px;height:16px;display:grid;place-items:center;border:1px solid var(--line-strong);border-radius:4px;font-size:12px;line-height:1;font-weight:500;color:var(--text-2);transition:color var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out)}
+.side-row:hover .coll-mark{color:var(--text);border-color:var(--muted)}
+.side-row.active .coll-mark{color:#0f1410;border-color:#0f141066}
+.coll-side .side-text{overflow:hidden;text-overflow:ellipsis}
+.coll-modal{width:min(440px,92vw);display:flex;flex-direction:column}
+.coll-modal .coll-game{margin:-8px 0 12px;overflow-wrap:anywhere}
+.coll-list{max-height:min(42vh,320px);overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:12px}
+.coll-row{display:flex;align-items:center;gap:12px;min-height:40px;padding:4px 8px;border-bottom:1px solid var(--line);cursor:pointer;transition:background var(--dur-fast) var(--ease-out)}
+.coll-row:last-child{border-bottom:0}
+.coll-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.coll-row input{accent-color:var(--accent);width:16px;height:16px}
+.coll-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.coll-count{font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.coll-create{display:flex;gap:8px;align-items:center}
+.coll-modal .coll-create input:not([type=checkbox]),.settings-card .coll-create input{flex:1;min-width:0;width:auto;margin:0;min-height:36px;padding:7px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg)}
+.settings-card .coll-create input:focus,.coll-modal .coll-create input:focus{border-color:color-mix(in srgb,var(--accent) 70%,transparent)}
+.coll-create .secondary-button,.coll-edit .primary-button,.coll-edit .secondary-button{margin:0;flex:none}
+.coll-modal .form-error{margin:8px 0 0}
+.coll-labels{margin:8px 0 0}
+.coll-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);background:var(--surface-2)}
+.coll-manage-row{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
+.coll-manage-main{flex:1;min-width:0}
+.coll-manage-main b{display:block;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coll-manage-main small{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.coll-edit{display:flex;gap:8px;align-items:center;flex:1;min-width:0}
+.coll-edit input{flex:1;min-width:0;min-height:36px;padding:7px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);margin:0}
+.settings-card .coll-manage-row .icon-button{margin:0}
+.settings-card h4.settings-subtitle{margin-top:16px}

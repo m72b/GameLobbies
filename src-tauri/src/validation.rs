@@ -88,6 +88,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "motion",
     "wikimediaEnabled",
     "achievementNotifications",
+    "gridDensity",
 ];
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
 const EMULATOR_KEYS: &[&str] = &[
@@ -115,6 +116,7 @@ const BACKUP_KEYS: &[&str] = &[
     "playSessions",
     "customLaunchers",
     "gameLinks",
+    "collections",
     "gameAchievementSources",
     "retroMatches",
 ];
@@ -636,6 +638,14 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
             bail!("motion must be \"system\", \"full\", \"reduced\" or \"off\".");
         }
     }
+    if let Some(v) = map.get("gridDensity") {
+        if !v
+            .as_str()
+            .is_some_and(|d| crate::types::GRID_DENSITY_CHOICES.contains(&d))
+        {
+            bail!("gridDensity must be \"comfortable\", \"default\" or \"compact\".");
+        }
+    }
     if let Some(v) = map.get("steamGridDbStyles") {
         grid_styles(v)?;
     }
@@ -931,6 +941,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("gameLinks")
         .map(crate::links::validate_backup)
         .transpose()?;
+    let collections = clean
+        .get("collections")
+        .map(crate::collections::validate_backup)
+        .transpose()?;
     let game_achievement_sources = clean
         .get("gameAchievementSources")
         .map(crate::achievements::validate_backup)
@@ -949,6 +963,7 @@ pub fn backup(value: &Value) -> Result<Backup> {
         play_sessions,
         launchers,
         game_links,
+        collections,
         game_achievement_sources,
         retro_matches,
     })

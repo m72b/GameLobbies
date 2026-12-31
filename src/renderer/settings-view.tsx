@@ -4,12 +4,15 @@ import { Fragment, useEffect, useState } from 'react'
 import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
 import type { IgdbBulkProgress, IgnoredPath, MotionPreference, Settings, SettingsSection, SteamGridDbStyle, StoreId, StoreStatus } from '../shared/types'
 import { steamGridDbStyles } from '../shared/types'
+import { gridDensities, gridDensityLabels, type GridDensity } from '../shared/density'
 import { osPrefersReducedMotion } from './motion'
 import { StoreIcon } from './store-icons'
 import { EmulatorsSection, LibraryFoldersSection, useLocalScan } from './library-settings'
 import { ReviewSection } from './review-panel'
 import { LaunchersSection } from './launcher-settings'
 import { UpdatesSection } from './updates-section'
+import { ThemeRepository } from './theme-repository'
+import { CollectionsSettings, type Collections } from './collections'
 import { SaveBackupsSettings } from './save-backups-settings'
 import { IgdbAttribution } from './igdb-details'
 import { ApiKeysSection, KeyStatusLine, type ApiKeys } from './api-keys'
@@ -27,7 +30,7 @@ const sections = [
   ['Appearance', 'Poster size and motion, cover art from SteamGridDB, and themes', SlidersHorizontal],
   ['Startup and behavior', 'Choose how the app opens and closes', Settings2],
   ['Playtime and stats', 'Playtime tracking, game details from IGDB, and the cover cache', Star],
-  ['Collections and tags', 'Organize the library into collections', Blocks],
+  ['Collections', 'Group games into collections of your own and use them as tags', Blocks],
   ['Backup and sync', 'Export your library and back up game saves', Cloud],
   ['Keyboard shortcuts', 'Browse available keyboard controls', Keyboard],
   ['About and updates', 'Version, project information and updates', CircleHelp]
@@ -83,9 +86,10 @@ function IgnoredPrograms({ say }: { say(text: string): void }) {
 export type SettingsPage = Section
 export const defaultPage: SettingsPage = 'Libraries'
 
-export function SettingsView({ settings, onSettings, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
+export function SettingsView({ settings, onSettings, collections, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
   settings: Settings
   onSettings(next: Settings): void
+  collections: Collections
   say(text: string): void
   keys: ApiKeys
   accounts: Accounts
@@ -108,7 +112,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
   const setSettings = onSettings
   const localScan = useLocalScan()
   const [themeUrl, setThemeUrl] = useState('')
-  const [repoUrl, setRepoUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [stores, setStores] = useState<StoreStatus[]>([])
   const [sgdbFetching, setSgdbFetching] = useState(false)
@@ -235,7 +238,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             <div className="toggle-row"><div><b>Animations</b><small>Enable poster hover motion</small></div><input type="checkbox" checked={settings.animations} onChange={event => void save({ animations: event.target.checked })} /></div>
             <label className="setting-row"><span><b>Reduce motion</b><small className="setting-help">Full always animates. Follow Windows uses its animation setting. Reduced keeps only short fades. Off turns all animation off.</small></span><select value={settings.motion} aria-label="Reduce motion" onChange={event => void save({ motion: event.target.value as MotionPreference })}><option value="full">Full (always animate)</option><option value="system">Follow Windows</option><option value="reduced">Reduced</option><option value="off">Off (no animation)</option></select></label>
             {settings.motion === 'system' && osReduced && <p className="setting-note" role="note">Windows animation effects are off, so GameLobbies reduces motion. Choose Full to always animate.</p>}
-            <div className="feature-row"><span>Grid density</span><span className="coming-soon">Coming soon</span></div>
+            <label className="setting-row"><span><b>Grid density</b><small className="setting-help">How much room there is between posters and under their titles. Default follows your theme.</small></span><select value={settings.gridDensity} aria-label="Grid density" onChange={event => void save({ gridDensity: event.target.value as GridDensity })}>{gridDensities.map(item => <option key={item} value={item}>{gridDensityLabels[item]}</option>)}</select></label>
           </div>
           <div className="settings-card" id="settings-cover-art">
           <div className="sgdb-card plain">
@@ -261,7 +264,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             <div className="settings-actions"><button className="primary-button" disabled={busy || !themeUrl.trim()} onClick={() => void doTheme()}><Paintbrush size={16} />{busy ? 'Loading…' : 'Load theme'}</button><button className="secondary-button" onClick={() => void resetTheme()}><RotateCcw size={16} /> Reset to default</button></div>
             {settings.themeName && settings.themeUrl && <div className="remote-tag">Remote theme · {settings.themeName}</div>}
           </div>
-          <div className="settings-card"><h3>Theme repository</h3><p>Theme repository browsing is not available yet</p><label className="field-label">Repository index URL<input value={repoUrl} onChange={event => setRepoUrl(event.target.value)} placeholder="Coming soon" disabled /></label><span className="coming-soon">Coming soon</span></div>
+          <ThemeRepository settings={settings} onSettings={setSettings} say={say} />
         </>}
 
         {section === 'Startup and behavior' && <div className="settings-card">
@@ -317,10 +320,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
           </div>
         </>}
 
-        {section === 'Collections and tags' && <div className="settings-card">
-          <h3>Collections</h3><p>Collection creation and tags are not available yet</p>
-          <button className="secondary-button coming-soon-control" disabled>Manage collections · Coming soon</button>
-        </div>}
+        {section === 'Collections' && <CollectionsSettings collections={collections} say={say} />}
 
         {section === 'Backup and sync' && <>
           <div className="settings-card">

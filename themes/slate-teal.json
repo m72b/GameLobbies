@@ -1,0 +1,13 @@
+{
+  "name": "Slate Teal",
+  "bg": "#0f1516",
+  "surface": "#151e20",
+  "surface2": "#1e2b2d",
+  "accent": "#5fd4c8",
+  "text": "#e7f1f0",
+  "muted": "#8aa09e",
+  "radius": "12px",
+  "gap": "12px",
+  "font": "Segoe UI Variable Text, Segoe UI, sans-serif",
+  "hover": "glow"
+}

@@ -7,7 +7,9 @@ use crate::state::AppState;
 use crate::steamgriddb::{self, CoverPage, FetchSummary, KeyStatus, KeyTest};
 use crate::tracker::RunningGame;
 use crate::types::*;
-use crate::{art, covercache, db, igdb, notes, scan, secrets, theme, validation, windows};
+use crate::{
+    art, covercache, db, igdb, notes, scan, secrets, theme, theme_repo, validation, windows,
+};
 use base64::Engine;
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -476,12 +478,37 @@ pub async fn theme_load(
 ) -> CmdResult<Settings> {
     let url = validation::https_url(&url).map_err(err)?;
     let theme = theme::load_remote(&url).await.map_err(err)?;
+    store_theme(&app, &state, theme, &url)
+}
+
+fn store_theme(
+    app: &AppHandle,
+    state: &AppState,
+    theme: ThemeTokens,
+    url: &str,
+) -> CmdResult<Settings> {
     let mut patch = Map::new();
     patch.insert("themeName".into(), json!(theme.name));
     patch.insert("theme".into(), serde_json::to_value(&theme).map_err(err)?);
     patch.insert("themeUrl".into(), json!(url));
     let saved = db::put_settings(&state.db.lock(), patch).map_err(err)?;
-    Ok(notify_settings(&app, saved))
+    Ok(notify_settings(app, saved))
+}
+
+#[tauri::command]
+pub async fn theme_repo_list(index_url: Option<String>) -> CmdResult<theme_repo::Repo> {
+    theme_repo::list(index_url.as_deref()).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn theme_repo_apply(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    index_url: String,
+    file: String,
+) -> CmdResult<Settings> {
+    let (theme, url) = theme_repo::load(&index_url, &file).await.map_err(err)?;
+    store_theme(&app, &state, theme, &url)
 }
 
 #[tauri::command]
@@ -548,6 +575,8 @@ pub async fn backup_export(
                 .filter(|launchers| !launchers.is_empty()),
             game_links: Some(crate::links::backup_records(&conn).map_err(err)?)
                 .filter(|links| !links.is_empty()),
+            collections: Some(crate::collections::export_backup(&conn).map_err(err)?)
+                .filter(|collections| !collections.is_empty()),
             game_achievement_sources: Some(
                 crate::achievements::export_sources(&conn).map_err(err)?,
             )
