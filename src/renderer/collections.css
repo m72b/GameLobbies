@@ -6,8 +6,8 @@
 .coll-modal{width:min(440px,92vw);display:flex;flex-direction:column}
 .coll-modal .coll-game{margin:-8px 0 12px;overflow-wrap:anywhere}
 .coll-list{max-height:min(42vh,320px);overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:12px}
-.coll-row{display:flex;align-items:center;gap:12px;min-height:40px;padding:4px 8px;border-bottom:1px solid var(--line);cursor:pointer;transition:background var(--dur-fast) var(--ease-out)}
-.coll-row:last-child{border-bottom:0}
+.modal .coll-row{display:flex;align-items:center;gap:12px;min-height:40px;margin:0;color:var(--text);padding:4px 8px;border-bottom:1px solid var(--line);cursor:pointer;transition:background var(--dur-fast) var(--ease-out)}
+.modal .coll-row:last-child{border-bottom:0}
 .coll-row:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
 .coll-row input{accent-color:var(--accent);width:16px;height:16px}
 .coll-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
