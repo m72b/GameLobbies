@@ -1,6 +1,7 @@
-//! Launch types: files the user picked and named for one stored launch route ("Launcher",
-//! "Direct", "Start.bat"). Any file type is accepted, but only through the native file picker and
-//! a native confirmation, and it is checked against what was confirmed before every start.
+// Launch types: files the user picked and named for one stored launch route ("Launcher",
+// "Direct", "Start.bat"). Any file type is accepted, but only through the native file picker and
+// a native confirmation, and it is checked against what was confirmed before every start.
+
 use crate::{
     db, emulators, launch, launchers, links::RouteRef, local, localscan, platform, state::AppState,
     types::GameRoute, validation,
@@ -13,33 +14,25 @@ use std::path::Path;
 use tauri::{State, WebviewWindow};
 
 const CONFIGURE: &str = "configure";
-/// The row naming the launch type Play uses; without it Play starts the route normally.
 const SELECTED: &str = "selected";
-/// Role prefix of a launch type's row; the rest is the name the user gave it.
 const TYPE: &str = "type:";
 const MAX_TYPES: usize = 20;
-/// Longer arguments could push the rest of the confirmation off the screen.
 const MAX_ARGUMENTS: usize = 1_024;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 struct Shortcut {
-    /// The picked file.
     path: String,
-    /// What it runs: the file itself, a `.lnk`'s target or a `.url`'s store link.
     exe: String,
     #[serde(default)]
     args: String,
     #[serde(default)]
     cwd: String,
-    /// SHA-256 of `exe` when it isn't a program (scripts and other files), so an edited one must
-    /// be confirmed again. Programs change with every game update and have none.
     #[serde(default)]
     hash: Option<String>,
 }
 
 enum Started {
     Process(std::process::Child),
-    /// Opened by Windows; there is no process to follow.
     Shell,
 }
 
@@ -49,8 +42,6 @@ fn has_extension(path: &str, extension: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(extension))
 }
 
-/// Arguments the confirmation can show in full: not too long, and without a run of blanks that
-/// could hide what follows it.
 fn showable(args: &str) -> bool {
     let mut blanks = 0;
     args.chars().count() <= MAX_ARGUMENTS
@@ -68,8 +59,6 @@ fn fingerprint(path: &str) -> Result<String> {
 }
 
 impl Shortcut {
-    /// Reads the file from disk. Uses COM and may hash a large file: call it off the async
-    /// runtime threads.
     fn read(path: String) -> Result<Self> {
         if !emulators::drive_path_ok(&path) || !Path::new(&path).is_file() {
             bail!("Choose an existing file on a local drive.");
@@ -103,7 +92,6 @@ impl Shortcut {
         if !emulators::drive_path_ok(&link.exe) || !Path::new(&link.exe).is_file() {
             bail!("The shortcut must point to an existing file on a local drive.");
         }
-        // Only the first shortcut would be shown and checked, not what the second one runs.
         if link.exe != link.path
             && ["lnk", "url", "pif", "website", "appref-ms"]
                 .iter()
@@ -144,7 +132,6 @@ impl Shortcut {
         }
     }
 
-    /// The text of the native confirmation.
     fn prompt(&self, purpose: &str) -> String {
         if self.is_store_link() {
             return format!(
@@ -172,7 +159,6 @@ impl Shortcut {
         text
     }
 
-    /// Fails unless the file still is exactly what was confirmed.
     fn check_unchanged(&self) -> Result<()> {
         if Self::read(self.path.clone())? != *self {
             bail!(
@@ -206,15 +192,12 @@ impl Shortcut {
         Ok(Started::Shell)
     }
 
-    /// Starts the program directly. `None` when it needs administrator rights, which only the
-    /// shell can ask for.
     #[cfg(windows)]
     fn spawn(&self) -> Result<Option<std::process::Child>> {
         use std::os::windows::process::CommandExt;
         use std::process::{Command, Stdio};
         let mut command = Command::new(&self.exe);
         if !self.args.is_empty() {
-            // Windows shortcuts store a raw argument string.
             command.raw_arg(&self.args);
         }
         let started = command
@@ -299,7 +282,6 @@ fn types(conn: &Connection, id: &str, route: &GameRoute) -> Result<Vec<LaunchTyp
         .collect()
 }
 
-/// The selected launch type, when it still exists.
 fn selected(conn: &Connection, id: &str, route: &GameRoute) -> Result<Option<String>> {
     let Some(name) = row(conn, id, route, SELECTED)? else {
         return Ok(None);
@@ -307,8 +289,6 @@ fn selected(conn: &Connection, id: &str, route: &GameRoute) -> Result<Option<Str
     Ok(row(conn, id, route, &format!("{TYPE}{name}"))?.map(|_| name))
 }
 
-/// Takes a route's launch types along when linking or unlinking gives the route to another game;
-/// `copy` when the first game keeps the route too. Rows the other game already has stay.
 pub(crate) fn hand_over(
     conn: &Connection,
     from: &str,
@@ -346,7 +326,6 @@ fn supported(route: &GameRoute) -> bool {
     route.source_id == local::LOCAL_SOURCE || launchers::is_launcher_route(route)
 }
 
-/// Starts the route's selected launch type. False when Play should start the route normally.
 pub(crate) async fn play(state: &AppState, id: &str, route: &GameRoute) -> Result<bool> {
     if !supported(route) {
         return Ok(false);
@@ -444,7 +423,6 @@ pub(crate) async fn library_shortcuts(
         .map_err(|e| format!("{e:#}"))
 }
 
-/// Reads the file the user chose and asks natively whether to use it.
 async fn confirmed(window: &WebviewWindow, path: String, purpose: &str) -> Result<Option<String>> {
     let link = platform::on_thread(move || Shortcut::read(path)).await??;
     let ok = crate::local_commands::confirm_natively(
@@ -478,7 +456,6 @@ async fn manage(
     let name = validation::route_name(name.as_deref().unwrap_or_default())?;
     let candidates = route.clone();
     let suggestions = platform::on_thread(move || suggestions(&candidates)).await?;
-    // The game may be removed or changed while a native dialog is open.
     let still_there = |conn: &Connection| -> Result<()> {
         reference
             .find(&db::get_game(conn, &id)?.ok_or_else(|| anyhow!("Game removed."))?)
@@ -570,7 +547,6 @@ async fn manage(
     })
 }
 
-// A standard picker follows .lnk files and loses their arguments and working directory.
 #[cfg(windows)]
 async fn pick(window: &WebviewWindow) -> Result<Option<String>> {
     use windows::core::w;
@@ -620,138 +596,5 @@ async fn pick(_: &WebviewWindow) -> Result<Option<String>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::localscan::tests::TempDir;
-
-    fn text(path: &Path) -> String {
-        path.to_string_lossy().into_owned()
-    }
-
-    fn route() -> GameRoute {
-        GameRoute {
-            source_id: local::LOCAL_SOURCE.into(),
-            store: "Custom".into(),
-            launch_target: r"D:\Games\X\x.exe".into(),
-            ..Default::default()
-        }
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn any_file_type_is_accepted_and_scripts_are_fingerprinted() {
-        let dir = TempDir::new("launch-types");
-        let exe = Shortcut::read(text(&dir.file("G/game.exe"))).unwrap();
-        assert!(exe.is_program() && exe.hash.is_none());
-        for name in ["G/start.bat", "G/start.CMD", "G/game.jar", "G/run.ahk"] {
-            let link = Shortcut::read(text(&dir.file(name))).unwrap();
-            assert!(!link.is_program() && link.hash.is_some(), "{name}");
-            assert!(link.prompt("x").contains("SHA-256"), "{name}");
-            assert_eq!(link.folder(), dir.path().join("G"));
-        }
-        for bad in [r"\\server\share\x.bat", "start.bat", r"C:\missing\x.bat"] {
-            assert!(Shortcut::read(bad.into()).is_err(), "{bad}");
-        }
-        assert!(Shortcut::read(text(&dir.path().join("G"))).is_err());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn an_edited_script_or_shortcut_must_be_chosen_again() {
-        let dir = TempDir::new("launch-types-edit");
-        let script = dir.file("G/start.bat");
-        let exe = dir.file("G/game.exe");
-        let (to_script, to_exe) = (dir.path().join("s.lnk"), dir.path().join("e.lnk"));
-        platform::create_shortcut(&to_script, &text(&script), "-a").unwrap();
-        platform::create_shortcut(&to_exe, &text(&exe), "-a").unwrap();
-        let direct = Shortcut::read(text(&script)).unwrap();
-        let linked = Shortcut::read(text(&to_script)).unwrap();
-        let program = Shortcut::read(text(&to_exe)).unwrap();
-        assert_eq!((linked.args.as_str(), linked.hash.is_some()), ("-a", true));
-        for link in [&direct, &linked, &program] {
-            link.check_unchanged().unwrap();
-        }
-        std::fs::write(&script, "calc").unwrap();
-        std::fs::write(&exe, "a game update").unwrap();
-        assert!(direct.check_unchanged().is_err());
-        assert!(linked.check_unchanged().is_err());
-        program.check_unchanged().unwrap();
-        platform::create_shortcut(&to_exe, &text(&exe), "-b").unwrap();
-        assert!(program.check_unchanged().is_err());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn shortcuts_the_confirmation_could_not_show_truthfully_are_refused() {
-        let dir = TempDir::new("launch-types-spoof");
-        let outer = dir.path().join("outer.lnk");
-        for target in ["G/inner.lnk", "G/inner.url"] {
-            platform::create_shortcut(&outer, &text(&dir.file(target)), "").unwrap();
-            assert!(Shortcut::read(text(&outer)).is_err(), "{target}");
-        }
-        assert!(showable("-a  -b \"C:\\My Game\" "));
-        assert!(!showable(&format!("-a{}& calc", " ".repeat(200))));
-        assert!(!showable(&"x".repeat(MAX_ARGUMENTS + 1)));
-    }
-
-    #[test]
-    fn launch_types_follow_their_route_to_another_game() {
-        let db = db::Db::memory().unwrap();
-        let conn = db.lock();
-        let route = route();
-        let file = r#"{"path":"D:\\a.exe","exe":"D:\\a.exe"}"#;
-        store(&conn, "a", &route, "type:Direct", file).unwrap();
-        store(&conn, "a", &route, SELECTED, "Direct").unwrap();
-        hand_over(&conn, "a", "b", &route, false).unwrap();
-        assert!(types(&conn, "a", &route).unwrap().is_empty());
-        assert_eq!(
-            selected(&conn, "b", &route).unwrap().as_deref(),
-            Some("Direct")
-        );
-        hand_over(&conn, "b", "c", &route, true).unwrap();
-        for id in ["b", "c"] {
-            assert_eq!(types(&conn, id, &route).unwrap().len(), 1, "{id}");
-        }
-    }
-
-    #[test]
-    fn internet_shortcuts_must_be_store_links() {
-        let dir = TempDir::new("launch-types-url");
-        let path = dir.file("play.url");
-        std::fs::write(&path, "[InternetShortcut]\nURL=steam://run/570\n").unwrap();
-        #[cfg(windows)]
-        assert_eq!(Shortcut::read(text(&path)).unwrap().exe, "steam://run/570");
-        for bad in [
-            "https://example.com",
-            r"file:///C:/Windows/System32/calc.exe",
-        ] {
-            std::fs::write(&path, format!("[InternetShortcut]\nURL={bad}\n")).unwrap();
-            assert!(Shortcut::read(text(&path)).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn play_uses_the_selected_launch_type_only_while_it_exists() {
-        let db = db::Db::memory().unwrap();
-        let conn = db.lock();
-        let route = route();
-        let file = r#"{"path":"D:\\a.bat","exe":"D:\\a.bat","args":"","cwd":"","hash":"x"}"#;
-        for name in ["Launcher", "Direct"] {
-            store(&conn, "g", &route, &format!("{TYPE}{name}"), file).unwrap();
-        }
-        store(&conn, "g", &route, CONFIGURE, file).unwrap();
-        let found = types(&conn, "g", &route).unwrap();
-        let names: Vec<_> = found.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["Launcher", "Direct"]);
-        assert_eq!(selected(&conn, "g", &route).unwrap(), None);
-        store(&conn, "g", &route, SELECTED, "Direct").unwrap();
-        assert_eq!(
-            selected(&conn, "g", &route).unwrap().as_deref(),
-            Some("Direct")
-        );
-        clear(&conn, "g", &route, "type:Direct").unwrap();
-        assert_eq!(selected(&conn, "g", &route).unwrap(), None);
-        assert!(check_new_name(&found, "launcher").is_err());
-        assert!(check_new_name(&found, "Mods").is_ok());
-    }
-}
+#[path = "game_shortcuts.tests.rs"]
+mod tests;

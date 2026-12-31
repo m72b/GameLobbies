@@ -1,3 +1,5 @@
+// Steam Web API key and SteamID form.
+
 import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { SteamOwnedStatus } from '../shared/types'
@@ -8,7 +10,6 @@ const API_KEY_URL = 'https://steamcommunity.com/dev/apikey'
 const PRIVACY_URL = 'https://steamcommunity.com/my/edit/settings'
 const ACCOUNT_URL = 'https://store.steampowered.com/account/'
 
-/** A hint for input that the backend will reject, or null. The backend checks again. */
 export function steamKeyHint(value: string): string | null {
   const v = cleanPaste(value)
   if (!v) return null
@@ -23,11 +24,6 @@ export function steamIdHint(value: string): string | null {
   return null
 }
 
-/**
- * The form for the optional Steam Web API import of owned games that aren't installed (shown in
- * the API keys sheet). The key and SteamID are write-only: only whether each is saved is shown.
- * Saving and removing are done by the caller (`useApiKeys`), so every screen shows one state.
- */
 export function SteamOwnedSetup({ status, busy, error, onSave, onRemove }: {
   status: SteamOwnedStatus
   busy: boolean

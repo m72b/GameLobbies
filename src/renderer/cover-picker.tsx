@@ -1,3 +1,5 @@
+// The SteamGridDB cover picker: pages of candidates with "load more".
+
 import { useCallback, useRef, useState } from 'react'
 import { previewKind } from '../shared/preview'
 import { Spinner } from './loading-image'
@@ -7,7 +9,6 @@ export type SgdbPickerKind = 'grid' | 'hero' | 'logo'
 export type SgdbPickerState = 'idle' | 'loading' | 'ready' | 'nokey' | 'error'
 
 const MAX_PAGE = 50
-/** Pages already fetched this session, by kind, game, search settings and page number. */
 const pageCache = new Map<string, SteamGridDbCoverPage>()
 
 function fetchPage(kind: SgdbPickerKind, gameId: string, page: number) {
@@ -15,11 +16,6 @@ function fetchPage(kind: SgdbPickerKind, gameId: string, page: number) {
   return kind === 'hero' ? api.searchHeroes(gameId, page) : kind === 'logo' ? api.searchLogos(gameId, page) : api.search(gameId, page)
 }
 
-/**
- * Paged SteamGridDB results for a picker: start() loads page 0, loadMore() appends the next page
- * (one request per call, none while one is running). Pages are cached for the session per
- * `settingsKey` (the search filters), so reopening a picker is instant.
- */
 export function useSgdbPages(kind: SgdbPickerKind, gameId: string, settingsKey = '') {
   const [state, setState] = useState<SgdbPickerState>('idle')
   const [covers, setCovers] = useState<SteamGridDbCover[]>([])
@@ -88,7 +84,6 @@ export function LoadMore({ shown, hasMore, loading, onMore, noun }: { shown: num
   </div>
 }
 
-/** Candidates the picker can show with the user's animated setting (previews it can't play are left out). */
 export function pickerCovers(covers: SteamGridDbCover[], animated: boolean) {
   return covers.filter(cover => previewKind(cover.thumb, animated) !== null)
 }

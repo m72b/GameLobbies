@@ -1,3 +1,5 @@
+// Play session history and journal on the game page. "Added from Steam" entries are never sessions.
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BookOpen, Copy, Download, ExternalLink, History, Pencil, RefreshCw, Share2, Trash2, X } from 'lucide-react'
 import { coverUrl } from './lobby-api'
@@ -13,14 +15,9 @@ const errorText = (error: unknown, fallback: string) => error instanceof Error &
 
 type Mode = 'edit' | 'journal' | 'share'
 
-/**
- * Full play history: one game's sessions (`gameId`) or all games'. Loads `PAGE_SIZE` at a time
- * from the backend ("Load more"); edit, delete, journal and share act on one session.
- */
 export function SessionHistory({ gameId, title, running, onClose }: { gameId?: string; title?: string; running: RunningGame[]; onClose(): void }) {
   const [sessions, setSessions] = useState<SessionEntry[]>([])
   const [next, setNext] = useState<SessionCursor | undefined>()
-  // Read-only "Added from Steam" entries (first page only); never sessions.
   const [storeEntries, setStoreEntries] = useState<StoreAddition[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -42,7 +39,6 @@ export function SessionHistory({ gameId, title, running, onClose }: { gameId?: s
       setLoading(false)
     }
   }, [gameId])
-  // A game starting or stopping changes the newest sessions: reload from the top.
   useEffect(() => { void load(null) }, [load, runKey])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
@@ -142,7 +138,6 @@ function EditTimes({ session, onSaved, onCancel }: { session: SessionEntry; onSa
   const [end, setEnd] = useState(originalEnd)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  // Unchanged fields keep their seconds; the inputs show minutes.
   const startMs = start === originalStart ? session.startedAt : fromLocalInput(start)
   const endMs = end === originalEnd ? session.endedAt ?? null : fromLocalInput(end)
   const problem = editProblem(startMs, endMs, Date.now())

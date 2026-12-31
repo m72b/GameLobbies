@@ -1,3 +1,5 @@
+// The Updates section of Settings.
+
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ClipboardCopy, CloudDownload, FolderOpen, Gamepad2, RefreshCw } from 'lucide-react'
 import type { UpdateInfo, UpdateProgress } from '../shared/types'
@@ -24,7 +26,7 @@ function DownloadProgress({ progress }: { progress: UpdateProgress | null }) {
 
 async function copyText(text: string) {
   try { await navigator.clipboard.writeText(text); return }
-  catch { /* fall through */ }
+  catch {  }
   const area = document.createElement('textarea')
   area.value = text
   area.setAttribute('readonly', '')
@@ -37,7 +39,6 @@ async function copyText(text: string) {
   if (!copied) throw new Error('The clipboard is not available')
 }
 
-/** Settings → About: copy a redacted diagnostics report, open the logs folder. */
 function SupportCard() {
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -69,7 +70,6 @@ function SupportCard() {
   </div>
 }
 
-/** Settings → About and updates: version, update check/install and the automatic-check setting. */
 export function UpdatesSection({ autoCheck, onAutoCheckChange }: { autoCheck: boolean; onAutoCheckChange(enabled: boolean): void }) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [info, setInfo] = useState<UpdateInfo | null>(null)
@@ -77,7 +77,6 @@ export function UpdatesSection({ autoCheck, onAutoCheckChange }: { autoCheck: bo
   const [progress, setProgress] = useState<UpdateProgress | null>(null)
 
   useEffect(() => {
-    // An update the main window's automatic check already found.
     void window.lobby.updates.last().then(found => { if (found) setInfo(current => current ?? found) }).catch(() => undefined)
     const offProgress = window.lobby.updates.onProgress(setProgress)
     const offReady = window.lobby.updates.onReady(() => setPhase('restarting'))

@@ -1,7 +1,7 @@
 // Run with `npm run test:web` (Node strips the TypeScript types of memories.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ACHIEVEMENT_LIMIT, buildTimeline, dayKey, filterTimeline, kindsPresent, limitDays, limitItems, shotCaption, shotMoment, takenDay, timelineCounts, timelinePictures } from './memories.ts'
+import { ACHIEVEMENT_LIMIT, buildTimeline, dayKey, filterTimeline, kindsPresent, limitDays, limitItems, mergeAchievementSets, shotCaption, shotMoment, takenDay, timelineCounts, timelinePictures, unlockDetail, unlockLine } from './memories.ts'
 
 const at = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime()
 const shot = (id, extra = {}) => ({ id, gameId: 'g', src: 'lobby-shot://g/' + id + '.png', width: 1, height: 1, addedAt: at(2026, 12, 30, 9), takenAt: null, source: 'user', missing: false, ...extra })
@@ -102,4 +102,34 @@ test('large inputs stay quick', () => {
   const days = buildTimeline([], shots, list)
   assert.ok(Date.now() - start < 500)
   assert.equal(timelineCounts(days).achievements, 5000)
+})
+
+const sets = (steamList, retroList, other = false) => [{ provider: 'steam', achievements: steamList, otherAccount: other }, { provider: 'retroachievements', achievements: retroList, otherAccount: false }]
+
+test('a game with two providers uses both sets; the same provider and id counts once', () => {
+  const merged = mergeAchievementSets(sets([ach('1'), ach('2')], [ach('1', { unlockedAt: at(2026, 12, 29, 16), points: 10 }), ach('1', { unlockedAt: at(2026, 12, 29, 17) })]))
+  assert.equal(merged.length, 3)
+  const days = buildTimeline([], [], merged)
+  assert.equal(days[0].achievements.length, 3)
+  assert.deepEqual(days[0].achievements.map(item => item.achievement.provider + ':' + item.achievement.id).sort(), ['retroachievements:1', 'steam:1', 'steam:2'])
+})
+
+test('a locked copy never hides an unlocked one of the same provider and id', () => {
+  const merged = mergeAchievementSets(sets([], [ach('1', { unlocked: false, unlockedAt: null }), ach('1', { points: 5 })]))
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].unlocked, true)
+  assert.equal(merged[0].points, 5)
+})
+
+test('the provider and the points are named in the timeline text', () => {
+  const retro = { provider: 'retroachievements', otherAccount: false }
+  assert.equal(unlockLine(retro, '3:04 PM', true), 'Unlocked on RetroAchievements at 3:04 PM')
+  assert.equal(unlockLine({ provider: 'steam', otherAccount: false }, '3:04 PM', true), 'Unlocked on Steam at 3:04 PM')
+  assert.equal(unlockLine({ provider: 'steam', otherAccount: false }, '3:04 PM', false), 'Achievement unlocked at 3:04 PM')
+  assert.equal(unlockLine({ provider: 'steam', otherAccount: true }, '3:04 PM', true), 'Unlocked on another Steam account at 3:04 PM')
+  assert.equal(unlockLine({}, '3:04 PM', false), 'Achievement unlocked at 3:04 PM')
+  assert.equal(unlockDetail({ points: 10, hardcore: true }), '10 points \u00b7 Hardcore')
+  assert.equal(unlockDetail({ points: 1, hardcore: false }), '1 point')
+  assert.equal(unlockDetail({ points: null, hardcore: false }), '')
+  assert.equal(unlockDetail({}), '')
 })

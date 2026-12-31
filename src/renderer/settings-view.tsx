@@ -1,6 +1,8 @@
+// Settings page and its sections.
+
 import { Fragment, useEffect, useState } from 'react'
 import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Puzzle, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
-import type { IgdbBulkProgress, MotionPreference, Settings, SettingsSection, SteamGridDbStyle, StoreId, StoreStatus } from '../shared/types'
+import type { IgdbBulkProgress, IgnoredPath, MotionPreference, Settings, SettingsSection, SteamGridDbStyle, StoreId, StoreStatus } from '../shared/types'
 import { steamGridDbStyles } from '../shared/types'
 import { osPrefersReducedMotion } from './motion'
 import { StoreIcon } from './store-icons'
@@ -11,6 +13,7 @@ import { UpdatesSection } from './updates-section'
 import { IgdbAttribution } from './igdb-details'
 import { ApiKeysSection, KeyStatusLine, type ApiKeys } from './api-keys'
 import { AccountsSection, type Accounts } from './accounts'
+import type { Backloggd } from './backloggd'
 
 const sections = [
   ['Libraries', 'Stores and launchers GameLobbies detects on this PC, and how often it scans', Library],
@@ -35,7 +38,6 @@ const sgdbStyleLabels: Record<SteamGridDbStyle, string> = { alternate: 'Alternat
 type Section = typeof sections[number][0]
 
 const sectionIds: Record<SettingsSection, Section> = { updates: 'About and updates', 'cover-art': 'Appearance', metadata: 'Playtime and stats', 'api-keys': 'API keys', accounts: 'Accounts' }
-/** Cards a deep link scrolls to once its section is shown. */
 const sectionAnchors: Partial<Record<SettingsSection, string>> = { 'cover-art': 'settings-cover-art', metadata: 'settings-metadata' }
 export const anchorFor = (id: string | null) => id !== null && Object.prototype.hasOwnProperty.call(sectionAnchors, id) ? sectionAnchors[id as SettingsSection] : undefined
 export const sectionFor = (id: string | null): Section | undefined => id !== null && Object.prototype.hasOwnProperty.call(sectionIds, id) ? sectionIds[id as SettingsSection] : undefined
@@ -47,7 +49,6 @@ function storeStatusText(store: StoreStatus) {
   return store.found > 0 ? 'Detected · ' + store.found + ' game' + (store.found === 1 ? '' : 's') : 'Not detected on this PC'
 }
 
-/** The switch for the built-in Wikipedia / Wikidata / Commons provider, with what it fetches. */
 function WikimediaToggle({ checked, onChange }: { checked: boolean; onChange(enabled: boolean): void }) {
   return <>
     <div className="toggle-row"><div><b>Use Wikipedia &amp; Wikidata (no key needed)</b><small>Facts from Wikidata (release date, platforms, developer, publisher, genres; CC0), the first paragraph of the English Wikipedia article when IGDB has no description (CC BY-SA, credited with a link), and free logos and covers from Wikimedia Commons with their author and licence. Never fair-use images. It only fills what is missing and never changes your own titles, genres, covers or logos.</small></div><input type="checkbox" aria-label="Use Wikipedia and Wikidata" checked={checked} onChange={event => onChange(event.target.checked)} /></div>
@@ -55,24 +56,43 @@ function WikimediaToggle({ checked, onChange }: { checked: boolean; onChange(ena
   </>
 }
 
+function IgnoredPrograms({ say }: { say(text: string): void }) {
+  const [ignored, setIgnored] = useState<IgnoredPath[]>([])
+  const [busyPath, setBusyPath] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void window.lobby.unknownGames.ignored().then(next => { if (live) setIgnored(next) }).catch(() => undefined)
+    return () => { live = false }
+  }, [])
+  const askAgain = async (path: string) => {
+    setBusyPath(path)
+    try { setIgnored(await window.lobby.unknownGames.unignore(path)) }
+    catch (error) { say(error instanceof Error ? error.message : 'Could not change that') }
+    finally { setBusyPath(null) }
+  }
+  if (ignored.length === 0) return null
+  return <div className="unknown-ignored">
+    <h4 className="settings-subtitle">Programs GameLobbies won't ask about</h4>
+    {ignored.map(item => <div className="root-row" key={item.path}>
+      <div className="root-main"><div className="root-path" title={item.path}>{item.path}</div></div>
+      <button type="button" className="secondary-button" disabled={busyPath === item.path} onClick={() => void askAgain(item.path)}>Ask again</button>
+    </div>)}
+  </div>
+}
+
 export type SettingsPage = Section
 export const defaultPage: SettingsPage = 'Libraries'
 
-/**
- * Settings, shown inside the main window in place of the library: its own section list on the
- * left, a Back control, and Escape (handled by App) to leave. `page` and `anchor` are owned by
- * App so that `settings.open(section)` can switch them.
- */
-export function SettingsView({ settings, onSettings, say, keys, accounts, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
+export function SettingsView({ settings, onSettings, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
   settings: Settings
   onSettings(next: Settings): void
   say(text: string): void
   keys: ApiKeys
   accounts: Accounts
+  backloggd: Backloggd
   onRunSetup(): void
   page: SettingsPage
   onPage(page: SettingsPage): void
-  /** The card a deep link scrolls to once the page is shown. */
   anchor?: string
   onAnchorDone(): void
   onClose(): void
@@ -212,7 +232,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, onRunS
         {section === 'Custom launchers' && <LaunchersSection scan={localScan} say={say} />}
         {section === 'Review' && <ReviewSection say={say} />}
         {section === 'API keys' && <><div className="settings-card"><h3>No key needed</h3><WikimediaToggle checked={settings.wikimediaEnabled} onChange={enabled => void save({ wikimediaEnabled: enabled })} /></div><ApiKeysSection keys={keys} /></>}
-        {section === 'Accounts' && <AccountsSection accounts={accounts} onRunSetup={onRunSetup} />}
+        {section === 'Accounts' && <AccountsSection accounts={accounts} backloggd={backloggd} onRunSetup={onRunSetup} />}
 
         {section === 'Appearance' && <>
           <div className="settings-card">
@@ -262,7 +282,15 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, onRunS
             <h3>Playtime</h3>
             <div className="toggle-row"><div><b>Track playtime</b><small>Store session time in the local library</small></div><input type="checkbox" checked={settings.tracking} onChange={event => void save({ tracking: event.target.checked })} /></div>
             <div className="toggle-row"><div><b>Detect games launched outside GameLobbies</b><small>Tracks games started from Steam, Epic or shortcuts while GameLobbies is open</small></div><input type="checkbox" checked={settings.detectExternalLaunches} disabled={!settings.tracking} onChange={event => void save({ detectExternalLaunches: event.target.checked })} /></div>
+            <div className="toggle-row"><div><b>Ask about games that aren't in your library</b><small>When a game you're playing isn't in your library, GameLobbies offers to add it</small></div><input type="checkbox" aria-label="Ask about games that aren't in your library" checked={settings.suggestUnknownGames} disabled={!settings.tracking || !settings.detectExternalLaunches} onChange={event => void save({ suggestUnknownGames: event.target.checked })} /></div>
+            <IgnoredPrograms say={say} />
             <button className="secondary-button" onClick={() => void resetPlaytime()}>Reset playtime stats</button>
+          </div>
+          <div className="settings-card">
+            <h3>Achievements</h3>
+            <div className="toggle-row"><div><b>Show a notice when an achievement is unlocked</b><small>A small card appears in the corner with the achievement, the game and its points. It is shown only for unlocks the service has confirmed, from Steam, GOG or RetroAchievements.</small></div><input type="checkbox" aria-label="Show a notice when an achievement is unlocked" checked={settings.achievementNotifications !== false} onChange={event => void save({ achievementNotifications: event.target.checked })} /></div>
+            <p className="muted-text">Connect RetroAchievements under API keys to see achievements for your ROM games.</p>
+            <KeyStatusLine id="retroachievements" keys={keys} />
           </div>
           <div className="settings-card" id="settings-metadata">
           <div className="sgdb-card plain">

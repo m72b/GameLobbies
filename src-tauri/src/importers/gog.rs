@@ -1,4 +1,4 @@
-//! GOG: owned titles from the local GOG Galaxy 2 database (opened read-only).
+// GOG: owned titles from the local GOG Galaxy 2 database (opened read-only).
 
 use super::states;
 use crate::types::{Game, GameRoute};
@@ -130,7 +130,6 @@ pub fn scan(configured: &str) -> Result<Vec<Game>> {
             .get(&product_id)
             .filter(|p| !p.is_empty())
             .cloned();
-        // A folder with nothing to launch (only DLLs and data) is owned but not installed.
         let installed = installed_paths.contains_key(&product_id)
             && install_path
                 .as_deref()
@@ -174,17 +173,5 @@ pub fn scan(configured: &str) -> Result<Vec<Game>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_titles_from_json_or_plain_text() {
-        assert_eq!(
-            title_from_value(Some(r#"{"title":" Witcher "}"#.into())),
-            "Witcher"
-        );
-        assert_eq!(title_from_value(Some(r#""Gwent""#.into())), "Gwent");
-        assert_eq!(title_from_value(Some("Plain".into())), "Plain");
-        assert_eq!(title_from_value(None), "");
-    }
-}
+#[path = "gog.tests.rs"]
+mod tests;

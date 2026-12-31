@@ -1,20 +1,10 @@
-//! Play session history (table `play_sessions`, written by `tracker`), the session journal
-//! (a note and linked screenshots per session), share summaries and session backups.
-//!
-//! - **Schema** ([`migrate`]): `play_sessions` gains `edited` and `interrupted` flags; notes live
-//!   in `session_notes`, screenshot links in `session_screenshots`. Both cascade when the
-//!   session (or the screenshot) is deleted.
-//! - **Recovery**: a session still open when the library is opened belongs to a run that ended
-//!   without closing it (crash, power loss). The tracker saves a session's length on every poll,
-//!   so `startedAt + seconds` is the last time the game was seen running: that becomes the end,
-//!   and the session is marked `interrupted`. Sessions are never counted up to "now".
-//! - **Duplicates**: [`start_session`] returns the existing row for a game and start time
-//!   instead of inserting a second one.
-//! - **Playtime totals**: `games.playtimeSeconds` includes playtime imported from stores, so it
-//!   is never recomputed from the sessions. Editing or deleting a session adjusts it by the
-//!   change in that session's length (never below zero), as tracking adds to it.
-//! - **Renderer trust**: the renderer sends ids, times and note text only. Exports are written
-//!   to a path chosen in the native save dialog, always as `.txt` or `.md`.
+// Play session history (`play_sessions`, written by `tracker`), the session journal, share
+// summaries and session backups.
+// A session still open when the library opens belongs to a run that ended without closing it: it
+// ends at `startedAt + seconds` and is marked `interrupted`, never counted up to "now".
+// `start_session` returns the existing row for a game and start time. `games.playtimeSeconds`
+// includes store playtime, so it is adjusted by the change in a session's length, never recomputed.
+// Exports go to a path from the native save dialog, always `.txt` or `.md`.
 
 use crate::state::AppState;
 use crate::types::{now_ms, Game};
@@ -27,26 +17,14 @@ use std::collections::HashSet;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-/// Longest session note, in characters.
 pub const MAX_NOTE_CHARS: usize = 2000;
-/// Most screenshots linked to one session.
 pub const MAX_SESSION_SCREENSHOTS: usize = 24;
-/// Most sessions per page.
 pub const MAX_PAGE: i64 = 200;
-/// Earliest start an edit accepts (2000-01-01).
 pub const MIN_START_MS: i64 = 946_684_800_000;
-/// Longest session an edit accepts.
 pub const MAX_SESSION_MS: i64 = 30 * 24 * 3_600_000;
-/// Most sessions in a backup.
 pub const MAX_BACKUP_SESSIONS: usize = 500_000;
-/// Clock difference tolerated for backups made on another PC.
 const BACKUP_FUTURE_SLACK_MS: i64 = 24 * 3_600_000;
 
-// ---------------------------------------------------------------------------
-// Schema
-
-/// Adds the session history columns and tables (idempotent), then closes sessions left open by
-/// an earlier run. Called from `db::migrate` on every open.
 pub fn migrate(db: &Connection) -> Result<()> {
     let columns: HashSet<String> = db
         .prepare("SELECT name FROM pragma_table_info('play_sessions')")?
@@ -69,8 +47,6 @@ pub fn migrate(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Closes every open session at its last saved length and marks it interrupted. Only called
-/// when the library is opened, before tracking starts, so no open session is a live one.
 pub fn recover_interrupted(db: &Connection) -> Result<usize> {
     Ok(db.execute(
         "UPDATE play_sessions SET endedAt=startedAt+MAX(seconds,0)*1000,interrupted=1 WHERE endedAt IS NULL",
@@ -78,8 +54,6 @@ pub fn recover_interrupted(db: &Connection) -> Result<usize> {
     )?)
 }
 
-/// Stores the start of a tracked session, or returns the session already stored for this game
-/// and start time (a repeated event), keeping the longer length. `None` if the game is gone.
 pub fn start_session(
     db: &Connection,
     game_id: &str,
@@ -101,19 +75,13 @@ pub fn start_session(
     db::insert_session(db, game_id, started_at, seconds, source)
 }
 
-// ---------------------------------------------------------------------------
-// Reading
-
-/// A screenshot linked to a session.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionShot {
     pub id: String,
-    /// `lobby-shot://<dir>/<file>`.
     pub src: String,
 }
 
-/// One session in the history view.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionEntry {
@@ -121,11 +89,9 @@ pub struct SessionEntry {
     pub game_id: String,
     pub game_title: String,
     pub started_at: i64,
-    /// Absent while the session is in progress.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<i64>,
     pub seconds: i64,
-    /// `"launch"` or `"detected"`.
     pub source: String,
     pub edited: bool,
     pub interrupted: bool,
@@ -134,7 +100,6 @@ pub struct SessionEntry {
     pub screenshots: Vec<SessionShot>,
 }
 
-/// Keyset position: the last session of the previous page.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Cursor {
@@ -148,9 +113,6 @@ pub struct SessionPage {
     pub sessions: Vec<SessionEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<Cursor>,
-    /// Read-only "Added from Steam" entries (one per game with a positive difference), on the
-    /// first page only. Not sessions: they cannot be edited, deleted, shared or exported, and
-    /// are not counted as sessions.
     pub store_entries: Vec<crate::stats::StoreAddition>,
 }
 
@@ -183,7 +145,6 @@ fn attach_shots(db: &Connection, entries: &mut [SessionEntry]) -> Result<()> {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
-            // Rows whose file name was tampered with are not shown (as in `screenshots::list`).
             .filter(|(_, file)| screenshots::valid_relative(file).is_some())
             .map(|(id, file)| SessionShot {
                 id,
@@ -194,7 +155,6 @@ fn attach_shots(db: &Connection, entries: &mut [SessionEntry]) -> Result<()> {
     Ok(())
 }
 
-/// One session, or `None` if it no longer exists.
 pub fn entry(db: &Connection, id: i64) -> Result<Option<SessionEntry>> {
     let found = db
         .query_row(&format!("{ENTRY_SELECT} WHERE s.id=?"), [id], read_entry)
@@ -208,7 +168,6 @@ pub fn entry(db: &Connection, id: i64) -> Result<Option<SessionEntry>> {
     Ok(Some(entry))
 }
 
-/// Sessions newest first, for one game or all games, `limit` at a time after `cursor`.
 pub fn page(
     db: &Connection,
     game_id: Option<&str>,
@@ -249,9 +208,6 @@ pub fn page(
     })
 }
 
-// ---------------------------------------------------------------------------
-// Editing
-
 struct Stored {
     game_id: String,
     ended_at: Option<i64>,
@@ -274,8 +230,6 @@ fn stored(db: &Connection, id: i64) -> Result<Stored> {
     .ok_or_else(|| anyhow!("This session no longer exists."))
 }
 
-/// Whether another session of the game overlaps `[start, end)`. A session in progress counts
-/// as running until `now`.
 fn overlaps(
     db: &Connection,
     game_id: &str,
@@ -292,7 +246,6 @@ fn overlaps(
     Ok(count > 0)
 }
 
-/// Checks a corrected start and end. Returns the new length in seconds.
 pub fn validate_times(started_at: i64, ended_at: i64, now: i64) -> Result<i64> {
     if started_at < MIN_START_MS {
         bail!("The start must be after 1 January 2000.");
@@ -312,7 +265,6 @@ pub fn validate_times(started_at: i64, ended_at: i64, now: i64) -> Result<i64> {
     Ok((ended_at - started_at) / 1000)
 }
 
-/// Adds `delta` seconds (may be negative) to a game's playtime, never going below zero.
 fn adjust_playtime(db: &Connection, game_id: &str, delta: i64) -> Result<()> {
     if delta != 0 {
         db.execute(
@@ -323,8 +275,6 @@ fn adjust_playtime(db: &Connection, game_id: &str, delta: i64) -> Result<()> {
     Ok(())
 }
 
-/// Corrects a finished session's start and end. Its length becomes the time between them, the
-/// game's playtime changes by the difference, and the session is marked edited.
 pub fn update(
     db: &Connection,
     id: i64,
@@ -354,8 +304,6 @@ pub fn update(
     entry(db, id)?.ok_or_else(|| anyhow!("This session no longer exists."))
 }
 
-/// Deletes a finished session with its note and screenshot links, and takes its length off
-/// the game's playtime. Returns the game id.
 pub fn delete(db: &Connection, id: i64) -> Result<String> {
     let tx = db.unchecked_transaction()?;
     let old = stored(&tx, id)?;
@@ -370,8 +318,6 @@ pub fn delete(db: &Connection, id: i64) -> Result<String> {
     Ok(old.game_id)
 }
 
-/// A note as stored: line endings normalized, control characters other than newline and tab
-/// removed, trimmed. Empty means no note.
 pub fn clean_note(raw: &str) -> Result<String> {
     let text: String = raw
         .replace("\r\n", "\n")
@@ -386,7 +332,6 @@ pub fn clean_note(raw: &str) -> Result<String> {
     Ok(text)
 }
 
-/// Replaces a session's note and linked screenshots. The screenshots must be the game's own.
 pub fn set_journal(
     db: &Connection,
     id: i64,
@@ -435,9 +380,6 @@ pub fn set_journal(
     entry(db, id)?.ok_or_else(|| anyhow!("This session no longer exists."))
 }
 
-// ---------------------------------------------------------------------------
-// Share summaries
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Text,
@@ -461,7 +403,6 @@ impl Format {
     }
 }
 
-/// What a share summary shows.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Summary {
     pub title: String,
@@ -469,14 +410,11 @@ pub struct Summary {
     pub ended_at: Option<i64>,
     pub seconds: i64,
     pub source: String,
-    /// Stores the game is in, e.g. `["Steam"]`.
     pub platforms: Vec<String>,
-    /// Emulator and system names, e.g. `("Dolphin", "GameCube")`.
     pub emulators: Vec<(String, String)>,
     pub edited: bool,
     pub interrupted: bool,
     pub note: Option<String>,
-    /// The viewer's UTC offset at the session's start, in minutes (east positive).
     pub utc_offset_minutes: i32,
 }
 
@@ -485,12 +423,10 @@ const MONTHS: [&str; 12] = [
 ];
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/// Local calendar fields: (year, month 1-12, day, hour, minute, weekday 0 = Sunday).
 fn civil(ms: i64, offset_minutes: i32) -> (i64, u32, u32, u32, u32, usize) {
     let local = ms + offset_minutes as i64 * 60_000;
     let days = local.div_euclid(86_400_000);
     let of_day = local.rem_euclid(86_400_000) / 60_000;
-    // Howard Hinnant's days-to-civil algorithm.
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -511,19 +447,16 @@ fn civil(ms: i64, offset_minutes: i32) -> (i64, u32, u32, u32, u32, usize) {
     )
 }
 
-/// "Sat 14 Nov 2026".
 pub fn format_day(ms: i64, offset_minutes: i32) -> String {
     let (y, m, d, _, _, wd) = civil(ms, offset_minutes);
     format!("{} {d} {} {y}", WEEKDAYS[wd], MONTHS[(m - 1) as usize])
 }
 
-/// "18:05".
 pub fn format_clock(ms: i64, offset_minutes: i32) -> String {
     let (_, _, _, h, min, _) = civil(ms, offset_minutes);
     format!("{h:02}:{min:02}")
 }
 
-/// "UTC+01:00", "UTC-05:30", "UTC".
 pub fn format_offset(offset_minutes: i32) -> String {
     if offset_minutes == 0 {
         return "UTC".into();
@@ -533,7 +466,6 @@ pub fn format_offset(offset_minutes: i32) -> String {
     format!("UTC{sign}{:02}:{:02}", abs / 60, abs % 60)
 }
 
-/// "40 sec", "45 min", "2h 7m" (as the game page shows session lengths).
 pub fn format_duration(seconds: i64) -> String {
     let total = seconds.max(0);
     if total < 60 {
@@ -556,7 +488,6 @@ fn md_escape(text: &str) -> String {
     out
 }
 
-/// The share summary as plain text or Markdown. Pure: everything comes from `summary`.
 pub fn format_summary(summary: &Summary, format: Format) -> String {
     let off = summary.utc_offset_minutes;
     let md = format == Format::Markdown;
@@ -689,7 +620,6 @@ fn summary_for(db: &Connection, id: i64, utc_offset_minutes: i32) -> Result<Summ
     })
 }
 
-/// The share summary for a session.
 pub fn share_text(
     db: &Connection,
     id: i64,
@@ -702,7 +632,6 @@ pub fn share_text(
     ))
 }
 
-/// A safe default file name: "<title> <yyyy-mm-dd>.<ext>".
 pub fn export_file_name(title: &str, started_at: i64, offset: i32, format: Format) -> String {
     let (y, m, d, _, _, _) = civil(started_at, offset);
     let clean: String = title
@@ -725,7 +654,6 @@ pub fn export_file_name(title: &str, started_at: i64, offset: i32, format: Forma
     format!("{base} {y:04}-{m:02}-{d:02}.{}", format.extension())
 }
 
-/// The path to write: the chosen path, with the summary's extension if it has another.
 pub fn with_extension(path: std::path::PathBuf, format: Format) -> std::path::PathBuf {
     let ok = path
         .extension()
@@ -741,14 +669,10 @@ pub fn with_extension(path: std::path::PathBuf, format: Format) -> std::path::Pa
     }
 }
 
-// ---------------------------------------------------------------------------
-// Backups
-
 fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// One finished session in a library backup (`playSessions`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionBackup {
@@ -763,13 +687,10 @@ pub struct SessionBackup {
     pub interrupted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// Linked screenshots by id; restored only where the screenshot exists for the game.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub screenshot_ids: Vec<String>,
 }
 
-/// Every finished session, oldest first. Sessions in progress are left out (the next backup
-/// has them).
 pub fn export_all(db: &Connection) -> Result<Vec<SessionBackup>> {
     let mut stmt = db.prepare(
         "SELECT s.id,s.gameId,s.startedAt,s.endedAt,s.seconds,s.source,s.edited,s.interrupted,n.note FROM play_sessions s LEFT JOIN session_notes n ON n.sessionId=s.id WHERE s.endedAt IS NOT NULL ORDER BY s.startedAt,s.id",
@@ -805,7 +726,6 @@ pub fn export_all(db: &Connection) -> Result<Vec<SessionBackup>> {
     Ok(out)
 }
 
-/// Checks the `playSessions` list of a backup file.
 pub fn validate_backup(value: &Value, now: i64) -> Result<Vec<SessionBackup>> {
     let Value::Array(list) = value else {
         bail!("Backup play sessions are invalid.");
@@ -834,7 +754,6 @@ pub fn validate_backup(value: &Value, now: i64) -> Result<Vec<SessionBackup>> {
             if s.ended_at - s.started_at > MAX_SESSION_MS {
                 bail!("{what} is longer than 30 days.");
             }
-            // Never longer than its span (a second's rounding allowed).
             if s.seconds < 0 || s.seconds > (s.ended_at - s.started_at) / 1000 + 1 {
                 bail!("{what} has an invalid length.");
             }
@@ -855,10 +774,6 @@ pub fn validate_backup(value: &Value, now: i64) -> Result<Vec<SessionBackup>> {
         .collect()
 }
 
-/// Restores backup sessions for games in the library. A session already stored (same game
-/// and start) or overlapping one of the game's sessions is skipped, so importing the same
-/// backup twice changes nothing. Playtime totals are not changed: they come with the backup's
-/// games. Returns how many sessions were added.
 pub fn restore(db: &Connection, sessions: &[SessionBackup], now: i64) -> Result<usize> {
     let mut added = 0;
     for s in sessions {
@@ -900,16 +815,12 @@ pub fn restore(db: &Connection, sessions: &[SessionBackup], now: i64) -> Result<
     Ok(added)
 }
 
-// ---------------------------------------------------------------------------
-// Commands
-
 type CmdResult<T> = Result<T, String>;
 
 fn err(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
 }
 
-/// Sessions newest first: one game's (`game_id`) or all games'. `limit` defaults to 50.
 #[tauri::command]
 pub async fn sessions_page(
     state: State<'_, AppState>,
@@ -959,7 +870,6 @@ pub async fn sessions_set_journal(
     set_journal(&state.db.lock(), id, &note, &screenshot_ids, now_ms()).map_err(err)
 }
 
-/// The share summary (`format`: `"txt"` or `"md"`), for the renderer to copy.
 #[tauri::command]
 pub async fn sessions_share_text(
     state: State<'_, AppState>,
@@ -971,8 +881,6 @@ pub async fn sessions_share_text(
     share_text(&state.db.lock(), id, utc_offset_minutes, format).map_err(err)
 }
 
-/// Saves the share summary to a file chosen in the native save dialog. The file always gets
-/// the summary's extension. Returns the path, or `None` when cancelled.
 #[tauri::command]
 pub async fn sessions_export(
     window: WebviewWindow,
@@ -1016,472 +924,5 @@ pub async fn sessions_export(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::db::Db;
-
-    const HOUR: i64 = 3_600_000;
-    /// 2026-11-14 12:00 UTC (a Saturday).
-    const T0: i64 = 1_794_657_600_000;
-
-    fn db_with_game() -> Db {
-        let db = Db::memory().unwrap();
-        db.lock()
-            .execute(
-                "INSERT INTO games(id,title,store,playtimeSeconds,playtimeMinutes) VALUES('a','Hollow Knight','Steam',0,0)",
-                [],
-            )
-            .unwrap();
-        db
-    }
-
-    fn playtime(conn: &Connection) -> (i64, i64) {
-        conn.query_row(
-            "SELECT playtimeSeconds,playtimeMinutes FROM games WHERE id='a'",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap()
-    }
-
-    /// A finished tracked session, with its playtime credited as the tracker does.
-    fn tracked(conn: &Connection, start: i64, seconds: i64) -> i64 {
-        let id = start_session(conn, "a", start, seconds, "launch")
-            .unwrap()
-            .unwrap();
-        db::add_tracked_playtime(conn, "a", seconds, start).unwrap();
-        db::close_session(conn, id, start + seconds * 1000, seconds).unwrap();
-        id
-    }
-
-    #[test]
-    fn start_end_and_duration_are_stored() {
-        let db = db_with_game();
-        let conn = db.lock();
-        let id = start_session(&conn, "a", T0, 15, "detected")
-            .unwrap()
-            .unwrap();
-        let e = entry(&conn, id).unwrap().unwrap();
-        assert_eq!((e.started_at, e.ended_at, e.seconds), (T0, None, 15));
-        db::close_session(&conn, id, T0 + 3_600_000, 3600).unwrap();
-        let e = entry(&conn, id).unwrap().unwrap();
-        assert_eq!(
-            (e.ended_at, e.seconds, e.source.as_str()),
-            (Some(T0 + HOUR), 3600, "detected")
-        );
-        assert_eq!(e.game_title, "Hollow Knight");
-        assert!(!e.edited && !e.interrupted);
-    }
-
-    #[test]
-    fn repeated_start_events_reuse_the_session() {
-        let db = db_with_game();
-        let conn = db.lock();
-        let a = start_session(&conn, "a", T0, 10, "launch").unwrap();
-        let b = start_session(&conn, "a", T0, 20, "launch").unwrap();
-        assert_eq!(a, b);
-        let count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM play_sessions", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(count, 1);
-        assert_eq!(entry(&conn, a.unwrap()).unwrap().unwrap().seconds, 20);
-        assert_eq!(
-            start_session(&conn, "ghost", T0, 10, "launch").unwrap(),
-            None
-        );
-    }
-
-    #[test]
-    fn open_sessions_are_recovered_as_interrupted_at_the_last_saved_tick() {
-        let db = db_with_game();
-        let conn = db.lock();
-        let id = start_session(&conn, "a", T0, 125, "launch")
-            .unwrap()
-            .unwrap();
-        let done = tracked(&conn, T0 - 5 * HOUR, 600);
-        // The app is restarted after a crash: the library is opened (and migrated) again.
-        migrate(&conn).unwrap();
-        let e = entry(&conn, id).unwrap().unwrap();
-        assert_eq!(
-            (e.ended_at, e.seconds, e.interrupted),
-            (Some(T0 + 125_000), 125, true)
-        );
-        assert!(!entry(&conn, done).unwrap().unwrap().interrupted);
-        // Running migrate again changes nothing.
-        assert_eq!(recover_interrupted(&conn).unwrap(), 0);
-    }
-
-    #[test]
-    fn migration_adds_columns_to_older_libraries() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE games(id TEXT PRIMARY KEY,title TEXT);
-             CREATE TABLE game_screenshots(id TEXT PRIMARY KEY,gameId TEXT,file TEXT,addedAt INTEGER);
-             CREATE TABLE play_sessions(id INTEGER PRIMARY KEY,gameId TEXT NOT NULL,startedAt INTEGER NOT NULL,endedAt INTEGER,seconds INTEGER NOT NULL DEFAULT 0,source TEXT NOT NULL);
-             INSERT INTO play_sessions(gameId,startedAt,endedAt,seconds,source) VALUES('a',1000,61000,60,'launch');",
-        )
-        .unwrap();
-        migrate(&conn).unwrap();
-        migrate(&conn).unwrap();
-        let (edited, interrupted): (i64, i64) = conn
-            .query_row("SELECT edited,interrupted FROM play_sessions", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .unwrap();
-        assert_eq!((edited, interrupted), (0, 0));
-    }
-
-    #[test]
-    fn edits_are_validated() {
-        let db = db_with_game();
-        let conn = db.lock();
-        let now = T0 + 10 * HOUR;
-        let first = tracked(&conn, T0, 3600);
-        let second = tracked(&conn, T0 + 2 * HOUR, 1800);
-        let open = start_session(&conn, "a", T0 + 9 * HOUR, 60, "launch")
-            .unwrap()
-            .unwrap();
-        let msg = |r: Result<SessionEntry>| format!("{:#}", r.unwrap_err());
-        assert!(msg(update(&conn, first, T0, T0, now)).contains("after the start"));
-        assert!(msg(update(&conn, first, T0, T0 - 1000, now)).contains("after the start"));
-        assert!(msg(update(&conn, first, T0, now + 1000, now)).contains("future"));
-        assert!(msg(update(&conn, first, T0, T0 + 2 * HOUR + 1, now)).contains("overlap"));
-        // Overlapping the running session (counts until now) is refused too.
-        assert!(msg(update(&conn, second, T0 + 2 * HOUR, now, now)).contains("overlap"));
-        assert!(msg(update(&conn, open, T0 + 9 * HOUR, now, now)).contains("still running"));
-        assert!(msg(update(&conn, 999, T0, T0 + 1000, now)).contains("no longer exists"));
-        assert!(msg(update(&conn, first, 1000, 5000, now)).contains("2000"));
-        // Touching the next session's start is fine (half-open ranges).
-        let e = update(&conn, first, T0 + HOUR, T0 + 2 * HOUR, now).unwrap();
-        assert_eq!((e.seconds, e.edited), (3600, true));
-    }
-
-    #[test]
-    fn edits_and_deletes_keep_playtime_consistent() {
-        let db = db_with_game();
-        let conn = db.lock();
-        // Imported store playtime that no session accounts for.
-        conn.execute(
-            "UPDATE games SET playtimeSeconds=600,playtimeMinutes=10",
-            [],
-        )
-        .unwrap();
-        let first = tracked(&conn, T0, 3600);
-        let second = tracked(&conn, T0 + 2 * HOUR, 1800);
-        assert_eq!(playtime(&conn), (6000, 100));
-        let now = T0 + 10 * HOUR;
-        update(&conn, first, T0, T0 + HOUR / 2, now).unwrap();
-        assert_eq!(playtime(&conn), (4200, 70));
-        update(&conn, first, T0, T0 + HOUR + HOUR / 2, now).unwrap();
-        assert_eq!(playtime(&conn), (7800, 130));
-        assert_eq!(delete(&conn, second).unwrap(), "a");
-        assert_eq!(playtime(&conn), (6000, 100));
-        assert!(entry(&conn, second).unwrap().is_none());
-        // Never below zero.
-        conn.execute("UPDATE games SET playtimeSeconds=100,playtimeMinutes=1", [])
-            .unwrap();
-        delete(&conn, first).unwrap();
-        assert_eq!(playtime(&conn), (0, 0));
-        // A running session can't be deleted.
-        let open = start_session(&conn, "a", now, 60, "launch")
-            .unwrap()
-            .unwrap();
-        assert!(format!("{:#}", delete(&conn, open).unwrap_err()).contains("still running"));
-    }
-
-    fn add_shot(conn: &Connection, id: &str, game: &str) {
-        conn.execute(
-            "INSERT INTO game_screenshots(id,gameId,file,hash,width,height,addedAt) VALUES(?1,?2,?3,?1,1,1,1)",
-            params![id, game, format!("{}/{}.png", "0123456789abcdef", "0".repeat(32))],
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn journal_notes_and_screenshots() {
-        let db = db_with_game();
-        let conn = db.lock();
-        conn.execute(
-            "INSERT INTO games(id,title,store) VALUES('b','Other','Steam')",
-            [],
-        )
-        .unwrap();
-        add_shot(&conn, "s1", "a");
-        add_shot(&conn, "s2", "b");
-        let id = tracked(&conn, T0, 600);
-        let e = set_journal(
-            &conn,
-            id,
-            "  Beat the boss\r\nfinally\u{7}  ",
-            &["s1".into(), "s1".into()],
-            T0,
-        )
-        .unwrap();
-        assert_eq!(e.note.as_deref(), Some("Beat the boss\nfinally"));
-        assert_eq!(e.screenshots.len(), 1);
-        assert!(set_journal(&conn, id, "x", &["s2".into()], T0).is_err());
-        assert!(set_journal(&conn, id, &"x".repeat(MAX_NOTE_CHARS + 1), &[], T0).is_err());
-        assert!(set_journal(&conn, id, &"é".repeat(MAX_NOTE_CHARS), &[], T0).is_ok());
-        let e = set_journal(&conn, id, "   ", &[], T0).unwrap();
-        assert_eq!((e.note, e.screenshots.len()), (None, 0));
-        // Notes and links go with the session.
-        set_journal(&conn, id, "keep", &["s1".into()], T0).unwrap();
-        delete(&conn, id).unwrap();
-        let left: i64 = conn
-            .query_row(
-                "SELECT (SELECT COUNT(*) FROM session_notes)+(SELECT COUNT(*) FROM session_screenshots)",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(left, 0);
-    }
-
-    #[test]
-    fn pages_follow_the_cursor() {
-        let db = db_with_game();
-        let conn = db.lock();
-        conn.execute(
-            "INSERT INTO games(id,title,store) VALUES('b','Other','Steam')",
-            [],
-        )
-        .unwrap();
-        for i in 0..5 {
-            tracked(&conn, T0 + i * HOUR, 60);
-        }
-        conn.execute(
-            "INSERT INTO play_sessions(gameId,startedAt,endedAt,seconds,source) VALUES('b',?1,?2,60,'launch')",
-            params![T0 + 30 * 60_000, T0 + 31 * 60_000],
-        )
-        .unwrap();
-        let p1 = page(&conn, Some("a"), None, 2).unwrap();
-        assert_eq!(p1.sessions.len(), 2);
-        assert_eq!(p1.sessions[0].started_at, T0 + 4 * HOUR);
-        let p2 = page(&conn, Some("a"), p1.next, 2).unwrap();
-        let p3 = page(&conn, Some("a"), p2.next, 2).unwrap();
-        assert_eq!((p3.sessions.len(), p3.next), (1, None));
-        assert_eq!(p3.sessions[0].started_at, T0);
-        let all = page(&conn, None, None, 100).unwrap();
-        assert_eq!(all.sessions.len(), 6);
-        assert_eq!(all.sessions[4].game_title, "Other");
-    }
-
-    #[test]
-    fn backups_round_trip_and_are_validated() {
-        let db = db_with_game();
-        let id;
-        let exported = {
-            let conn = db.lock();
-            add_shot(&conn, "s1", "a");
-            id = tracked(&conn, T0, 600);
-            tracked(&conn, T0 + HOUR, 300);
-            update(&conn, id, T0, T0 + 700_000, T0 + 2 * HOUR).unwrap();
-            set_journal(&conn, id, "A note", &["s1".into()], T0).unwrap();
-            start_session(&conn, "a", T0 + 3 * HOUR, 30, "launch").unwrap();
-            export_all(&conn).unwrap()
-        };
-        assert_eq!(exported.len(), 2, "running sessions are left out");
-        let json = serde_json::to_value(&exported).unwrap();
-        let parsed = validate_backup(&json, T0 + 4 * HOUR).unwrap();
-        assert_eq!(parsed, exported);
-
-        let target = db_with_game();
-        let conn = target.lock();
-        add_shot(&conn, "s1", "a");
-        assert_eq!(restore(&conn, &parsed, T0 + 4 * HOUR).unwrap(), 2);
-        // Importing again adds nothing.
-        assert_eq!(restore(&conn, &parsed, T0 + 4 * HOUR).unwrap(), 0);
-        let all = page(&conn, Some("a"), None, 10).unwrap().sessions;
-        let restored = all.iter().find(|s| s.started_at == T0).unwrap();
-        assert_eq!(restored.seconds, 700);
-        assert!(restored.edited);
-        assert_eq!(restored.note.as_deref(), Some("A note"));
-        assert_eq!(restored.screenshots.len(), 1);
-        // Playtime comes with the backup's games, not from restored sessions.
-        assert_eq!(playtime(&conn), (0, 0));
-        // Sessions of games not in the library are skipped.
-        let mut ghost = parsed[0].clone();
-        ghost.game_id = "ghost".into();
-        assert_eq!(restore(&conn, &[ghost], T0).unwrap(), 0);
-
-        let bad = |patch: serde_json::Value| {
-            let mut v = serde_json::to_value(&exported[1]).unwrap();
-            for (k, val) in patch.as_object().unwrap() {
-                v[k] = val.clone();
-            }
-            validate_backup(&serde_json::json!([v]), T0 + 4 * HOUR).is_err()
-        };
-        assert!(bad(serde_json::json!({ "endedAt": T0 })));
-        assert!(bad(serde_json::json!({ "endedAt": T0 + 400 * HOUR })));
-        assert!(bad(serde_json::json!({ "seconds": 99_999 })));
-        assert!(bad(serde_json::json!({ "source": "manual" })));
-        assert!(bad(serde_json::json!({ "extra": 1 })));
-        assert!(bad(
-            serde_json::json!({ "note": "x".repeat(MAX_NOTE_CHARS + 1) })
-        ));
-        assert!(bad(serde_json::json!({ "gameId": "" })));
-        assert!(validate_backup(&serde_json::json!({}), T0).is_err());
-    }
-
-    #[test]
-    fn calendar_and_durations() {
-        assert_eq!(format_day(0, 0), "Thu 1 Jan 1970");
-        assert_eq!(format_day(T0, 0), "Sat 14 Nov 2026");
-        assert_eq!(format_clock(T0, 0), "12:00");
-        assert_eq!(format_clock(T0, 90), "13:30");
-        assert_eq!(format_day(T0 + 12 * HOUR, 60), "Sun 15 Nov 2026");
-        // 2024-02-29 (leap day) 00:00 UTC.
-        assert_eq!(format_day(1_709_164_800_000, 0), "Thu 29 Feb 2024");
-        assert_eq!(format_offset(0), "UTC");
-        assert_eq!(format_offset(60), "UTC+01:00");
-        assert_eq!(format_offset(-330), "UTC-05:30");
-        assert_eq!(format_duration(40), "40 sec");
-        assert_eq!(format_duration(2700), "45 min");
-        assert_eq!(format_duration(7620), "2h 7m");
-    }
-
-    #[test]
-    fn share_summaries() {
-        let summary = Summary {
-            title: "Hollow Knight".into(),
-            started_at: T0,
-            ended_at: Some(T0 + 7_620_000),
-            seconds: 7620,
-            source: "launch".into(),
-            platforms: vec!["Steam".into()],
-            note: Some("Beat *Hornet*\nfinally".into()),
-            utc_offset_minutes: 60,
-            ..Default::default()
-        };
-        assert_eq!(
-            format_summary(&summary, Format::Text),
-            "Hollow Knight — play session\nDate: Sat 14 Nov 2026\nTime: 13:00 – 15:07 (UTC+01:00)\nDuration: 2h 7m\nPlatform: Steam\nStarted: Launched from GameLobbies\n\nNote:\nBeat *Hornet*\nfinally\n"
-        );
-        let md = format_summary(&summary, Format::Markdown);
-        assert!(md.starts_with("# Hollow Knight — play session\n\n- **Date:** Sat 14 Nov 2026\n"));
-        assert!(md.contains("\n## Note\n\n> Beat \\*Hornet\\*\n> finally\n"));
-        let across = Summary {
-            ended_at: Some(T0 + 12 * HOUR),
-            emulators: vec![("Dolphin".into(), "GameCube".into())],
-            platforms: vec![],
-            interrupted: true,
-            edited: true,
-            source: "detected".into(),
-            note: None,
-            ..summary.clone()
-        };
-        let text = format_summary(&across, Format::Text);
-        assert!(text.contains("Time: 13:00 – Sun 15 Nov 2026 01:00 (UTC+01:00)\n"));
-        assert!(text.contains("Emulator: Dolphin (GameCube)\n"));
-        assert!(text.contains("Started: Detected running\n"));
-        assert!(text.contains("closed unexpectedly"));
-        assert!(text.contains("Times: corrected by hand\n"));
-        assert!(!text.contains("Platform"));
-        assert!(!text.contains("Note:"));
-    }
-
-    #[test]
-    fn share_summary_reads_the_library() {
-        let db = db_with_game();
-        let conn = db.lock();
-        let id = tracked(&conn, T0, 600);
-        let text = share_text(&conn, id, 0, Format::Text).unwrap();
-        assert!(text.starts_with("Hollow Knight — play session\n"));
-        assert!(text.contains("Platform: Steam\n"));
-        assert!(share_text(&conn, id, 15 * 60, Format::Text).is_err());
-        assert!(share_text(&conn, 999, 0, Format::Text).is_err());
-    }
-
-    #[test]
-    fn export_names_and_extensions() {
-        assert_eq!(
-            export_file_name("Half-Life 2: Episode <One>", T0, 0, Format::Text),
-            "Half-Life 2 Episode One 2026-11-14.txt"
-        );
-        assert_eq!(
-            export_file_name("../..", T0, 0, Format::Markdown),
-            "Play session 2026-11-14.md"
-        );
-        let p = |s: &str| std::path::PathBuf::from(s);
-        assert_eq!(
-            with_extension(p("C:/x/notes.txt"), Format::Text),
-            p("C:/x/notes.txt")
-        );
-        assert_eq!(
-            with_extension(p("C:/x/notes.TXT"), Format::Text),
-            p("C:/x/notes.TXT")
-        );
-        assert_eq!(
-            with_extension(p("C:/x/run.bat"), Format::Text),
-            p("C:/x/run.bat.txt")
-        );
-        assert_eq!(
-            with_extension(p("C:/x/notes"), Format::Markdown),
-            p("C:/x/notes.md")
-        );
-        assert!(Format::parse("exe").is_err());
-    }
-
-    #[test]
-    fn repeated_tracker_saves_store_one_session() {
-        use crate::tracker::{apply, Effect, Sessions, Source};
-        let db = db_with_game();
-        let conn = db.lock();
-        let save = |seconds| Effect::Save {
-            game_id: "a".into(),
-            session_id: None,
-            started_at: T0,
-            seconds,
-            credit: 10,
-            source: Source::Launch,
-        };
-        let mut sessions = Sessions::default();
-        apply(&conn, &mut sessions, vec![save(10), save(20)]);
-        let rows = db::play_sessions(&conn, "a", 10).unwrap();
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].seconds, 20);
-        assert_eq!(playtime(&conn).0, 20);
-    }
-
-    #[test]
-    fn library_backups_carry_sessions() {
-        let db = db_with_game();
-        let backup = {
-            let conn = db.lock();
-            let id = tracked(&conn, T0, 600);
-            set_journal(&conn, id, "Note", &[], T0).unwrap();
-            crate::types::Backup {
-                games: db::all_games(&conn).unwrap(),
-                settings: None,
-                emulators: None,
-                game_page_custom: None,
-                game_notes: None,
-                game_added: None,
-                play_sessions: Some(export_all(&conn).unwrap()),
-                game_links: None,
-                game_achievement_sources: None,
-                launchers: None,
-            }
-        };
-        let json = serde_json::to_value(&backup).unwrap();
-        assert_eq!(json["playSessions"][0]["note"], "Note");
-        let parsed = crate::validation::backup(&json).unwrap();
-        let target = Db::memory().unwrap();
-        let mut conn = target.lock();
-        db::restore_backup(&mut conn, &parsed).unwrap();
-        let rows = page(&conn, Some("a"), None, 10).unwrap().sessions;
-        assert_eq!(rows.len(), 1);
-        assert_eq!(
-            (rows[0].seconds, rows[0].note.as_deref()),
-            (600, Some("Note"))
-        );
-        assert_eq!(playtime(&conn), (600, 10));
-        // Older backups without sessions still import.
-        let mut old = json.clone();
-        old.as_object_mut().unwrap().remove("playSessions");
-        assert!(crate::validation::backup(&old)
-            .unwrap()
-            .play_sessions
-            .is_none());
-    }
-}
+#[path = "sessions.tests.rs"]
+mod tests;

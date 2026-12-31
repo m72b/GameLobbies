@@ -1,3 +1,5 @@
+// The "recently added" shelf.
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import type { Game, RecentGame } from '../shared/types'
@@ -17,18 +19,17 @@ function ShelfCard({ game, index, onOpen, onDismiss }: { game: Game; index: numb
   </article>
 }
 
-/** Games first discovered in the last two weeks, newest first, each dismissible. Renders nothing when the shelf is empty. */
 export function RecentShelf({ games, libraryVersion, onOpen }: { games: Game[]; libraryVersion: number; onOpen: (game: Game, from?: Element) => void }) {
   const [recent, setRecent] = useState<RecentGame[]>([])
   useEffect(() => {
     let alive = true
-    window.lobby.recent.list().then(list => { if (alive) setRecent(list) }).catch(() => { /* the shelf is optional */ })
+    window.lobby.recent.list().then(list => { if (alive) setRecent(list) }).catch(() => {  })
     return () => { alive = false }
   }, [libraryVersion])
   const byId = useMemo(() => new Map(games.map(game => [game.id, game])), [games])
   const shown = recent.map(item => byId.get(item.gameId)).filter((game): game is Game => !!game && !game.hidden)
   const dismiss = useCallback((gameId?: string) => {
-    window.lobby.recent.dismiss(gameId).then(setRecent).catch(() => { /* keep the shelf as it was */ })
+    window.lobby.recent.dismiss(gameId).then(setRecent).catch(() => {  })
   }, [])
   if (!shown.length) return null
   return <section className="recent-shelf" aria-label="Recently added">

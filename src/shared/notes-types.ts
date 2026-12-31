@@ -1,15 +1,8 @@
-/**
- * Personal notes, score and controller details (`window.lobby.notes`). Everything is plain text
- * and numbers; nothing stored here is ever launched or opened.
- *
- * - `rating`: stars from 0.5 to 5 in half steps, or `null` for "not rated" (pass `null` to clear).
- * - `notes`: up to 5000 characters. Memories: text up to 1000 characters, `date` is `YYYY-MM-DD`,
- *   at most 500 per game; `screenshotId` must be one of the game's own screenshots.
- * - Controller `support`: `full`, `partial`, `none` (keyboard and mouse only) or `unknown`.
- *   `unknown` means "automatic": Steam's answer is used for Steam games. Any other level that the
- *   user picks is never overwritten by Steam (`supportSource` is `user`).
- * - `refreshInput` asks Steam (at most once a week per game) and returns the stored details.
- */
+// Personal notes, score and controller details (`window.lobby.notes`): plain text and numbers,
+// nothing stored here is ever launched or opened. A rating is 0.5 to 5 stars or null; notes are
+// at most 5000 characters; a memory is at most 1000 characters with a `YYYY-MM-DD` date, at most 500
+// per game; a user-chosen controller level is never overwritten by Steam.
+
 export type ControllerSupport = 'full' | 'partial' | 'none' | 'unknown'
 export interface GameMemory { id: number; gameId: string; date: string; text: string; screenshotId: string | null; createdAt: number }
 export interface GameNotes { rating: number | null; notes: string; updatedAt: number; memories: GameMemory[] }

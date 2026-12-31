@@ -1,29 +1,9 @@
-//! Built-in game facts, logos and free covers from Wikidata, Wikipedia and Wikimedia Commons.
-//! No key is needed; the setting `wikimediaEnabled` (default on) turns all of it off.
-//!
-//! What is fetched (see `docs/design/wikimedia-provider.md`):
-//! - Wikidata (CC0): title, first release, platforms, developers, publishers, genres and
-//!   external ids (Steam, GOG, Epic, IGDB, MobyGames).
-//! - English Wikipedia (CC BY-SA 4.0): the first paragraph of the article's lead, shown with
-//!   "From Wikipedia", a link to the article and the licence, and only when IGDB has no
-//!   description.
-//! - Wikimedia Commons: logos (P154, or P18 when its file is a logo) and covers (P18 when its
-//!   file is a portrait cover or box art), only when Commons hosts the file under a free
-//!   licence ([`licence`]). Never fair-use or non-free images: those live on Wikipedia, not
-//!   Commons, and the image host is limited to the Commons upload folder.
-//!
-//! Matching ([`matching`]): external ids first (one batched SPARQL query), editions stand for
-//! their game, then an exact title search; anything ambiguous is offered to the user, never
-//! guessed. Results (no match and ambiguous ones too) are cached per game in
-//! `wikimedia_match`; image licences and credits per image URL in `wikimedia_images`. Neither
-//! table is in backups (like the IGDB cache); nothing scraped is ever bundled with the app.
-//!
-//! Only missing information is filled: Wikidata values are shown where IGDB and the user have
-//! none, the game's title, genre and cover in the library are never changed, a Wikimedia logo
-//! is only an automatic fallback behind Steam and SteamGridDB (a chosen logo always wins), and
-//! a Wikimedia cover is never set automatically: covers are only offered in Customize. Choosing
-//! a logo or cover is the user's explicit "replace". A Commons image is never shown without its
-//! credit record; chosen ones are checked on Commons again with every refresh.
+// Built-in game facts, logos and free covers from Wikidata, Wikipedia and Wikimedia Commons; no key
+// needed, `wikimediaEnabled` turns it off (docs/design/wikimedia-provider.md).
+// Only missing information is filled: a library title, genre and cover are never changed, a
+// Wikimedia cover is never set automatically, and a Commons image is never shown without its
+// credit record or under a non-free licence. Results are cached per game (`wikimedia_match`,
+// `wikimedia_images`), not in backups; nothing scraped is bundled with the app.
 
 pub mod http;
 pub mod licence;
@@ -49,11 +29,8 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const MATCH_TTL_MS: i64 = 30 * 24 * 3_600_000;
 pub const MISS_TTL_MS: i64 = 7 * 24 * 3_600_000;
 const FUTURE_SKEW_MS: i64 = 24 * 3_600_000;
-/// Version of the stored JSON; older rows count as stale.
 pub const SHAPE: u32 = 1;
-/// After a failed background fetch, the same game is not retried for this long.
 const FAILURE_COOLDOWN: Duration = Duration::from_secs(15 * 60);
-/// Games per batch in the background (one SPARQL query, shared entity and image requests).
 pub const BATCH: usize = 10;
 const ENTITY_BATCH: usize = 5;
 const LABEL_BATCH: usize = 50;
@@ -63,22 +40,13 @@ const SEARCH_LIMIT: &str = "10";
 const MAX_CANDIDATES: usize = 10;
 const MAX_LOGOS: usize = 3;
 const MAX_COVERS: usize = 2;
-/// The rendering width asked from Commons (a standard thumbnail step).
 const THUMB_WIDTH: &str = "500";
-/// A cover's original must be at least this tall; below [`TRUSTED_COVER_PX`] it is offered
-/// but never set automatically.
 const MIN_COVER_PX: u32 = 350;
 const TRUSTED_COVER_PX: u32 = 600;
-/// The background run stops after this many failed batches in a row.
 const MAX_CONSECUTIVE_FAILURES: usize = 3;
-/// Wikipedia text licence.
 pub const TEXT_LICENCE: &str = "CC BY-SA 4.0";
 pub const TEXT_LICENCE_URL: &str = "https://creativecommons.org/licenses/by-sa/4.0/";
 
-// ---------------------------------------------------------------------------
-// Data
-
-/// The Wikipedia description.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Article {
@@ -87,7 +55,6 @@ pub struct Article {
     pub text: String,
 }
 
-/// What is stored per matched game (and shown, after re-sanitizing).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct WikiMetadata {
@@ -95,7 +62,6 @@ pub struct WikiMetadata {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// `YYYY-MM-DD`, `YYYY-MM` or `YYYY`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<String>,
     #[serde(default)]
@@ -137,36 +103,28 @@ pub struct Candidate {
     pub year: Option<i32>,
 }
 
-/// An image with its credit, as the page shows it. `src` is the Commons URL, `display` what to
-/// load (the cached copy once downloaded).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageCredit {
     #[serde(flatten)]
     pub image: CommonsImage,
     pub display: String,
-    /// `"logo"` or `"cover"`.
     pub kind: &'static str,
-    /// A small original (a cover under 600 px tall): offered, never set automatically.
     pub low_trust: bool,
 }
 
-/// What `wikimedia_get` returns.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WikiView {
     pub enabled: bool,
     pub pending: bool,
     pub checked: bool,
-    /// `"matched"`, `"none"` or `"ambiguous"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<WikiMetadata>,
-    /// `"auto"` or `"user"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// `"steam"`, `"igdb"`, `"title"` or `"user"`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matched_by: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -179,10 +137,8 @@ pub struct WikiView {
     pub logos: Vec<ImageCredit>,
     #[serde(default)]
     pub covers: Vec<ImageCredit>,
-    /// The credit for the game's current cover when it came from Commons.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_credit: Option<ImageCredit>,
-    /// The Wikipedia text licence, set when there is a description.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_licence: Option<TextLicence>,
 }
@@ -201,9 +157,6 @@ struct MetadataEvent<'a> {
     changed: bool,
 }
 
-// ---------------------------------------------------------------------------
-// Database
-
 pub fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS wikimedia_match(gameId TEXT PRIMARY KEY,qid TEXT,status TEXT NOT NULL,matchedBy TEXT NOT NULL DEFAULT '',source TEXT NOT NULL DEFAULT 'auto',json TEXT,candidates TEXT,fetchedAt INTEGER NOT NULL);
@@ -212,7 +165,6 @@ pub fn migrate(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// One `wikimedia_match` row.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CachedMatch {
     pub qid: Option<String>,
@@ -244,8 +196,6 @@ pub fn cached(conn: &Connection, game_id: &str) -> Result<Option<CachedMatch>> {
         .optional()?)
 }
 
-/// Stores a result for a game that still exists. A user's choice is only replaced by another
-/// user choice, or refreshed by an automatic fetch of the same item (it stays `user`).
 pub fn put(conn: &Connection, game_id: &str, row: &CachedMatch) -> Result<bool> {
     let source = if row.source == "user" { "user" } else { "auto" };
     let changed = conn.execute(
@@ -272,8 +222,6 @@ pub fn delete(conn: &Connection, game_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Records the licence and credit of each image by its URL (kept for chosen logos and covers
-/// even when the match changes).
 pub fn put_images(conn: &Connection, images: &[&CommonsImage], now: i64) -> Result<()> {
     for image in images {
         conn.execute(
@@ -285,7 +233,6 @@ pub fn put_images(conn: &Connection, images: &[&CommonsImage], now: i64) -> Resu
     Ok(())
 }
 
-/// The recorded credit for a Commons image URL (re-checked).
 pub fn image(conn: &Connection, url: &str) -> Option<CommonsImage> {
     if !licence::valid_image_url(url) {
         return None;
@@ -304,7 +251,6 @@ pub fn image(conn: &Connection, url: &str) -> Option<CommonsImage> {
         .filter(|i| i.src == url)
 }
 
-/// Re-applies the checks to a stored image.
 fn clean_image(image: CommonsImage) -> Option<CommonsImage> {
     let src = licence::display_url(&image.src)?;
     (src == image.src
@@ -324,7 +270,6 @@ fn clean_image(image: CommonsImage) -> Option<CommonsImage> {
     })
 }
 
-/// Stored metadata, re-sanitized.
 fn metadata_of(row: &CachedMatch) -> Option<WikiMetadata> {
     let m: WikiMetadata = serde_json::from_str(row.json.as_deref()?).ok()?;
     let list = |items: Vec<String>| -> Vec<String> {
@@ -369,8 +314,6 @@ fn metadata_of(row: &CachedMatch) -> Option<WikiMetadata> {
     })
 }
 
-/// Every Commons image URL the cache or a chosen logo/hero refers to (the cover cache sweep
-/// keeps their files).
 pub fn referenced_image_urls(conn: &Connection) -> Result<HashSet<String>> {
     let rows: Vec<String> = conn
         .prepare("SELECT json FROM wikimedia_match WHERE json IS NOT NULL")?
@@ -412,9 +355,6 @@ pub fn is_fresh(row: &CachedMatch, now: i64) -> bool {
     shape_ok && row.fetched_at <= now + FUTURE_SKEW_MS && now - row.fetched_at < ttl
 }
 
-// ---------------------------------------------------------------------------
-// Resolving games (network, batched)
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GameInput {
     pub game_id: String,
@@ -444,7 +384,6 @@ fn igdb_slug(url: &str) -> Option<String> {
         .filter(|s| parse::valid_slug(s) && !s.contains('/'))
 }
 
-/// The UTC calendar year of a Unix time in milliseconds (civil-from-days).
 pub fn year_of_ms(ms: i64) -> i32 {
     let days = ms.div_euclid(86_400_000);
     let z = days + 719_468;
@@ -501,8 +440,6 @@ pub fn input_for(conn: &Connection, game: &Game) -> GameInput {
     }
 }
 
-/// Items fetched so far, and every id ever asked for (so an id Wikidata doesn't return, such as
-/// a deleted edition base, is never asked for again).
 #[derive(Default)]
 pub struct Entities {
     pub map: HashMap<String, Entity>,
@@ -527,7 +464,6 @@ async fn fetch_entities(
             break;
         }
         fetch_entity_ids(api, &mut entities.map, &wanted).await?;
-        // Editions: their game too (once).
         next = entities
             .map
             .values()
@@ -598,19 +534,12 @@ async fn fetch_labels(
     Ok(())
 }
 
-/// What Commons said about one file.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FileVerdict {
-    /// Hosted by Commons under a free licence.
     Free(Box<CommonsImage>),
-    /// Explicitly missing, or its image info failed the licence filter.
     Refused,
 }
 
-/// The verdicts in one Commons `prop=imageinfo` answer (formatversion 2), by requested file key.
-/// Requested names follow `normalized` and `redirects` (a renamed file is its new page). A file
-/// the answer says nothing definite about (absent, or a page without image info) has no verdict.
-/// An API error body or an answer without `query.pages` is an error: it decides nothing.
 pub fn parse_imageinfo(
     body: &str,
     requested: &[String],
@@ -685,7 +614,6 @@ pub fn parse_imageinfo(
     Ok(out)
 }
 
-/// Commons verdicts for files, by [`licence::file_key`] of the requested names.
 async fn fetch_images(
     api: &Api<'_>,
     files: Vec<String>,
@@ -796,7 +724,6 @@ fn is_logo_file(name: &str) -> bool {
     name.to_lowercase().contains("logo")
 }
 
-/// Portrait, cover-shaped, and not tiny.
 fn cover_shaped(image: &CommonsImage) -> bool {
     let (w, h) = (image.original_width as f64, image.original_height as f64);
     w > 0.0 && h / w >= 1.2 && h / w <= 1.8 && image.original_height >= MIN_COVER_PX
@@ -872,8 +799,6 @@ fn build(
     }
 }
 
-/// Resolves a batch of games: one SPARQL query for every external id, shared entity, label,
-/// image and article requests. A failure fails the whole batch (nothing is stored).
 pub async fn resolve_batch(api: &Api<'_>, inputs: &[GameInput]) -> Result<Vec<Outcome>, WikiError> {
     let mut cache = Entities::default();
     let open: Vec<&GameInput> = inputs.iter().filter(|i| i.known.is_none()).collect();
@@ -940,7 +865,6 @@ pub async fn resolve_batch(api: &Api<'_>, inputs: &[GameInput]) -> Result<Vec<Ou
         decided.push((decision, "title".into()));
     }
 
-    // Everything the matched items need, in shared requests.
     let entities = &cache.map;
     let matched: Vec<&Entity> = decided
         .iter()
@@ -1019,9 +943,6 @@ pub async fn resolve_batch(api: &Api<'_>, inputs: &[GameInput]) -> Result<Vec<Ou
         .collect())
 }
 
-/// The row to store for an automatic outcome. Its source is always `auto`: a user's choice is
-/// protected by [`store`] and [`put`], never by copying the stored source (`matched_by` of an
-/// earlier match carries on for a refresh of a known item).
 pub fn row_for(outcome: &Outcome, previous: Option<&CachedMatch>, now: i64) -> Result<CachedMatch> {
     let (status, qid) = match &outcome.decision {
         Decision::Match(q) => ("matched", Some(q.clone())),
@@ -1052,10 +973,6 @@ pub fn row_for(outcome: &Outcome, previous: Option<&CachedMatch>, now: i64) -> R
     })
 }
 
-/// Stores an automatic outcome. The user's choice is never replaced: only a refresh of the same
-/// item updates it (and it stays the user's). When the chosen item is gone (deleted from
-/// Wikidata, or no longer a game) the choice is kept as it was and only its time is updated, so
-/// it isn't fetched again at once. Returns whether the data changed.
 pub fn store(conn: &Connection, outcome: &Outcome, now: i64) -> Result<bool> {
     let previous = cached(conn, &outcome.game_id)?;
     if let Some(p) = previous.as_ref().filter(|p| p.source == "user") {
@@ -1078,9 +995,6 @@ pub fn store(conn: &Connection, outcome: &Outcome, now: i64) -> Result<bool> {
     Ok(changed)
 }
 
-// ---------------------------------------------------------------------------
-// Views
-
 fn credit(
     image: CommonsImage,
     kind: &'static str,
@@ -1094,7 +1008,6 @@ fn credit(
     }
 }
 
-/// The page's view of a cache row. `cover` is the game's current cover source URL.
 pub fn view(
     row: Option<CachedMatch>,
     enabled: bool,
@@ -1169,7 +1082,6 @@ pub fn view(
     }
 }
 
-/// Automatic logo candidates for the game page (Commons URLs), when the provider is on.
 pub fn logo_urls(conn: &Connection, game_id: &str) -> Vec<String> {
     if !enabled(conn) {
         return Vec::new();
@@ -1182,8 +1094,6 @@ pub fn logo_urls(conn: &Connection, game_id: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Credits for Commons images: `(Commons URL, value the page loads, slot)` with slot `"hero"`,
-/// `"logo"` or `"cover"`. Images without a valid credit record are left out.
 pub fn credits_for(
     conn: &Connection,
     items: &[(String, String, &'static str)],
@@ -1202,13 +1112,8 @@ pub fn credits_for(
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// App state and operations
-
-/// After Wikimedia limits requests, nothing is asked for this long.
 const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(10 * 60);
 const IMAGE_TIMEOUT: Duration = Duration::from_secs(45);
-/// An uncredited Commons image is looked up again at most this often.
 pub const CREDIT_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Default)]
@@ -1218,11 +1123,9 @@ pub struct WikimediaState {
     failed: StdMutex<HashMap<String, Instant>>,
     auto_running: AtomicBool,
     auto_again: AtomicBool,
-    /// Set when Wikimedia answered 429/503/maxlag beyond our patience.
     limited_until: StdMutex<Option<Instant>>,
     client: OnceLock<reqwest::Client>,
     image_client: OnceLock<reqwest::Client>,
-    /// When each uncredited Commons URL was last looked up (see [`CREDIT_RETRY_AFTER`]).
     credit_tried: StdMutex<HashMap<String, Instant>>,
 }
 
@@ -1260,7 +1163,6 @@ impl WikimediaState {
             map.remove(id);
         }
     }
-    /// The URLs not looked up within [`CREDIT_RETRY_AFTER`] of `now`, marked as looked up now.
     pub fn claim_credit_lookups(&self, urls: Vec<String>, now: Instant) -> Vec<String> {
         let mut tried = self.credit_tried.lock().unwrap_or_else(|p| p.into_inner());
         tried.retain(|_, at| now.saturating_duration_since(*at) < CREDIT_RETRY_AFTER);
@@ -1274,7 +1176,6 @@ impl WikimediaState {
         out
     }
 
-    /// Whether requests are paused after Wikimedia limited them.
     pub fn rate_limited(&self) -> bool {
         self.limited_until
             .lock()
@@ -1285,14 +1186,12 @@ impl WikimediaState {
         *self.limited_until.lock().unwrap_or_else(|p| p.into_inner()) =
             Some(Instant::now() + RATE_LIMIT_PAUSE);
     }
-    /// Notes a rate limit in `result`, passing it on.
     fn note<T>(&self, result: Result<T, WikiError>) -> Result<T, WikiError> {
         if matches!(result, Err(WikiError::RateLimited)) {
             self.set_rate_limited();
         }
         result
     }
-    /// The API client (one HTTP client for the app, built once).
     pub fn api(&self) -> Result<Api<'_>, WikiError> {
         if self.rate_limited() {
             return Err(WikiError::RateLimited);
@@ -1324,14 +1223,10 @@ fn api(state: &AppState) -> Result<Api<'_>> {
 fn emit(app: &AppHandle, game_id: &str, changed: bool) {
     let _ = app.emit("wikimedia:metadata", MetadataEvent { game_id, changed });
     if changed {
-        // The game page reloads its art (a Wikimedia logo may be new).
         let _ = app.emit("art:changed", serde_json::json!({ "gameId": game_id }));
     }
 }
 
-/// Downloads Commons images into the cover cache one at a time, spaced like API requests, and
-/// stops (pausing all Wikimedia requests) when upload.wikimedia.org answers 429. Already cached
-/// files need no request. Returns the cached file per URL.
 pub async fn download_images(state: &AppState, urls: &[String]) -> HashMap<String, String> {
     let mut out = HashMap::new();
     let covers_dir = state.covers_dir();
@@ -1350,7 +1245,6 @@ pub async fn download_images(state: &AppState, urls: &[String]) -> HashMap<Strin
         let Some(client) = state.wikimedia.image_client() else {
             break;
         };
-        // One request at a time, shared with the API requests.
         let _turn = state.wikimedia.limiter.turn().await;
         state.wikimedia.limiter.wait(http::SPACING).await;
         match crate::covercache::fetch_to_file(
@@ -1375,8 +1269,6 @@ pub async fn download_images(state: &AppState, urls: &[String]) -> HashMap<Strin
     out
 }
 
-/// Downloads the logo a game is likely to show: its first Commons logo, only when the game has
-/// no Steam logo to show first. Other logos and covers are loaded when they are shown or chosen.
 async fn cache_logo(state: &AppState, outcome: &Outcome) {
     let Some(first) = outcome.metadata.as_ref().and_then(|m| m.logos.first()) else {
         return;
@@ -1398,15 +1290,12 @@ async fn cache_logo(state: &AppState, outcome: &Outcome) {
     }
 }
 
-/// The Commons file name of a display URL (`.../commons/a/ab/Name.png` or
-/// `.../commons/thumb/a/ab/Name.svg/500px-Name.svg.png`).
 pub fn file_of_url(url: &str) -> Option<String> {
     if !licence::valid_image_url(url) {
         return None;
     }
     let parsed = url::Url::parse(url).ok()?;
     let parts: Vec<&str> = parsed.path_segments()?.collect();
-    // ["wikipedia", "commons", ...]
     let rest = parts.get(2..)?;
     let name = if rest.first() == Some(&"thumb") {
         rest.get(3)?
@@ -1421,11 +1310,6 @@ pub fn file_of_url(url: &str) -> Option<String> {
     (!key.is_empty()).then_some(key)
 }
 
-/// Checks Commons images again by their file names: each URL whose file Commons still offers
-/// under a free licence gets a fresh credit record (`true`); one whose page explicitly came back
-/// missing, or whose image info fails the licence filter, gets `false` and loses its credit
-/// record. Files the answer says nothing definite about get no verdict, and errors (network, API
-/// error bodies, odd answers) decide nothing (`Err`).
 pub async fn recheck(
     api: &Api<'_>,
     db: &db::Db,
@@ -1444,7 +1328,6 @@ pub async fn recheck(
     for (url, file) in files {
         match found.get(&file) {
             Some(FileVerdict::Free(image)) => {
-                // The credit is the file's; the chosen display URL stays as it was.
                 let image = CommonsImage {
                     src: url.clone(),
                     ..(**image).clone()
@@ -1464,7 +1347,6 @@ pub async fn recheck(
     Ok(out)
 }
 
-/// Commons images the user chose for these games (hero, logo, cover).
 fn chosen_images(conn: &Connection, game_ids: &[String]) -> Vec<(String, &'static str, String)> {
     let mut out = Vec::new();
     for id in game_ids {
@@ -1487,9 +1369,6 @@ fn chosen_images(conn: &Connection, game_ids: &[String]) -> Vec<(String, &'stati
     out
 }
 
-/// Re-checks the Commons images chosen for these games; one Commons no longer offers as a free
-/// file is dropped: the hero/logo goes back to the automatic art, the cover to the game's default
-/// cover. Returns the games whose library entry changed.
 async fn recheck_chosen(state: &AppState, api: &Api<'_>, game_ids: &[String]) -> Vec<String> {
     let chosen = chosen_images(&state.db.lock(), game_ids);
     if chosen.is_empty() {
@@ -1539,8 +1418,6 @@ async fn recheck_chosen(state: &AppState, api: &Api<'_>, game_ids: &[String]) ->
     changed
 }
 
-/// Commons images about to be shown on a game page whose credit record is missing (a backup
-/// restored on another PC has the URLs but not their credits).
 pub fn uncredited(conn: &Connection, values: &[String]) -> Vec<String> {
     values
         .iter()
@@ -1549,9 +1426,6 @@ pub fn uncredited(conn: &Connection, values: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Looks up the credits of `urls` on Commons in the background (only with the provider on,
-/// not paused, and at most once per URL per [`CREDIT_RETRY_AFTER`]), then tells the game page to
-/// reload its art when any came back. The page never waits for it.
 pub fn spawn_restore_credits(app: &AppHandle, game_id: &str, urls: Vec<String>) {
     let state = app.state::<AppState>();
     if urls.is_empty() || !enabled(&state.db.lock()) || state.wikimedia.rate_limited() {
@@ -1606,8 +1480,6 @@ async fn run_batch(app: &AppHandle, inputs: &[GameInput]) -> Result<(), WikiErro
     Ok(())
 }
 
-/// Fetches one game in the background (skipped when already running for it). Waits for an
-/// IGDB lookup of the same game first, so its IGDB id can be used for matching.
 fn spawn_refresh(app: &AppHandle, game: Game) -> bool {
     let state = app.state::<AppState>();
     if state.wikimedia.rate_limited() || !state.wikimedia.begin(&game.id) {
@@ -1655,7 +1527,6 @@ fn resolved_view(state: &AppState, game: &Game, pending: bool) -> Result<WikiVie
     ))
 }
 
-/// The cached view at once; starts a background fetch when missing or stale (and on).
 pub fn get(app: &AppHandle, game_id: &str) -> Result<WikiView> {
     let state = app.state::<AppState>();
     let (game, row, on) = {
@@ -1677,7 +1548,6 @@ pub fn get(app: &AppHandle, game_id: &str) -> Result<WikiView> {
     resolved_view(&state, &game, pending)
 }
 
-/// "Find on Wikidata": game items for the game's title or for `text`.
 pub async fn search(state: &AppState, game_id: &str, text: Option<&str>) -> Result<Vec<Candidate>> {
     let game =
         db::get_game(&state.db.lock(), game_id)?.ok_or_else(|| anyhow!("Game not found."))?;
@@ -1707,7 +1577,6 @@ pub async fn search(state: &AppState, game_id: &str, text: Option<&str>) -> Resu
         .collect())
 }
 
-/// Stores the user's choice of item (it always wins over automatic matches).
 pub async fn choose(app: &AppHandle, game_id: &str, qid: &str) -> Result<WikiView> {
     if !parse::valid_qid(qid) {
         bail!("That Wikidata item id is not valid.");
@@ -1749,7 +1618,6 @@ pub async fn choose(app: &AppHandle, game_id: &str, qid: &str) -> Result<WikiVie
     resolved_view(&state, &game, false)
 }
 
-/// Forgets the stored match (including a user choice) and matches again.
 pub fn reset_match(app: &AppHandle, game_id: &str) -> Result<WikiView> {
     let state = app.state::<AppState>();
     delete(&state.db.lock(), game_id)?;
@@ -1758,7 +1626,6 @@ pub fn reset_match(app: &AppHandle, game_id: &str) -> Result<WikiView> {
     get(app, game_id)
 }
 
-/// One of the game's Wikimedia images by its Commons URL (only those the lookup offered).
 fn offered(conn: &Connection, game_id: &str, src: &str, kind: &str) -> Result<CommonsImage> {
     let m = cached(conn, game_id)?
         .and_then(|r| metadata_of(&r))
@@ -1769,7 +1636,6 @@ fn offered(conn: &Connection, game_id: &str, src: &str, kind: &str) -> Result<Co
         .ok_or_else(|| anyhow!("That image is not one of this game's Wikimedia images."))
 }
 
-/// Uses an offered Commons logo as the game's logo (the user's explicit choice).
 pub fn use_logo(
     state: &AppState,
     game_id: &str,
@@ -1787,7 +1653,6 @@ pub fn use_logo(
     )
 }
 
-/// Uses an offered Commons cover as the game's cover (the user's explicit choice).
 pub async fn use_cover(state: &AppState, game_id: &str, src: &str) -> Result<Vec<Game>> {
     let image = offered(&state.db.lock(), game_id, src, "cover")?;
     let file = download_images(state, std::slice::from_ref(&image.src))
@@ -1812,9 +1677,6 @@ pub async fn use_cover(state: &AppState, game_id: &str, src: &str) -> Result<Vec
     Ok(games)
 }
 
-/// Fills in every game whose cache is missing or stale, in the background, in batches (one at a
-/// time; a request made while one runs makes it go around once more). Stops when the provider
-/// is turned off, when Wikimedia limits requests, or after a few failed batches in a row.
 pub fn spawn_auto(app: &AppHandle, delay: Duration) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -1887,7 +1749,6 @@ async fn auto_pass(app: &AppHandle) {
                 break;
             }
             Err(e) => {
-                // One odd answer is not an outage; repeated network or server errors are.
                 if e.is_outage() {
                     failures += 1;
                 }
@@ -1905,4 +1766,5 @@ async fn auto_pass(app: &AppHandle) {
 }
 
 #[cfg(test)]
+#[path = "mod.tests.rs"]
 mod tests;

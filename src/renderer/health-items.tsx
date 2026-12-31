@@ -1,3 +1,5 @@
+// Library health review items: kinds, labels and titles.
+
 import { useState } from 'react'
 import { LinkReview } from './link-review'
 import type { HealthSummary, ReviewItem } from '../shared/types'

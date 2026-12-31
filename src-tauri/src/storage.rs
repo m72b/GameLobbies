@@ -1,9 +1,9 @@
-//! Install sizes, uninstall hand-offs and the "recently added" shelf.
-//!
-//! Security: the renderer only ever sends a game id and a route index. Sizes are measured under
-//! install paths that are already stored for that game, and the uninstall hand-off builds its
-//! link here from a fixed set of templates with strictly validated ids (see [`handoff`]). Game
-//! Lobby never deletes game files itself.
+// Install sizes, uninstall hand-offs and the "recently added" shelf.
+//
+// Security: the renderer only ever sends a game id and a route index. Sizes are measured under
+// install paths that are already stored for that game, and the uninstall hand-off builds its
+// link here from a fixed set of templates with strictly validated ids (see [`handoff`]). Game
+// Lobby never deletes game files itself.
 
 use crate::state::AppState;
 use crate::types::{now_ms, Game, GameRoute};
@@ -26,21 +26,12 @@ fn err(e: impl Into<anyhow::Error>) -> String {
 }
 
 const DAY_MS: i64 = 86_400_000;
-/// Games added within this many days (and not dismissed) are on the "recently added" shelf.
 pub const RECENT_DAYS: i64 = 14;
 const RECENT_LIMIT: usize = 24;
-/// One install folder may take this long to walk; the result is then marked partial.
 const WALK_TIME: Duration = Duration::from_secs(30);
 const WALK_ENTRIES: u64 = 3_000_000;
-/// A whole rescan stops starting new folders after this long.
 const RESCAN_TIME: Duration = Duration::from_secs(600);
 
-// ---------------------------------------------------------------------------
-// Schema support. The tables themselves are in `db::migrate`.
-
-/// Runs after the schema exists. The first time (no insert trigger yet) every game already in
-/// the library is recorded as seen, so an upgrade never floods the shelf; after that, every
-/// new row in `games` (scans, imports, manual adds, backups) is recorded as unseen by a trigger.
 pub fn prepare(conn: &Connection) -> Result<()> {
     let has_trigger: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='games_record_added')",
@@ -68,16 +59,11 @@ pub fn prepare(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Measuring
-
 pub struct Walked {
     pub bytes: u64,
-    /// false = a limit was reached (or a folder could not be read): `bytes` is a lower bound.
     pub complete: bool,
 }
 
-/// Symlinks, junctions and every other reparse point (shared with the health search).
 pub(crate) fn is_reparse(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -91,10 +77,6 @@ pub(crate) fn is_reparse(meta: &std::fs::Metadata) -> bool {
     }
 }
 
-/// Total size of the files under `root`. `root` itself may be a link (a library folder moved
-/// to another drive); links found INSIDE it (symlinks, junctions, any reparse point) are
-/// skipped, so loops and double counting cannot happen. Errors on single entries only make the
-/// result partial.
 pub fn walk_size(root: &Path, time: Duration, max_entries: u64) -> Result<Walked> {
     let meta = std::fs::metadata(root)?;
     if !meta.is_dir() {
@@ -142,8 +124,6 @@ static SIZE_ON_DISK: LazyLock<Regex> =
 static STEAM_APP_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{1,10}$").unwrap());
 static GOG_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]{1,20}$").unwrap());
 
-/// Steam's own figure: `SizeOnDisk` in `steamapps/appmanifest_<id>.acf`, found from the stored
-/// install folder `steamapps/common/<dir>`. `None` when it is not there, not readable or 0.
 pub fn steam_manifest_size(install_path: &str, app_id: &str) -> Option<u64> {
     if !STEAM_APP_ID.is_match(app_id) {
         return None;
@@ -188,7 +168,6 @@ fn measure_route(route: &GameRoute, path: &str) -> Result<Measured> {
     })
 }
 
-/// The distinct stored install folders of a game's installed routes, with the route.
 fn install_paths(game: &Game) -> Vec<(&GameRoute, String)> {
     let mut seen = HashSet::new();
     game.routes
@@ -206,16 +185,11 @@ pub fn is_installed(game: &Game) -> bool {
     game.routes.iter().any(|r| r.installed == Some(true))
 }
 
-// ---------------------------------------------------------------------------
-// Report
-
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UninstallInfo {
     pub route_index: usize,
     pub launcher: String,
-    /// `uninstall` (the launcher's own uninstall dialog), `library` (its library: uninstall
-    /// there) or `apps` (Windows' Installed apps settings).
     pub kind: &'static str,
 }
 
@@ -227,16 +201,13 @@ pub struct StorageEntry {
     pub store: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_played: Option<i64>,
-    /// `None` = unknown (no install path, or not measured yet).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub measured_at: Option<i64>,
-    /// The size is a lower bound (a limit was reached or a folder could not be read).
     pub partial: bool,
-    /// `manifest` (Steam's own figure) or `scan`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -260,7 +231,6 @@ fn put_size(conn: &Connection, game_id: &str, path: &str, size: &Measured, at: i
 
 type CachedRow = (String, i64, i64, bool, String);
 
-/// Cached sizes joined with the library. Never touches the disk.
 pub fn report(conn: &Connection) -> Result<StorageReport> {
     let mut cached = conn
         .prepare("SELECT path,bytes,measuredAt,partial,source FROM install_sizes WHERE gameId=?")?;
@@ -288,7 +258,6 @@ pub fn report(conn: &Connection) -> Result<StorageReport> {
                 });
             }
         }
-        // Some folders measured, others not: what is shown is a lower bound.
         let known = found > 0;
         partial |= known && found < paths.len();
         entries.push(StorageEntry {
@@ -311,16 +280,11 @@ pub fn report(conn: &Connection) -> Result<StorageReport> {
     })
 }
 
-// ---------------------------------------------------------------------------
-// Uninstall hand-off
-
-/// The only links `storage_uninstall` ever opens. `<id>` is filled with a validated numeric id.
 pub const URI_STEAM_UNINSTALL: &str = "steam://uninstall/<id>";
 pub const URI_EPIC_LIBRARY: &str = "com.epicgames.launcher://store/";
 pub const URI_GOG_GAME: &str = "goggalaxy://openGameView/<id>";
 pub const URI_APPS: &str = "ms-settings:appsfeatures";
 
-/// What opening a route's uninstall hand-off means: the link to open and how to describe it.
 #[derive(Debug, PartialEq)]
 pub struct Handoff {
     pub uri: String,
@@ -328,9 +292,6 @@ pub struct Handoff {
     pub kind: &'static str,
 }
 
-/// Builds the hand-off from a STORED route. Nothing from the renderer is used except which
-/// route; the ids come from the route and must be plain digits, so no path, query or extra
-/// segment can be smuggled in. ROM routes have no hand-off.
 pub fn handoff(route: &GameRoute) -> Result<Handoff> {
     let id = |pattern: &Regex| -> Result<&str> {
         route
@@ -378,7 +339,6 @@ fn uninstall_info(game: &Game) -> Option<UninstallInfo> {
     })
 }
 
-/// The native confirmation text: which game, which launcher, and that nothing is deleted here.
 pub fn handoff_prompt(title: &str, h: &Handoff) -> String {
     let title = crate::validation::display_text(title, 80);
     let what = match h.kind {
@@ -392,8 +352,6 @@ pub fn handoff_prompt(title: &str, h: &Handoff) -> String {
     format!("{what} GameLobbies does not delete anything itself.")
 }
 
-/// Opens the launcher's uninstall screen after a native confirmation naming the game and the
-/// launcher; the renderer only names the game and route.
 #[tauri::command]
 pub async fn storage_uninstall(
     window: WebviewWindow,
@@ -412,7 +370,6 @@ pub async fn storage_uninstall(
         .get(route_index as usize)
         .ok_or("Game route not found.")?;
     let h = handoff(route).map_err(err)?;
-    // The scheme check of launch links does not cover ms-settings; that link is fixed text.
     if h.uri != URI_APPS {
         crate::launch::validate_launch_uri(&h.uri).map_err(err)?;
     }
@@ -422,9 +379,6 @@ pub async fn storage_uninstall(
     }
     platform::shell_open(h.uri).await.map_err(err)
 }
-
-// ---------------------------------------------------------------------------
-// Commands: sizes
 
 #[tauri::command]
 pub async fn storage_list(state: State<'_, AppState>) -> CmdResult<StorageReport> {
@@ -459,8 +413,6 @@ struct Job {
     routes: Vec<(GameRoute, String)>,
 }
 
-/// Measures every installed game's stored install folders (off the UI thread), caching each
-/// result as it finishes. Emits `storage:progress` `{done,total,title}`.
 #[tauri::command]
 pub async fn storage_rescan(app: AppHandle) -> CmdResult<StorageReport> {
     let Some(guard) = RescanGuard::take() else {
@@ -507,7 +459,6 @@ pub async fn storage_rescan(app: AppHandle) -> CmdResult<StorageReport> {
                     Ok(size) => {
                         let _ = put_size(&conn, &job.game_id, path, &size, now_ms());
                     }
-                    // A folder that is gone: forget the old figure.
                     Err(_) => {
                         let _ = conn.execute(
                             "DELETE FROM install_sizes WHERE gameId=? AND path=?",
@@ -532,9 +483,6 @@ pub async fn storage_rescan(app: AppHandle) -> CmdResult<StorageReport> {
     .map_err(err)?
     .map_err(err)
 }
-
-// ---------------------------------------------------------------------------
-// Recently added
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -592,8 +540,6 @@ pub fn all_added(conn: &Connection) -> Result<Vec<GameAddedEntry>> {
     Ok(rows)
 }
 
-/// Restores backed-up flags for games that exist. Games a backup brought in without flags
-/// (older backups) are marked seen: a restore is not a discovery.
 pub fn restore_added(
     conn: &Connection,
     game_ids: &[&str],
@@ -616,7 +562,6 @@ pub async fn recent_list(state: State<'_, AppState>) -> CmdResult<Vec<RecentGame
     recent(&state.db.lock(), now_ms()).map_err(err)
 }
 
-/// `game_id` absent = dismiss the whole shelf.
 #[tauri::command]
 pub async fn recent_dismiss(
     state: State<'_, AppState>,
@@ -631,381 +576,5 @@ pub async fn recent_dismiss(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::fs;
-    use std::path::PathBuf;
-
-    fn route(source: &str, app_id: Option<&str>) -> GameRoute {
-        GameRoute {
-            source_id: source.into(),
-            app_id: app_id.map(str::to_owned),
-            installed: Some(true),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn the_confirmation_names_the_game_and_the_launcher() {
-        let steam = handoff_prompt("Hades", &handoff(&route("steam", Some("1"))).unwrap());
-        assert!(
-            steam.contains("Hades") && steam.contains("Steam"),
-            "{steam}"
-        );
-        let epic = handoff_prompt("Hades", &handoff(&route("epic", Some("x"))).unwrap());
-        assert!(epic.contains("Hades") && epic.contains("Epic Games Launcher"));
-        let other = handoff_prompt("Hades", &handoff(&route("local", None)).unwrap());
-        assert!(other.contains("Windows Installed apps"));
-        assert!(other.contains("does not delete anything"));
-    }
-
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "gl-storage-{name}-{}-{}",
-            std::process::id(),
-            now_ms()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn write(path: &Path, len: usize) {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, vec![0u8; len]).unwrap();
-    }
-
-    #[test]
-    fn walking_sums_nested_files_and_reports_missing_paths() {
-        let dir = temp("walk");
-        write(&dir.join("a.bin"), 100);
-        write(&dir.join("x/b.bin"), 250);
-        write(&dir.join("x/y/z/c.bin"), 1000);
-        fs::create_dir_all(dir.join("empty")).unwrap();
-        let walked = walk_size(&dir, WALK_TIME, WALK_ENTRIES).unwrap();
-        assert_eq!((walked.bytes, walked.complete), (1350, true));
-        assert!(walk_size(&dir.join("missing"), WALK_TIME, WALK_ENTRIES).is_err());
-        assert!(walk_size(&dir.join("a.bin"), WALK_TIME, WALK_ENTRIES).is_err());
-        let capped = walk_size(&dir, WALK_TIME, 2).unwrap();
-        assert!(!capped.complete);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn junctions_inside_an_install_folder_are_not_followed() {
-        let dir = temp("junction");
-        let outside = temp("junction-target");
-        write(&outside.join("big.bin"), 5000);
-        write(&dir.join("game.bin"), 10);
-        let link = dir.join("link");
-        let made = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&link)
-            .arg(&outside)
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "mklink failed");
-        // A loop back to the root must not hang either.
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(outside.join("loop"))
-            .arg(&dir)
-            .output();
-        let walked = walk_size(&dir, WALK_TIME, WALK_ENTRIES).unwrap();
-        assert_eq!(walked.bytes, 10);
-        // A root that is itself a junction is followed.
-        let through = walk_size(&link, WALK_TIME, WALK_ENTRIES).unwrap();
-        assert_eq!(through.bytes, 5000);
-        // Remove the links before the folders (rmdir does not follow a junction).
-        let _ = fs::remove_dir(&link);
-        let _ = fs::remove_dir(outside.join("loop"));
-        fs::remove_dir_all(&dir).unwrap();
-        fs::remove_dir_all(&outside).unwrap();
-    }
-
-    #[test]
-    fn steam_size_comes_from_the_manifest() {
-        let lib = temp("steam");
-        let game = lib.join("steamapps/common/Game One");
-        write(&game.join("g.bin"), 5);
-        fs::write(
-            lib.join("steamapps/appmanifest_570.acf"),
-            "\"AppState\"\n{\n\t\"appid\"\t\t\"570\"\n\t\"SizeOnDisk\"\t\t\"123456789\"\n}",
-        )
-        .unwrap();
-        let path = game.to_string_lossy().into_owned();
-        assert_eq!(steam_manifest_size(&path, "570"), Some(123_456_789));
-        assert_eq!(steam_manifest_size(&path, "571"), None);
-        assert_eq!(steam_manifest_size(&path, "570/../x"), None);
-        // Not under a `common` folder: the manifest is not looked for.
-        let other = lib.join("elsewhere/Game");
-        write(&other.join("g.bin"), 5);
-        assert_eq!(steam_manifest_size(&other.to_string_lossy(), "570"), None);
-        let measured = measure_route(&route("steam", Some("570")), &path).unwrap();
-        assert_eq!((measured.bytes, measured.source), (123_456_789, "manifest"));
-        // A route without a manifest falls back to walking.
-        let walked = measure_route(&route("steam", Some("1")), &path).unwrap();
-        assert_eq!((walked.bytes, walked.source), (5, "scan"));
-        fs::remove_dir_all(&lib).unwrap();
-    }
-
-    #[test]
-    fn uninstall_links_use_fixed_templates() {
-        let h = |s: &str, id: Option<&str>| handoff(&route(s, id));
-        assert_eq!(
-            h("steam", Some("570")).unwrap().uri,
-            "steam://uninstall/570"
-        );
-        assert_eq!(
-            h("gog-galaxy", Some("1207658924")).unwrap().uri,
-            "goggalaxy://openGameView/1207658924"
-        );
-        assert_eq!(h("epic", Some("Fortnite")).unwrap().uri, URI_EPIC_LIBRARY);
-        assert_eq!(h("epic", None).unwrap().uri, URI_EPIC_LIBRARY);
-        assert_eq!(h("xbox", None).unwrap().uri, URI_APPS);
-        assert_eq!(h("local", Some("C:\\Games\\x")).unwrap().uri, URI_APPS);
-        assert!(h("rom", Some("c:\\roms\\a.iso")).is_err());
-    }
-
-    #[test]
-    fn uninstall_ids_cannot_inject_anything() {
-        for bad in [
-            "570//-console",
-            "570/../../x",
-            "570?x=1",
-            "570#a",
-            "570 ",
-            " 570",
-            "570\n",
-            "-1",
-            "5.7",
-            "",
-            "０５７０",
-            "12345678901",
-            "570%2f..",
-            "570@evil",
-            "570:80",
-        ] {
-            assert!(handoff(&route("steam", Some(bad))).is_err(), "{bad:?}");
-        }
-        for bad in ["1/../2", "abc", "1?x", "", "123456789012345678901"] {
-            assert!(handoff(&route("gog-galaxy", Some(bad))).is_err(), "{bad:?}");
-        }
-        assert!(handoff(&route("steam", None)).is_err());
-        // Every link that is not the fixed settings page passes the launch-link check.
-        for uri in [
-            handoff(&route("steam", Some("1"))).unwrap().uri,
-            URI_EPIC_LIBRARY.to_owned(),
-            handoff(&route("gog-galaxy", Some("5"))).unwrap().uri,
-        ] {
-            assert!(crate::launch::validate_launch_uri(&uri).is_ok(), "{uri}");
-        }
-    }
-
-    fn insert(conn: &Connection, id: &str) {
-        conn.execute(
-            "INSERT INTO games(id,title,store) VALUES(?,?, 'Steam')",
-            params![id, id],
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn existing_games_are_backfilled_as_seen_and_new_ones_are_recent() {
-        let dir = temp("recent");
-        let file = dir.join("library.sqlite");
-        {
-            // A library from before this feature: games, no game_added table or trigger.
-            let conn = Connection::open(&file).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE games(id TEXT PRIMARY KEY,title TEXT NOT NULL COLLATE NOCASE,cover TEXT,defaultCover TEXT,store TEXT NOT NULL,genre TEXT,playtimeMinutes INTEGER NOT NULL DEFAULT 0,playtimeSeconds INTEGER NOT NULL DEFAULT 0,lastPlayed INTEGER,hidden INTEGER NOT NULL DEFAULT 0,favorite INTEGER NOT NULL DEFAULT 0,routes TEXT NOT NULL DEFAULT '[]');",
-            )
-            .unwrap();
-            insert(&conn, "old1");
-            insert(&conn, "old2");
-        }
-        let now = {
-            let db = db::Db::open(&file).unwrap();
-            let conn = db.lock();
-            assert!(recent(&conn, now_ms()).unwrap().is_empty());
-            insert(&conn, "new1");
-            let now = now_ms();
-            let list = recent(&conn, now).unwrap();
-            assert_eq!(list.len(), 1);
-            assert_eq!(list[0].game_id, "new1");
-            now
-        };
-        // Reopening does not make old games new, and keeps the new one.
-        let db = db::Db::open(&file).unwrap();
-        let conn = db.lock();
-        assert_eq!(recent(&conn, now).unwrap().len(), 1);
-        // Dismissed games leave the shelf.
-        mark_seen(&conn, Some("new1")).unwrap();
-        assert!(recent(&conn, now).unwrap().is_empty());
-        drop(conn);
-        drop(db);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn recent_is_newest_first_limited_to_the_window_and_follows_deletes() {
-        let db = db::Db::memory().unwrap();
-        let conn = db.lock();
-        for id in ["a", "b", "c", "d"] {
-            insert(&conn, id);
-        }
-        let now = now_ms();
-        for (id, age_days) in [("a", 1), ("b", 3), ("c", 20)] {
-            conn.execute(
-                "UPDATE game_added SET addedAt=? WHERE gameId=?",
-                params![now - age_days * DAY_MS, id],
-            )
-            .unwrap();
-        }
-        let ids = |conn: &Connection| -> Vec<String> {
-            recent(conn, now)
-                .unwrap()
-                .into_iter()
-                .map(|r| r.game_id)
-                .collect()
-        };
-        // "d" was just added; "c" is outside the window.
-        assert_eq!(ids(&conn), ["d", "a", "b"]);
-        mark_seen(&conn, None).unwrap();
-        assert!(ids(&conn).is_empty());
-        insert(&conn, "e");
-        conn.execute("DELETE FROM games WHERE id='e'", []).unwrap();
-        assert!(ids(&conn).is_empty());
-        let rows: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM game_added WHERE gameId='e'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(rows, 0);
-    }
-
-    #[test]
-    fn restore_keeps_backed_up_flags_and_does_not_flood_the_shelf() {
-        let db = db::Db::memory().unwrap();
-        let conn = db.lock();
-        insert(&conn, "a");
-        insert(&conn, "b");
-        let entries = [GameAddedEntry {
-            game_id: "b".into(),
-            added_at: now_ms() - DAY_MS,
-            seen: false,
-        }];
-        restore_added(&conn, &["a", "b"], Some(&entries)).unwrap();
-        let ids: Vec<_> = recent(&conn, now_ms())
-            .unwrap()
-            .into_iter()
-            .map(|r| r.game_id)
-            .collect();
-        assert_eq!(ids, ["b"]);
-        // Old backups carry no flags: everything restored is seen.
-        restore_added(&conn, &["a", "b"], None).unwrap();
-        assert!(recent(&conn, now_ms()).unwrap().is_empty());
-        assert_eq!(all_added(&conn).unwrap().len(), 2);
-    }
-
-    #[test]
-    fn backups_carry_the_seen_flags_and_old_backups_still_import() {
-        let db = db::Db::memory().unwrap();
-        let mut conn = db.lock();
-        insert(&conn, "a");
-        insert(&conn, "b");
-        mark_seen(&conn, Some("a")).unwrap();
-        let backup = crate::types::Backup {
-            games: db::all_games(&conn).unwrap(),
-            settings: None,
-            emulators: None,
-            game_page_custom: None,
-            game_notes: None,
-            game_added: Some(all_added(&conn).unwrap()),
-            play_sessions: None,
-            game_links: None,
-            game_achievement_sources: None,
-            launchers: None,
-        };
-        let text = serde_json::to_value(&backup).unwrap();
-        assert!(text["gameAdded"].is_array());
-        // A fresh library restoring it: "b" stays new, "a" stays seen.
-        let fresh = db::Db::memory().unwrap();
-        let mut target = fresh.lock();
-        let parsed = crate::validation::backup(&text).unwrap();
-        db::restore_backup(&mut target, &parsed).unwrap();
-        let ids: Vec<_> = recent(&target, now_ms())
-            .unwrap()
-            .into_iter()
-            .map(|r| r.game_id)
-            .collect();
-        assert_eq!(ids, ["b"]);
-        // Bad entries are refused; a backup without the field restores everything as seen.
-        let mut bad = text.clone();
-        bad["gameAdded"] = serde_json::json!([{ "gameId": "a" }]);
-        assert!(crate::validation::backup(&bad).is_err());
-        let mut old = text;
-        old.as_object_mut().unwrap().remove("gameAdded");
-        let parsed = crate::validation::backup(&old).unwrap();
-        db::restore_backup(&mut conn, &parsed).unwrap();
-        assert!(recent(&conn, now_ms()).unwrap().is_empty());
-    }
-
-    #[test]
-    fn report_lists_installed_games_with_cached_sizes_and_unknowns() {
-        let db = db::Db::memory().unwrap();
-        let mut conn = db.lock();
-        let game = |id: &str, installed: bool, path: Option<&str>| Game {
-            id: id.into(),
-            title: id.into(),
-            store: "Steam".into(),
-            routes: vec![GameRoute {
-                source_id: "steam".into(),
-                app_id: Some(id.len().to_string() + &"0".repeat(id.len())),
-                install_path: path.map(str::to_owned),
-                installed: Some(installed),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        db::upsert_imported_games(
-            &mut conn,
-            &[
-                game("sized", true, Some("C:\\g\\sized")),
-                game("nopath", true, None),
-                game("gone", false, Some("C:\\g\\gone")),
-                game("unmeasured", true, Some("C:\\g\\unmeasured")),
-            ],
-        )
-        .unwrap();
-        put_size(
-            &conn,
-            "sized",
-            "C:\\g\\sized",
-            &Measured {
-                bytes: 4096,
-                partial: false,
-                source: "scan",
-            },
-            7,
-        )
-        .unwrap();
-        let rep = report(&conn).unwrap();
-        assert_eq!(rep.entries.len(), 3);
-        assert_eq!(rep.total_bytes, 4096);
-        let by = |id: &str| rep.entries.iter().find(|e| e.game_id == id).unwrap();
-        assert_eq!(by("sized").bytes, Some(4096));
-        assert_eq!(by("sized").uninstall.as_ref().unwrap().kind, "uninstall");
-        assert_eq!(by("nopath").bytes, None);
-        assert_eq!(by("nopath").install_path, None);
-        assert_eq!(by("unmeasured").bytes, None);
-        // Removing a game drops its cached size.
-        db::remove_game(&conn, "sized").unwrap();
-        let rows: i64 = conn
-            .query_row("SELECT COUNT(*) FROM install_sizes", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(rows, 0);
-    }
-}
+#[path = "storage.tests.rs"]
+mod tests;

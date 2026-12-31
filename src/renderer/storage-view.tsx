@@ -1,3 +1,5 @@
+// The storage view: install sizes and uninstall hand-offs (the backend confirms natively).
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HardDrive, RefreshCw } from 'lucide-react'
 import type { StorageEntry, StorageProgress, StorageReport } from '../shared/types'
@@ -13,7 +15,6 @@ function storedSort(): StorageSort {
   } catch { return 'size' }
 }
 
-/** Installed games with their size on disk. Sizes come from the backend's cache; "Rescan sizes" measures again. */
 export function StorageView({ onOpen, onClose, notice }: { onOpen: (gameId: string) => void; onClose: () => void; notice: (message: string) => void }) {
   const [report, setReport] = useState<StorageReport | null>(null)
   const [sortBy, setSortByState] = useState<StorageSort>(storedSort)
@@ -21,7 +22,7 @@ export function StorageView({ onOpen, onClose, notice }: { onOpen: (gameId: stri
   const [scanning, setScanning] = useState(false)
   const noticeRef = useRef(notice)
   noticeRef.current = notice
-  const setSortBy = (value: StorageSort) => { setSortByState(value); try { window.localStorage.setItem(SORT_KEY, value) } catch { /* not persisted */ } }
+  const setSortBy = (value: StorageSort) => { setSortByState(value); try { window.localStorage.setItem(SORT_KEY, value) } catch {  } }
 
   const load = useCallback(() => window.lobby.storage.list().then(setReport).catch(error => noticeRef.current(error instanceof Error ? error.message : 'Could not read sizes')), [])
   useEffect(() => {
@@ -38,7 +39,7 @@ export function StorageView({ onOpen, onClose, notice }: { onOpen: (gameId: stri
     finally { setScanning(false); setProgress(null) }
   }
   const uninstall = async (entry: StorageEntry) => {
-    if (!entry.uninstall) return  // the backend asks for confirmation in a native dialog
+    if (!entry.uninstall) return
     try { await window.lobby.storage.uninstall(entry.gameId, entry.uninstall.routeIndex) }
     catch (error) { notice(error instanceof Error ? error.message : 'Could not open the launcher') }
   }

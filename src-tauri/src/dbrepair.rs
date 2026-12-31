@@ -1,16 +1,9 @@
-//! Detecting and repairing a damaged `library.sqlite`.
-//!
-//! - [`quick_check`] runs `PRAGMA quick_check` and returns its findings (empty when healthy).
-//! - [`repair_library`] builds a fresh database next to a damaged one: the current schema,
-//!   every readable row of every table (checked against the column types and constraints, and
-//!   salvaged row by row where a table's b-tree is damaged), screenshot rows rebuilt from the
-//!   files in the screenshots folder and, optionally, merged from a known-good backup. The
-//!   source is only ever opened read-only; the result is checked with `PRAGMA integrity_check`.
-//! - [`open_or_repair`] is the start-up path: a library that fails the quick check is copied
-//!   with the SQLite online backup API, repaired into a new file and swapped in before any
-//!   connection to it is kept, and the damaged files are kept next to it.
-//! - [`backup_to`] makes every app-made copy of the library with the online backup API, so a
-//!   copy always holds a consistent snapshot including what is still in the WAL.
+// Detects and repairs a damaged `library.sqlite`. `open_or_repair` is the start-up path: a library
+// that fails `PRAGMA quick_check` is copied with the online backup API, repaired into a new file
+// (every readable row, salvaged row by row where a b-tree is damaged) and swapped in before any
+// connection is kept; the damaged files are kept next to it. The source is only opened read-only
+// and the result is checked with `integrity_check`. `backup_to` makes every app-made copy with the
+// online backup API, so a copy is a consistent snapshot including the WAL.
 
 use anyhow::{anyhow, bail, Context, Result};
 use rusqlite::types::{Value, ValueRef};
@@ -18,18 +11,14 @@ use rusqlite::{Connection, DatabaseName, OpenFlags};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-/// Most findings read from `quick_check` / `integrity_check`.
 const CHECK_LIMIT: u32 = 200;
 const PROBE_MARGIN: i64 = 1_000;
 const MAX_PROBES: i64 = 2_000_000;
 
-/// `PRAGMA quick_check` findings; empty when the database is healthy. A database that can't
-/// even be read (not a database, corrupt header) is reported as one finding.
 pub fn quick_check(conn: &Connection) -> Vec<String> {
     check(conn, "quick_check")
 }
 
-/// `PRAGMA integrity_check` findings; empty when the database is healthy.
 pub fn integrity_check(conn: &Connection) -> Vec<String> {
     check(conn, "integrity_check")
 }
@@ -50,9 +39,6 @@ fn check(conn: &Connection, pragma: &str) -> Vec<String> {
     }
 }
 
-/// Copies the main database of `conn` to `dest` with the SQLite online backup API. Unlike a
-/// file copy, the copy is a consistent snapshot that includes committed pages still in the
-/// WAL, and it never races with a checkpoint.
 pub fn backup_to(conn: &Connection, dest: &Path) -> Result<()> {
     if dest.exists() {
         bail!("{} already exists", dest.display());
@@ -61,7 +47,6 @@ pub fn backup_to(conn: &Connection, dest: &Path) -> Result<()> {
         .with_context(|| format!("backing up the library to {}", dest.display()))
 }
 
-/// An SQLite URI for a file path (`file:///C:/x/library.sqlite` on Windows).
 fn file_uri(path: &Path, query: &str) -> String {
     let raw = path.to_string_lossy().replace('\\', "/");
     let mut out = String::from("file:");
@@ -85,9 +70,6 @@ fn file_uri(path: &Path, query: &str) -> String {
     out
 }
 
-/// Opens `path` read-only. With `ignore_wal` the main file is read on its own (`immutable=1`):
-/// a `-wal` next to it is neither replayed nor touched. Use it when the WAL is known to be
-/// older than the main file (a stale WAL left behind by copying or moving files by hand).
 pub fn open_source(path: &Path, ignore_wal: bool) -> Result<Connection> {
     if !path.is_file() {
         bail!("{} does not exist", path.display());
@@ -103,37 +85,23 @@ pub fn open_source(path: &Path, ignore_wal: bool) -> Result<Connection> {
 
 #[derive(Debug, Clone, Default)]
 pub struct RepairOptions {
-    /// Read the main file alone and ignore its `-wal` (see [`open_source`]).
     pub ignore_wal: bool,
-    /// Leave `cover_cache`, `game_metadata`, `wikimedia_match` and `achievement_cache` empty;
-    /// they are refilled from the network.
     pub drop_caches: bool,
-    /// The screenshots folder: `game_screenshots` rows are rebuilt for files no row refers to.
     pub screenshots_dir: Option<PathBuf>,
-    /// A known-good copy of the library: screenshot rows it has (whose files still exist) are
-    /// merged in when the damaged library lost them.
     pub known_good: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TableReport {
     pub name: String,
-    /// The damaged library has this table (older libraries lack tables added later).
     pub in_source: bool,
-    /// Damaged in the source (named by the integrity check, unreadable, or holding rows that
-    /// fail validation), so salvaged row by row.
     pub damaged: bool,
-    /// Rows written to the repaired database.
     pub copied: usize,
-    /// Rows that could be read but failed validation or a uniqueness constraint.
     pub rejected: usize,
     pub unreadable: usize,
-    /// Left empty on purpose (a cache, with `drop_caches`).
     pub dropped: bool,
-    /// Rows added from the known-good backup.
     pub from_backup: usize,
     pub from_files: usize,
-    /// Rows deleted afterwards because what they referred to was lost.
     pub orphans_removed: usize,
 }
 
@@ -141,7 +109,6 @@ pub struct TableReport {
 pub struct RepairReport {
     pub source_findings: Vec<String>,
     pub tables: Vec<TableReport>,
-    /// Empty when the repaired database passed `integrity_check`.
     pub integrity: Vec<String>,
 }
 
@@ -192,6 +159,11 @@ const CACHE_TABLES: &[&str] = &[
     "game_metadata",
     "wikimedia_match",
     "achievement_cache",
+    "retro_game_list",
+    "retro_game",
+    "retro_game_hash",
+    "retro_rom_hash",
+    "retro_overview",
 ];
 
 #[derive(Debug, Clone)]
@@ -223,8 +195,6 @@ fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-/// Tables (and their roots) named by integrity-check findings: tree root pages, index names
-/// and `T.column` value findings.
 fn damaged_tables(source: &Connection, findings: &[String]) -> HashSet<String> {
     let mut by_root: HashMap<i64, String> = HashMap::new();
     let mut by_name: HashMap<String, String> = HashMap::new();
@@ -263,7 +233,6 @@ fn damaged_tables(source: &Connection, findings: &[String]) -> HashSet<String> {
     out
 }
 
-/// A value fits its column: the declared type's affinity and NOT NULL / primary key.
 fn fits(col: &Column, v: &ValueRef) -> bool {
     match v {
         ValueRef::Null => !(col.not_null || col.pk),
@@ -307,7 +276,6 @@ fn read_row(r: &rusqlite::Row, cols: &[Column]) -> rusqlite::Result<Option<Row>>
     Ok(Some(out))
 }
 
-/// Table-specific checks on top of the column types.
 fn plausible(table: &str, names: &[String], row: &Row, game_ids: &HashSet<String>) -> bool {
     let get = |name: &str| names.iter().position(|n| n == name).map(|i| &row[i]);
     let text = |name: &str| match get(name) {
@@ -327,10 +295,8 @@ fn plausible(table: &str, names: &[String], row: &Row, game_ids: &HashSet<String
                     _ => false,
                 }
         }
-        // Cached Steam answers: every JSON column must parse (an unreadable one is only a
-        // cache miss at runtime, but a damaged row is not worth keeping).
         "achievement_cache" => {
-            ["definitions", "percents", "progress"]
+            ["definitions", "percents", "progress", "meta"]
                 .iter()
                 .all(|column| match get(column) {
                     Some(Value::Text(j)) => serde_json::from_str::<serde_json::Value>(j).is_ok(),
@@ -347,6 +313,24 @@ fn plausible(table: &str, names: &[String], row: &Row, game_ids: &HashSet<String
                 dir == crate::screenshots::dir_for(game) && name.starts_with(hash)
             }) && hash.len() == 32
         }
+        "retro_match" => {
+            text("gameId").is_some_and(|g| game_ids.contains(g))
+                && text("status").is_some_and(|s| {
+                    matches!(
+                        s,
+                        "matched"
+                            | "ambiguous"
+                            | "unmatched"
+                            | "unsupported"
+                            | "pending"
+                            | "removed"
+                    )
+                })
+                && match get("candidates") {
+                    Some(Value::Text(j)) => serde_json::from_str::<Vec<u32>>(j).is_ok(),
+                    _ => false,
+                }
+        }
         _ => true,
     }
 }
@@ -355,11 +339,9 @@ struct Read {
     rows: Vec<Row>,
     rejected: usize,
     unreadable: usize,
-    /// The table read cleanly and every row validated.
     clean: bool,
 }
 
-/// Every row of a table in one scan; stops at the first read error.
 fn scan(source: &Connection, table: &str, cols: &[Column]) -> (Vec<(i64, Option<Row>)>, bool) {
     let list = cols
         .iter()
@@ -397,9 +379,6 @@ fn scan(source: &Connection, table: &str, cols: &[Column]) -> (Vec<(i64, Option<
     }
 }
 
-/// Rows of a damaged table, probed one rowid at a time (a b-tree search per row, so pages
-/// cross-linked into the table from elsewhere are not walked), then completed with rows the
-/// scan found under rowids the search could not reach.
 fn salvage(source: &Connection, table: &str, cols: &[Column]) -> Read {
     let (scanned, _) = scan(source, table, cols);
     let list = cols
@@ -451,7 +430,6 @@ fn salvage(source: &Connection, table: &str, cols: &[Column]) -> Read {
                 }
             }
         }
-        // Rowids the scan saw but the search could not reach (out-of-order keys).
         for (rowid, row) in &scanned {
             if !found.contains_key(rowid) {
                 errors.remove(rowid);
@@ -499,8 +477,6 @@ fn insert_sql(table: &str, names: &[String]) -> String {
     )
 }
 
-/// Inserts rows; rows breaking a constraint (duplicates of a unique key) are counted, not
-/// fatal.
 fn insert_rows(
     dest: &Connection,
     table: &str,
@@ -523,8 +499,6 @@ fn insert_rows(
     Ok((ok, rejected))
 }
 
-/// Builds a repaired copy of `source` at `dest` (which must not exist). The source is opened
-/// read-only and never changed. See the module documentation.
 pub fn repair_library(source: &Path, dest: &Path, options: &RepairOptions) -> Result<RepairReport> {
     if dest.exists() {
         bail!("{} already exists", dest.display());
@@ -552,7 +526,6 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
         Connection::open(dest_path).with_context(|| format!("creating {}", dest_path.display()))?;
     crate::db::create_schema(&dest)?;
     dest.pragma_update(None, "foreign_keys", "OFF")?;
-    // Triggers (such as the one recording when a game was added) would rewrite copied rows.
     let triggers: Vec<(String, String)> = dest
         .prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger'")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -561,7 +534,6 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
     for (name, _) in &triggers {
         tx.execute_batch(&format!("DROP TRIGGER {}", quote(name)))?;
     }
-    // Rows the schema set-up added (default settings) give way to the library's own.
     let dest_tables: Vec<String> = tx
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid")?
         .query_map([], |r| r.get(0))?
@@ -569,7 +541,6 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
     for t in &dest_tables {
         tx.execute_batch(&format!("DELETE FROM {}", quote(t)))?;
     }
-    // Tables only a newer version knows are kept with their own definition.
     let src_tables: Vec<(String, String)> = src
         .prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND sql IS NOT NULL ORDER BY rowid")
         .and_then(|mut s| {
@@ -584,9 +555,9 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
         }
     }
     let src_names: HashSet<&String> = src_tables.iter().map(|(n, _)| n).collect();
-    // games first: other tables' checks look game ids up.
-    order.sort_by_key(|t| t != "games");
+    order.sort_by_key(|t| (t != "games", t != "game_links"));
     let mut game_ids: HashSet<String> = HashSet::new();
+    let mut known: HashSet<String> = HashSet::new();
     for table in &order {
         let mut t = TableReport {
             name: table.clone(),
@@ -619,15 +590,20 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
         t.damaged = !read.clean;
         t.unreadable = read.unreadable;
         t.rejected = read.rejected;
-        // Rows salvaged from a damaged table also get the table-specific checks; a healthy
-        // table is copied exactly as it is.
         let total = read.rows.len();
         let rows: Vec<Row> = if read.clean {
             read.rows
         } else {
             read.rows
                 .into_iter()
-                .filter(|r| plausible(table, &names, r, &game_ids))
+                .filter(|r| {
+                    let ids = if table == "retro_match" {
+                        &known
+                    } else {
+                        &game_ids
+                    };
+                    plausible(table, &names, r, ids)
+                })
                 .collect()
         };
         t.rejected += total - rows.len();
@@ -637,6 +613,12 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
         if table == "games" {
             game_ids = tx
                 .prepare("SELECT id FROM games")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+        }
+        if table == "games" || table == "game_links" {
+            known = tx
+                .prepare("SELECT id FROM games UNION SELECT memberId FROM game_links")?
                 .query_map([], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
         }
@@ -655,7 +637,6 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
             report.tables[i].from_files = screenshots_from_files(&tx, dir)?;
         }
     }
-    // Links to rows that were lost (for example a session's screenshot) are removed.
     let violations: Vec<(String, i64)> = tx
         .prepare("PRAGMA foreign_key_check")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -682,14 +663,11 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
     tx.commit()?;
     dest.pragma_update(None, "foreign_keys", "ON")?;
     report.integrity = integrity_check(&dest);
-    // Leave a single self-contained file.
     dest.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
     drop(dest);
     Ok(report)
 }
 
-/// Screenshot rows of a known-good backup whose game still exists, whose file is still there
-/// (when the folder is known) and that the repaired library doesn't have yet.
 fn merge_screenshots(dest: &Connection, backup: &Path, dir: Option<&Path>) -> Result<usize> {
     let good = open_source(backup, false)?;
     if !integrity_check(&good).is_empty() {
@@ -738,8 +716,6 @@ fn merge_screenshots(dest: &Connection, backup: &Path, dir: Option<&Path>) -> Re
     Ok(added)
 }
 
-/// Rows for screenshot files no row refers to: `<sha256(game id)[..16]>/<hash>.<ext>` maps
-/// back to a game of the library; the size is read from the file and the date is the file's.
 fn screenshots_from_files(dest: &Connection, root: &Path) -> Result<usize> {
     let Ok(dirs) = std::fs::read_dir(root) else {
         return Ok(0);
@@ -811,20 +787,11 @@ fn screenshots_from_files(dest: &Connection, root: &Path) -> Result<usize> {
     Ok(added)
 }
 
-// ---------------------------------------------------------------------------
-// Start-up
-
-/// What the start-up check did to a damaged library.
 #[derive(Debug, Clone)]
 pub struct RepairNotice {
-    /// The damaged library was replaced by the repaired one.
     pub replaced: bool,
-    /// Copy of the damaged library made with the backup API (`library.sqlite.damaged-<stamp>`).
     pub damaged_copy: Option<PathBuf>,
-    /// The damaged files themselves, moved aside (`library.sqlite.damaged-<stamp>.raw` plus
-    /// its `-wal` and `-shm`).
     pub damaged_raw: Option<PathBuf>,
-    /// The repaired file when it was not swapped in.
     pub repaired: Option<PathBuf>,
     pub findings: Vec<String>,
     pub summary: String,
@@ -890,12 +857,6 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// Opens `file` after a `quick_check`. A healthy library (or a new one) is returned as is. A
-/// damaged one is copied with the backup API, repaired into a new file and, when the result
-/// is healthy, swapped in: the damaged main file, `-wal` and `-shm` are renamed together (so
-/// they still open as a pair) before the repaired file takes the library's name. Nothing is
-/// swapped while a connection to the library is open in this process; when another process
-/// holds the files the rename fails and the damaged library stays in place.
 pub fn open_or_repair(
     file: &Path,
     screenshots_dir: Option<&Path>,
@@ -952,7 +913,6 @@ pub fn open_or_repair(
         notice.repaired = Some(repaired);
         return Ok((conn, Some(notice)));
     }
-    // No connection may be open while the files change names.
     drop(conn);
     let raw = sibling(format!(".damaged-{stamp}.raw"));
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -994,471 +954,5 @@ pub fn open_or_repair(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::db::{self, Db};
-    use crate::types::GamePatch;
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("game-lobby-repair-test-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    const GAMES: usize = 30;
-    const COVERS: usize = 600;
-
-    fn png(seed: u8) -> Vec<u8> {
-        let image = image::RgbImage::from_pixel(4 + seed as u32, 3, image::Rgb([seed, 1, 2]));
-        let mut out = Vec::new();
-        image
-            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
-            .unwrap();
-        out
-    }
-
-    /// A library file with games, many cover cache rows (several b-tree pages), metadata and
-    /// three screenshots whose files are in `<dir>/screenshots`.
-    fn library(dir: &Path) -> PathBuf {
-        let file = dir.join("library.sqlite");
-        let shots = dir.join("screenshots");
-        let db = Db::open(&file).unwrap();
-        let conn = db.lock();
-        for i in 0..GAMES {
-            db::save_game(
-                &conn,
-                &GamePatch {
-                    title: Some(format!("Game {i}")),
-                    store: Some("Custom".into()),
-                    ..GamePatch::new(format!("custom:{i}"))
-                },
-            )
-            .unwrap();
-            conn.execute(
-                "INSERT INTO game_metadata(gameId,igdbId,json,fetchedAt,source) VALUES(?,?,?,?,'manual')",
-                rusqlite::params![format!("custom:{i}"), i as i64, "{\"name\":\"x\"}", 1],
-            )
-            .unwrap();
-        }
-        for i in 0..COVERS {
-            conn.execute(
-                "INSERT INTO cover_cache(url,file,fetchedAt) VALUES(?,?,?)",
-                rusqlite::params![
-                    format!("https://images.igdb.com/igdb/image/upload/t_original/{i:08}.jpg"),
-                    format!("cache-{i:016x}-{i:012x}.jpg"),
-                    i as i64
-                ],
-            )
-            .unwrap();
-        }
-        conn.execute(
-            "INSERT INTO achievement_cache(provider,externalId,definitions,definitionsAt) VALUES('steam','570','[]',1)",
-            [],
-        )
-        .unwrap();
-        for seed in 0..3u8 {
-            let picture = crate::screenshots::prepare(png(seed)).unwrap();
-            crate::screenshots::store(
-                &conn, &shots, "custom:1", &picture, "user", None, 1000, None,
-            )
-            .unwrap();
-        }
-        drop(conn);
-        drop(db);
-        file
-    }
-
-    fn page_size(file: &Path) -> usize {
-        let bytes = std::fs::read(file).unwrap();
-        match u16::from_be_bytes([bytes[16], bytes[17]]) {
-            1 => 65536,
-            n => n as usize,
-        }
-    }
-
-    fn root(file: &Path, name: &str) -> u32 {
-        let conn = open_source(file, false).unwrap();
-        conn.query_row(
-            "SELECT rootpage FROM sqlite_master WHERE name=?",
-            [name],
-            |r| r.get(0),
-        )
-        .unwrap()
-    }
-
-    fn smash(file: &Path, page: u32) {
-        let size = page_size(file);
-        let mut bytes = std::fs::read(file).unwrap();
-        let start = (page as usize - 1) * size;
-        bytes[start..start + size].fill(0xA5);
-        std::fs::write(file, bytes).unwrap();
-    }
-
-    fn first_child(file: &Path, page: u32) -> u32 {
-        let size = page_size(file);
-        let bytes = std::fs::read(file).unwrap();
-        let p = &bytes[(page as usize - 1) * size..page as usize * size];
-        assert_eq!(p[0], 5, "page {page} is not an interior table page");
-        let cell = u16::from_be_bytes([p[12], p[13]]) as usize;
-        u32::from_be_bytes([p[cell], p[cell + 1], p[cell + 2], p[cell + 3]])
-    }
-
-    fn corrupt(file: &Path) {
-        let leaf = first_child(file, root(file, "cover_cache"));
-        let shots = root(file, "game_screenshots");
-        smash(file, leaf);
-        smash(file, shots);
-    }
-
-    fn count(file: &Path, table: &str) -> i64 {
-        let conn = open_source(file, false).unwrap();
-        conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
-            .unwrap()
-    }
-
-    fn sha(file: &Path) -> String {
-        use sha2::{Digest, Sha256};
-        format!("{:x}", Sha256::digest(std::fs::read(file).unwrap()))
-    }
-
-    fn listing(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(dir)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        names
-    }
-
-    #[test]
-    fn quick_check_tells_healthy_from_damaged() {
-        let dir = TempDir::new();
-        let file = library(&dir.0);
-        assert!(quick_check(&open_source(&file, false).unwrap()).is_empty());
-        corrupt(&file);
-        assert!(!quick_check(&open_source(&file, false).unwrap()).is_empty());
-    }
-
-    #[test]
-    fn repair_salvages_rows_and_rebuilds_screenshots_from_files() {
-        let dir = TempDir::new();
-        let file = library(&dir.0);
-        let added = count(&file, "game_added");
-        corrupt(&file);
-        let before = sha(&file);
-        let dest = dir.0.join("repaired.sqlite");
-        let report = repair_library(
-            &file,
-            &dest,
-            &RepairOptions {
-                screenshots_dir: Some(dir.0.join("screenshots")),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert!(report.healthy(), "{:?}", report.integrity);
-        assert!(!report.source_findings.is_empty());
-        assert_eq!(sha(&file), before, "the source is never written");
-        assert_eq!(count(&dest, "games"), GAMES as i64);
-        assert_eq!(count(&dest, "game_metadata"), GAMES as i64);
-        assert_eq!(count(&dest, "achievement_cache"), 1);
-        let covers = report.table("cover_cache").unwrap();
-        assert!(covers.damaged);
-        assert!(covers.copied > 0 && covers.copied < COVERS, "{covers:?}");
-        assert!(covers.unreadable > 0, "{covers:?}");
-        assert_eq!(count(&dest, "cover_cache"), covers.copied as i64);
-        let games = report.table("games").unwrap();
-        assert_eq!(games.copied, GAMES);
-        assert!(!games.damaged);
-        let shots = report.table("game_screenshots").unwrap();
-        assert_eq!(shots.from_files, 3, "{shots:?}");
-        let conn = open_source(&dest, false).unwrap();
-        let ids: Vec<String> = conn
-            .prepare("SELECT DISTINCT gameId FROM game_screenshots")
-            .unwrap()
-            .query_map([], |r| r.get(0))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
-        assert_eq!(ids, vec!["custom:1".to_string()]);
-        let (w, h): (i64, i64) = conn
-            .query_row(
-                "SELECT min(width),min(height) FROM game_screenshots",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!((w, h), (4, 3));
-        // The recently-added trigger did not add or rewrite rows while copying.
-        assert_eq!(count(&dest, "game_added"), added);
-        assert!(!report.summary().is_empty());
-    }
-
-    #[test]
-    fn repair_merges_screenshot_rows_from_a_known_good_backup() {
-        let dir = TempDir::new();
-        let file = library(&dir.0);
-        let good = dir.0.join("good.sqlite");
-        backup_to(&open_source(&file, false).unwrap(), &good).unwrap();
-        let ids = |f: &Path| -> Vec<String> {
-            open_source(f, false)
-                .unwrap()
-                .prepare("SELECT id FROM game_screenshots ORDER BY id")
-                .unwrap()
-                .query_map([], |r| r.get(0))
-                .unwrap()
-                .collect::<rusqlite::Result<_>>()
-                .unwrap()
-        };
-        let original = ids(&file);
-        corrupt(&file);
-        let dest = dir.0.join("repaired.sqlite");
-        let report = repair_library(
-            &file,
-            &dest,
-            &RepairOptions {
-                screenshots_dir: Some(dir.0.join("screenshots")),
-                known_good: Some(good),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert!(report.healthy());
-        let shots = report.table("game_screenshots").unwrap();
-        assert_eq!((shots.from_backup, shots.from_files), (3, 0));
-        assert_eq!(ids(&dest), original, "the backup keeps the original ids");
-    }
-
-    #[test]
-    fn caches_can_be_dropped() {
-        let dir = TempDir::new();
-        let file = library(&dir.0);
-        corrupt(&file);
-        let dest = dir.0.join("repaired.sqlite");
-        let report = repair_library(
-            &file,
-            &dest,
-            &RepairOptions {
-                drop_caches: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert!(report.healthy());
-        assert!(report.table("cover_cache").unwrap().dropped);
-        assert_eq!(count(&dest, "cover_cache"), 0);
-        assert_eq!(count(&dest, "game_metadata"), 0);
-        assert_eq!(count(&dest, "achievement_cache"), 0);
-        assert_eq!(count(&dest, "games"), GAMES as i64);
-    }
-
-    #[test]
-    fn the_date_taken_survives_a_repair_and_a_known_good_copy_without_it_still_merges() {
-        let dir = TempDir::new();
-        let file = library(&dir.0);
-        let taken = |f: &Path| -> Vec<Option<i64>> {
-            open_source(f, false)
-                .unwrap()
-                .prepare("SELECT takenAt FROM game_screenshots ORDER BY id")
-                .unwrap()
-                .query_map([], |r| r.get(0))
-                .unwrap()
-                .collect::<rusqlite::Result<_>>()
-                .unwrap()
-        };
-        rusqlite::Connection::open(&file)
-            .unwrap()
-            .execute("UPDATE game_screenshots SET takenAt=77", [])
-            .unwrap();
-        // A healthy library keeps the value through a repair.
-        let healthy = dir.0.join("healthy.sqlite");
-        repair_library(&file, &healthy, &RepairOptions::default()).unwrap();
-        assert_eq!(taken(&healthy), vec![Some(77); 3]);
-        // A known-good copy from before the column existed.
-        let good = dir.0.join("good.sqlite");
-        backup_to(&open_source(&file, false).unwrap(), &good).unwrap();
-        rusqlite::Connection::open(&good)
-            .unwrap()
-            .execute_batch("ALTER TABLE game_screenshots DROP COLUMN takenAt;")
-            .unwrap();
-        corrupt(&file);
-        let dest = dir.0.join("repaired.sqlite");
-        let report = repair_library(
-            &file,
-            &dest,
-            &RepairOptions {
-                screenshots_dir: Some(dir.0.join("screenshots")),
-                known_good: Some(good),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert!(report.healthy());
-        assert_eq!(report.table("game_screenshots").unwrap().from_backup, 3);
-        assert_eq!(taken(&dest), vec![None; 3]);
-    }
-
-    #[test]
-    fn a_damaged_library_is_repaired_and_swapped_in_at_start_up() {
-        let dir = TempDir::new();
-        let file = library(&dir.0);
-        corrupt(&file);
-        let (db, notice) = Db::open_checked(&file, Some(&dir.0.join("screenshots"))).unwrap();
-        let notice = notice.expect("a notice");
-        assert!(notice.replaced, "{notice:?}");
-        assert!(notice.message().contains("repaired automatically"));
-        let copy = notice.damaged_copy.clone().unwrap();
-        let raw = notice.damaged_raw.clone().unwrap();
-        assert!(copy.is_file() && raw.is_file());
-        assert!(copy
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("library.sqlite.damaged-"));
-        // The kept copies are still the damaged library.
-        assert!(!quick_check(&open_source(&copy, false).unwrap()).is_empty());
-        assert!(!quick_check(&open_source(&raw, false).unwrap()).is_empty());
-        let conn = db.lock();
-        assert!(integrity_check(&conn).is_empty());
-        let games: i64 = conn
-            .query_row("SELECT count(*) FROM games", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(games, GAMES as i64);
-        let shots: i64 = conn
-            .query_row("SELECT count(*) FROM game_screenshots", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(shots, 3);
-        drop(conn);
-        drop(db);
-        assert!(!listing(&dir.0).iter().any(|n| n.contains("repaired-")));
-        // The next start finds a healthy library.
-        assert!(Db::open_checked(&file, None).unwrap().1.is_none());
-    }
-
-    #[test]
-    fn a_healthy_library_is_left_alone() {
-        let dir = TempDir::new();
-        let file = library(&dir.0);
-        let before = sha(&file);
-        let files = listing(&dir.0);
-        let (conn, notice) = open_or_repair(&file, None).unwrap();
-        assert!(notice.is_none());
-        drop(conn);
-        assert_eq!(sha(&file), before);
-        assert_eq!(listing(&dir.0), files);
-        let (db, notice) = Db::open_checked(&file, None).unwrap();
-        assert!(notice.is_none());
-        drop(db);
-        assert!(listing(&dir.0)
-            .iter()
-            .all(|n| !n.contains("damaged") && !n.contains("repaired")));
-    }
-
-    #[test]
-    fn backups_include_what_is_still_in_the_wal() {
-        let dir = TempDir::new();
-        let file = dir.0.join("library.sqlite");
-        let conn = Connection::open(&file).unwrap();
-        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
-        conn.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
-        conn.execute_batch("CREATE TABLE t(x INTEGER); INSERT INTO t VALUES(1),(2),(3);")
-            .unwrap();
-        // A plain file copy misses everything that is only in the WAL.
-        let copied = dir.0.join("copied.sqlite");
-        std::fs::copy(&file, &copied).unwrap();
-        let plain = Connection::open(&copied).unwrap();
-        assert!(plain
-            .query_row("SELECT count(*) FROM t", [], |r| r.get::<_, i64>(0))
-            .is_err());
-        let backup = dir.0.join("backup.sqlite");
-        backup_to(&conn, &backup).unwrap();
-        assert_eq!(count(&backup, "t"), 3);
-        assert!(backup_to(&conn, &backup).is_err(), "never overwrites");
-    }
-
-    #[test]
-    fn ignoring_the_wal_reads_the_main_file_alone() {
-        let dir = TempDir::new();
-        let file = dir.0.join("library.sqlite");
-        let conn = Connection::open(&file).unwrap();
-        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
-        conn.execute_batch("CREATE TABLE t(x INTEGER); INSERT INTO t VALUES(1);")
-            .unwrap();
-        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-            .unwrap();
-        conn.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
-        conn.execute("INSERT INTO t VALUES(2)", []).unwrap();
-        assert_eq!(count(&file, "t"), 2);
-        let main_only = open_source(&file, true).unwrap();
-        let n: i64 = main_only
-            .query_row("SELECT count(*) FROM t", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(n, 1);
-    }
-
-    #[test]
-    fn the_electron_library_is_copied_through_the_backup_api() {
-        let dir = TempDir::new();
-        let old = dir.0.join("old");
-        std::fs::create_dir_all(&old).unwrap();
-        let conn = Connection::open(old.join("library.sqlite")).unwrap();
-        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
-        conn.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
-        conn.execute_batch("CREATE TABLE t(x INTEGER); INSERT INTO t VALUES(1),(2);")
-            .unwrap();
-        let new = dir.0.join("new");
-        assert!(db::copy_library_from(&old, &new).unwrap());
-        // Only the main file: no -wal or -shm copied next to it.
-        assert_eq!(listing(&new), vec!["library.sqlite".to_string()]);
-        assert_eq!(count(&new.join("library.sqlite"), "t"), 2);
-        assert!(
-            !db::copy_library_from(&old, &new).unwrap(),
-            "only when missing"
-        );
-    }
-
-    #[test]
-    fn file_uris_escape_special_characters() {
-        assert_eq!(
-            file_uri(Path::new(r"C:\a b\x?#%.sqlite"), "mode=ro"),
-            "file:///C:/a b/x%3f%23%25.sqlite?mode=ro"
-        );
-        assert_eq!(file_uri(Path::new("/tmp/x"), ""), "file:///tmp/x");
-    }
-
-    /// Repairs a copy by hand (never the live library):
-    /// `GL_REPAIR_SOURCE=<copy> GL_REPAIR_DEST=<new file> [GL_REPAIR_IGNORE_WAL=1]
-    /// [GL_REPAIR_SHOTS=<screenshots dir>] [GL_REPAIR_GOOD=<known-good backup>]
-    /// cargo test repair_a_copy -- --ignored --nocapture`
-    #[test]
-    #[ignore]
-    fn repair_a_copy() {
-        let var = |name: &str| std::env::var_os(name).map(PathBuf::from);
-        let source = var("GL_REPAIR_SOURCE").expect("GL_REPAIR_SOURCE");
-        let dest = var("GL_REPAIR_DEST").expect("GL_REPAIR_DEST");
-        let options = RepairOptions {
-            ignore_wal: std::env::var("GL_REPAIR_IGNORE_WAL").is_ok_and(|v| v == "1"),
-            drop_caches: std::env::var("GL_REPAIR_DROP_CACHES").is_ok_and(|v| v == "1"),
-            screenshots_dir: var("GL_REPAIR_SHOTS"),
-            known_good: var("GL_REPAIR_GOOD"),
-        };
-        let report = repair_library(&source, &dest, &options).unwrap();
-        println!("source findings: {}", report.source_findings.len());
-        for t in &report.tables {
-            println!("{t:?}");
-        }
-        println!("integrity: {:?}", report.integrity);
-    }
-}
+#[path = "dbrepair.tests.rs"]
+mod tests;

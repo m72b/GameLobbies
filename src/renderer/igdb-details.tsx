@@ -14,12 +14,10 @@ const emptyView: IgdbMetadataView = { configured: false, pending: false, checked
 
 const releaseYear = (ms?: number) => ms === undefined ? '' : String(new Date(ms).getUTCFullYear())
 
-/** IGDB's required attribution, shown wherever IGDB data appears. */
 export function IgdbAttribution({ className, images }: { className?: string; images?: boolean }) {
   return <span className={'igdb-attribution' + (className ? ' ' + className : '')}>Game data from <a href="https://www.igdb.com/">IGDB.com</a>{images && <> · Images from <a href="https://www.igdb.com/">IGDB.com</a></>}</span>
 }
 
-/** HowLongToBeat has no API: only a search link (https, opened in the browser). */
 const hltbSearch = (title: string) => 'https://howlongtobeat.com/?q=' + encodeURIComponent(title.slice(0, 200))
 
 function TimeToBeat({ time, title }: { time: IgdbTimeToBeat; title: string }) {
@@ -37,8 +35,7 @@ function TimeToBeat({ time, title }: { time: IgdbTimeToBeat; title: string }) {
   </div>
 }
 
-/** A picture the lightbox can show; `igdb` adds the IGDB attribution. */
-export interface LightboxImage { full: string; alt: string; igdb: boolean; /** Shown by the counter, for example "Taken Dec 29, 2026, 2:32 PM". */ caption?: string }
+export interface LightboxImage { full: string; alt: string; igdb: boolean;  caption?: string }
 
 export function Lightbox({ images, index, onIndex, onClose }: { images: LightboxImage[]; index: number; onIndex(index: number): void; onClose(): void }) {
   const image = images[index]
@@ -46,7 +43,6 @@ export function Lightbox({ images, index, onIndex, onClose }: { images: Lightbox
   const status = useCoverStatus(src)
   const step = useCallback((delta: number) => onIndex((index + delta + images.length) % images.length), [index, images.length, onIndex])
   useEffect(() => {
-    // Capture phase so the page-level Escape (back to library) does not also fire.
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
       else if (event.key === 'ArrowRight') step(1)
@@ -89,16 +85,10 @@ export function useIgdb(gameId: string) {
   return { view, setView }
 }
 
-/** "Facts from Wikidata (CC0)" with a link to the item. */
 function WikidataAttribution({ url }: { url?: string }) {
   return <span className="igdb-attribution">Facts from {url ? <a href={url}>Wikidata</a> : 'Wikidata'} (CC0)</span>
 }
 
-/**
- * Left column, under Activity: description and facts. IGDB's values come first; Wikidata and
- * Wikipedia (built in, no key) fill only what IGDB has not got. Renders nothing without data,
- * except a quiet hint.
- */
 export function IgdbAbout({ view, wiki, title, onSearch, onWikiSearch }: { view: IgdbMetadataView; wiki: WikiView; title: string; onSearch(): void; onWikiSearch(): void }) {
   const [more, setMore] = useState(false)
   const metadata = view.metadata
@@ -148,7 +138,6 @@ function ratingText(rating: IgdbRating, noun: string) {
   return rating.count ? rating.count.toLocaleString() + ' ' + noun + (rating.count === 1 ? '' : 's') : undefined
 }
 
-/** Score band for the colour cue: 75 and up, 50 to 74, below 50. */
 const band = (score: number) => score >= 75 ? 'high' : score >= 50 ? 'mid' : 'low'
 
 function ScoreTile({ label, title, rating, noun }: { label: string; title: string; rating: IgdbRating; noun: string }) {
@@ -160,7 +149,6 @@ function ScoreTile({ label, title, rating, noun }: { label: string; title: strin
   </div>
 }
 
-/** Side column block: critic and user ratings as score tiles (each omitted when IGDB has none). */
 export function IgdbRatings({ view }: { view: IgdbMetadataView }) {
   const critic = view.metadata?.criticRating
   const user = view.metadata?.userRating
@@ -174,16 +162,11 @@ export function IgdbRatings({ view }: { view: IgdbMetadataView }) {
   </div>
 }
 
-/**
- * The genre block: the user's genre stays first; IGDB's genres are shown alongside (never saved).
- * Without IGDB genres and without the user's own, Wikidata's genres are shown instead.
- */
 export function GenreBlock({ game, view, wiki }: { game: Game; view: IgdbMetadataView; wiki?: WikiView }) {
   const userGenre = game.genre?.trim()
   const merged = mergeAbout(view.metadata, wiki?.enabled ? wiki.metadata : undefined, userGenre)
   const fromWikidata = merged.genres.source === 'wikidata'
   const igdbGenres = merged.genres.values
-  // The ratings block below carries the attribution when it is shown.
   const hasRatings = !!(view.metadata?.criticRating || view.metadata?.userRating)
   return <div className="gp-side-block"><div className="detail-label">Genre</div>
     {userGenre ? <div className="muted-text">{userGenre}</div> : igdbGenres.length === 0 && <div className="muted-text">Not set</div>}
@@ -207,7 +190,6 @@ export function IgdbPicker({ game, view, onClose, onChosen }: { game: Game; view
   }, [game.id])
   useEffect(() => { if (view.configured) void run() }, [run, view.configured])
   useEffect(() => {
-    // Capture phase so the page-level Escape (back to library) does not also fire.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopImmediatePropagation(); event.preventDefault()

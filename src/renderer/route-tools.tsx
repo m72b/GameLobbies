@@ -1,3 +1,5 @@
+// Launch options editor for a route; the backend checks and confirms them again.
+
 import { useEffect, useId, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { LAUNCH_OPTIONS_HELP, argsSupport, argsText, type ArgsSupport } from '../shared/routes'
@@ -16,10 +18,6 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() || path
 
 type Check = { state: 'idle' } | { state: 'checking' } | { state: 'ok'; preview: ArgsPreview } | { state: 'error'; message: string }
 
-/**
- * Asks Rust what `text` would run while the user types (debounced; nothing is saved): the reason
- * it would be refused, or the program and whole argument list. Rust decides; this is feedback only.
- */
 function useOptionsCheck(text: string, check: (text: string) => Promise<ArgsPreview>, key: string): Check {
   const [result, setResult] = useState<Check>({ state: 'idle' })
   useEffect(() => {
@@ -36,16 +34,10 @@ function useOptionsCheck(text: string, check: (text: string) => Promise<ArgsPrev
   return result
 }
 
-/**
- * The launch options text box with its live feedback (Rust's refusal reason, or what will run), a
- * placeholder example and a short hint with a link to the user guide. Used on the game page and
- * when adding a game to a launcher.
- */
 export function LaunchOptionsField({ value, onChange, check, checkKey, launcher, autoFocus, disabled }: {
   value: string
   onChange(value: string): void
   check(text: string): Promise<ArgsPreview>
-  /** Changes when what the options are checked against changes (route, launcher, target). */
   checkKey: string
   launcher?: string
   autoFocus?: boolean
@@ -74,15 +66,9 @@ export function LaunchOptionsField({ value, onChange, check, checkKey, launcher,
   </div>
 }
 
-/**
- * Editing one route's launch options: the field, a "Needs confirmation" notice for stored options
- * Play won't use yet, and Save / Confirm / Remove. Rust checks the text, shows a native
- * confirmation and saves; the renderer only sends the text.
- */
 export function LaunchOptionsEditor({ route, support, pending, autoFocus, onSave, onCheck, onClose }: {
   route: GameRoute
   support: Extract<ArgsSupport, { ok: true }>
-  /** The stored options need confirming before they run (Rust decides). */
   pending: boolean
   autoFocus?: boolean
   onSave(args: string): Promise<void>
@@ -123,11 +109,6 @@ export function LaunchOptionsDialog({ title, routeLabel, ...editor }: Parameters
   </div>
 }
 
-/**
- * The game page's tools for one route: its name (display only), its launch options (checked and
- * confirmed in a Windows dialog by GameLobbies; for games started from their own .exe and for
- * custom launchers with a program) and unlinking it into a game of its own (with a preview first).
- */
 export function RouteToolPanel({ tool, route, launchers, canUnlink, onRename, onArgs, onArgsPending, onArgsCheck, onUnlinkPreview, onUnlink, onClose }: {
   tool: RouteTool
   route: GameRoute
@@ -135,7 +116,6 @@ export function RouteToolPanel({ tool, route, launchers, canUnlink, onRename, on
   canUnlink: boolean
   onRename(name: string): Promise<void>
   onArgs(args: string): Promise<void>
-  /** Whether the stored options need confirming before they run (Rust decides). */
   onArgsPending(): Promise<boolean>
   onArgsCheck(args: string): Promise<ArgsPreview>
   onUnlinkPreview(): Promise<UnlinkPreview>

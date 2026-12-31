@@ -1,22 +1,15 @@
-/**
- * Layout of the game page's picture wall: a grid of 16:9 cells where each picture takes a
- * 2x2, 2x1, 1x2 or 1x1 block. Sizes look random but are stable: they come from a hash of the
- * picture's key, so the wall doesn't reshuffle between renders or restarts. After packing, gaps
- * are filled by growing neighbouring tiles, so the wall ends as a clean block (at most a part
- * row at the bottom, filled from the left).
- */
+// Layout of the game page's picture wall: a grid of 16:9 cells with 2x2, 2x1, 1x2 or 1x1 tiles.
+// Sizes come from a hash of the picture's key, so the wall doesn't reshuffle between renders.
+
 export interface Span { cols: number; rows: number }
 export interface WallItem { key: string; aspect?: number }
-/** A placed tile: 1-based grid lines, as CSS `grid-column` / `grid-row` start values. */
 export interface Placement extends Span { col: number; row: number }
 
-/** Columns for a wall `width` pixels wide: 3 when narrow, 4 otherwise. */
 export function wallColumns(width: number): number {
   if (!Number.isFinite(width) || width < 560) return 3
   return 4
 }
 
-/** A well-mixed 32-bit hash of a string (FNV-1a, then a murmur3 finaliser). */
 export function hashKey(key: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < key.length; i++) {
@@ -36,16 +29,9 @@ const WIDE: Span = { cols: 2, rows: 1 }
 const TALL: Span = { cols: 1, rows: 2 }
 const SMALL: Span = { cols: 1, rows: 1 }
 
-/** Wider than 16:9 (with a little slack) never gets the tall shape. */
 const TALL_MAX_ASPECT = 16 / 9 + 0.01
-/** Narrower than this (portrait) prefers the tall shape. */
 const PORTRAIT_ASPECT = 0.9
 
-/**
- * Sizes for the wall in order. The first picture is the 2x2 feature. The others are drawn from
- * their key's hash: about 15% 2x2, 25% 2x1, 8% 1x2 and 52% 1x1. Pictures wider than 16:9 never
- * get 1x2, portrait ones get 1x2 instead of 2x1 or 1x1, and a 2x2 never follows another 2x2.
- */
 export function wallSpans(items: WallItem[], columns: number): Span[] {
   const cols = Math.max(1, Math.floor(columns))
   let previousBig = false
@@ -65,10 +51,6 @@ export function wallSpans(items: WallItem[], columns: number): Span[] {
   })
 }
 
-/**
- * Places the tiles like CSS `grid-auto-flow: dense`: each goes into the first free spot that
- * fits, scanning rows from the top. Returns 1-based grid lines.
- */
 export function placeTiles(spans: Span[], columns: number): Placement[] {
   const cols = Math.max(1, Math.floor(columns))
   const taken: boolean[][] = []
@@ -93,7 +75,6 @@ export function placeTiles(spans: Span[], columns: number): Placement[] {
   })
 }
 
-/** 0-based occupancy grid of placements: tile index per cell, -1 when empty. */
 function occupancy(placed: Placement[], columns: number): number[][] {
   const lastRow = placed.reduce((max, p) => Math.max(max, p.row + p.rows - 1), 0)
   const grid = Array.from({ length: lastRow }, () => Array<number>(columns).fill(-1))
@@ -105,7 +86,6 @@ function occupancy(placed: Placement[], columns: number): number[][] {
   return grid
 }
 
-/** The first empty cell above the last occupied row (0-based), if any. */
 export function firstHole(placed: Placement[], columns: number): [number, number] | null {
   const grid = occupancy(placed, columns)
   for (let r = 0; r < grid.length - 1; r++) {
@@ -116,11 +96,6 @@ export function firstHole(placed: Placement[], columns: number): [number, number
 
 const MAX_GROWN_ROWS = 3
 
-/**
- * Fills one gap at (row, col) by growing a neighbouring tile into it: the tile on the left
- * widens, else the tile on the right widens to the left, else the tile above grows down. A tile
- * only grows when the whole new column or row strip is empty. Returns false when none can.
- */
 function growInto(placed: Placement[], columns: number, row: number, col: number): boolean {
   const grid = occupancy(placed, columns)
   const emptyColumn = (c: number, p: Placement) => {
@@ -150,12 +125,6 @@ function growInto(placed: Placement[], columns: number, row: number, col: number
   return false
 }
 
-/**
- * The full layout: sizes from [`wallSpans`], dense packing, then gaps above the last row are
- * filled by growing neighbours. When a gap can't be filled that way, the last tile that is not
- * 1x1 is made 1x1 and the wall is packed again (all 1x1 always packs without gaps), so the
- * result always has no gap above the last row. Deterministic.
- */
 export function layoutWall(items: WallItem[], columns: number): Placement[] {
   const cols = Math.max(1, Math.floor(columns))
   const spans = wallSpans(items, cols)
@@ -173,7 +142,6 @@ export function layoutWall(items: WallItem[], columns: number): Placement[] {
   }
 }
 
-/** Tile indexes in reading order (top to bottom, left to right), as the user sees them. */
 export function visualOrder(placements: Placement[]): number[] {
   return placements
     .map((place, index) => ({ place, index }))

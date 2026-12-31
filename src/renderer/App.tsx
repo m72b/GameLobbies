@@ -1,7 +1,10 @@
+// Root component: library, game page and the other views, with the app-wide state.
+// Saves from the UI leave launch routes alone: scans and the native pickers own them.
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Fuse from 'fuse.js'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { BarChart3, ChevronDown, CircleUserRound, CloudDownload, EyeOff, Gamepad2, HardDrive, Heart, History, Library, Minus, MoreHorizontal, PanelLeftClose, Play, Plus, Search, Settings as SettingsGear, Square, X } from 'lucide-react'
+import { BarChart3, ChevronDown, CircleUserRound, CloudDownload, EyeOff, Gamepad2, HardDrive, Heart, History, Library, Minus, MoreHorizontal, PanelLeftClose, Play, Plus, Search, Settings as SettingsGear, Square, Trophy, X } from 'lucide-react'
 import { StoreIcon } from './store-icons'
 import { GlMark } from './gl-mark'
 import type { CustomLauncher, Game, LauncherTargetKind, RunningGame, Settings, SetupInfo, Store as StoreName, SteamGridDbCover, StoreTime, UpdateInfo } from '../shared/types'
@@ -13,17 +16,22 @@ import { CoverLayer, useCover } from './poster'
 import { CoverTiles, LoadMore, pickerCovers, useSgdbPages } from './cover-picker'
 import { StorageView } from './storage-view'
 import { StatsView } from './stats-view'
+import { AchievementsDashboardView } from './achievements-dashboard'
+import { UnlockNotices } from './unlock-notices'
 import { RecentShelf } from './recent-shelf'
 import { GamePage, type GamePageActions } from './game-page'
 import { SettingsView, anchorFor, defaultPage, sectionFor, type SettingsPage } from './settings-view'
 import { ApiKeysSheet, KeysUiContext, useApiKeys } from './api-keys'
 import { useAccounts } from './accounts'
+import { BackloggdNotice, useBackloggd } from './backloggd'
+import { pastAddedText } from '../shared/backloggd'
 import { SetupView } from './setup-view'
 import type { KeyId } from '../shared/api-keys'
 import { applyMotion, currentMotion, durationFor, play } from './motion'
 import { beginClose, captureLibrary, fadeIn, originOf, zoomOut, type ZoomOrigin } from './zoom'
 import { gridKey, isRectVisible, rectOf, type Rect } from '../shared/motion'
 import { LinkReview } from './link-review'
+import { UnknownGameNotice } from './unknown-game-notice'
 import { routeRef } from '../shared/routes'
 import { SessionHistory } from './session-history'
 import { elapsedSeconds, formatClock, useNow } from './format'
@@ -35,7 +43,6 @@ type View = 'All Games' | 'Favorites' | 'Hidden'
 type SortBy = 'title' | 'lastPlayed' | 'playtime' | 'library'
 const sortOptions: SortBy[] = ['title', 'lastPlayed', 'playtime', 'library']
 const SORT_KEY = 'gameLobby.sortBy'
-/** The library sort is remembered per viewer (browser storage may be unavailable). */
 function storedSort(): SortBy {
   try {
     const value = window.localStorage.getItem(SORT_KEY)
@@ -43,19 +50,16 @@ function storedSort(): SortBy {
   } catch { return 'title' }
 }
 function rememberSort(value: SortBy) {
-  try { window.localStorage.setItem(SORT_KEY, value) } catch { /* not persisted */ }
+  try { window.localStorage.setItem(SORT_KEY, value) } catch {  }
 }
 type MenuAction = 'Play' | 'Edit metadata' | 'Set custom cover' | 'Find cover on SteamGridDB' | 'Hide' | 'Unhide' | 'Add to collection' | 'Link another game' | 'Link to launcher' | 'Open install folder' | 'Remove'
 
-// Saves from the UI leave launch routes alone: program and file routes can only be changed by
-// scans and the native pickers, and a stale copy would be refused.
 const withoutRoutes = ({ routes: _routes, ...game }: Game): Omit<Game, 'routes'> => game
 const isInstalled = (game: Game) => game.routes.some(route => route.installed === true)
 const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Custom']
 
 export default function App() {
   const [games, setGames] = useState<Game[]>([])
-  // Steam's own playtime per game, computed by the backend (read-only; never written back to games).
   const [storeTimes, setStoreTimes] = useState<Record<string, StoreTime>>({})
   const [settings, setSettings] = useState<Settings>(defaultSettings)
   const [query, setQuery] = useState('')
@@ -66,6 +70,7 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [storageOpen, setStorageOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
+  const [achOpen, setAchOpen] = useState(false)
   const [running, setRunning] = useState<RunningGame[]>([])
   const [libraryVersion, setLibraryVersion] = useState(0)
   const savedScroll = useRef(0)
@@ -80,10 +85,8 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [updateNotice, setUpdateNotice] = useState<UpdateInfo | null>(null)
   const [adding, setAdding] = useState(false)
-  // The add-game dialog's source: '' = a store link, otherwise a custom launcher's id.
   const [addSource, setAddSource] = useState('')
   const [addIdentifier, setAddIdentifier] = useState('')
-  // What the game added to a launcher uses, when the launcher allows several kinds.
   const [addKind, setAddKind] = useState<LauncherTargetKind | ''>('')
   const [addBusy, setAddBusy] = useState(false)
   const launchers = useLaunchers()
@@ -95,7 +98,6 @@ export default function App() {
   const [sgdbGame, setSgdbGame] = useState<Game | null>(null)
   const [sgdbApplying, setSgdbApplying] = useState(false)
   const [manualCollapsed, setManualCollapsed] = useState(false)
-  // Below 1100px the sidebar is always the icon rail (the toggle is hidden there); above it the toggle decides.
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1099px)').matches)
   const collapsed = manualCollapsed || narrow
   useEffect(() => {
@@ -113,10 +115,8 @@ export default function App() {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(defaultPage)
   const [settingsAnchor, setSettingsAnchor] = useState<string | undefined>()
   const [sheet, setSheet] = useState<{ open: boolean; focus?: KeyId }>({ open: false })
-  // First-time setup: the backend says whether to show it (fresh install) or offer it (banner).
   const [setupInfo, setSetupInfo] = useState<SetupInfo | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
-  // Where the game page zooms from, and what it zooms back to; read once, when the page opens or closes.
   const zoomRef = useRef<ZoomOrigin | null>(null)
   const closingRef = useRef<{ id: string; rect: Rect; src?: string } | null>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -143,7 +143,6 @@ export default function App() {
     try {
       const outcome = await window.lobby.library.launch(game.id, route)
       if (outcome?.status === 'waiting') {
-        // The launcher was started on its own; the game waits for Continue.
         setWaiting({ game, pendingId: outcome.pendingId, launcherName: outcome.launcherName })
         return
       }
@@ -155,12 +154,13 @@ export default function App() {
   }
   const keys = useApiKeys(notice)
   const accounts = useAccounts(notice, () => void keys.reload())
+  const backloggd = useBackloggd(notice)
   useEffect(() => {
     void window.lobby.setup.get().then(info => { setSetupInfo(info); if (info.show) setSetupOpen(true) }).catch(() => undefined)
   }, [])
   const openSetup = async () => {
-    try { setSetupInfo(await window.lobby.setup.get()) } catch { /* keep what we have */ }
-    setOpenId(null); setSettingsOpen(false); setStatsOpen(false); setStorageOpen(false)
+    try { setSetupInfo(await window.lobby.setup.get()) } catch {  }
+    setOpenId(null); setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setStorageOpen(false)
     setSetupOpen(true)
   }
   const closeSetup = (scanNow: boolean) => {
@@ -172,13 +172,13 @@ export default function App() {
     setSetupInfo(current => current ? { ...current, banner: false } : current)
     try { await window.lobby.setup.save({ skipped: true }) } catch (error) { notice(error instanceof Error ? error.message : 'Could not save') }
   }
-  /** `from`: the clicked card or shelf item; the page zooms out of its poster. */
   const openGame = (game: Game, from?: Element | null) => {
     if (!settingsOpen && !openId) savedScroll.current = scrollRef.current?.scrollTop ?? savedScroll.current
     zoomRef.current = originOf(from, coverSrc(game.cover))
-    if (zoomRef.current && !openId && !settingsOpen && !storageOpen && !statsOpen) captureLibrary(mainRef.current)
+    if (zoomRef.current && !openId && !settingsOpen && !storageOpen && !statsOpen && !achOpen) captureLibrary(mainRef.current)
     setSettingsOpen(false)
     setStatsOpen(false)
+    setAchOpen(false)
     setSetupOpen(false)
     setOpenId(game.id)
     setMenu(null)
@@ -198,22 +198,34 @@ export default function App() {
     setOpenId(null)
     setStorageOpen(false)
     setStatsOpen(false)
+    setAchOpen(false)
     if (page) { setSettingsPage(page); setSettingsAnchor(anchorFor(id ?? null)) }
     setSetupOpen(false)
     setSettingsOpen(true)
   }
   openSettingsRef.current = openSettings
   const closeSettings = () => setSettingsOpen(false)
-  /** Shows Statistics in place of the library (like Settings; Back or Escape returns). */
+  const openBackloggd = () => { openSettings('accounts'); setSettingsAnchor('settings-backloggd') }
   const openStats = () => {
     if (!settingsOpen && !openId && !statsOpen) savedScroll.current = scrollRef.current?.scrollTop ?? savedScroll.current
     setOpenId(null)
     setSettingsOpen(false)
     setStorageOpen(false)
     setSetupOpen(false)
+    setAchOpen(false)
     setStatsOpen(true)
   }
   const closeStats = () => setStatsOpen(false)
+  const openAch = () => {
+    if (!settingsOpen && !openId && !statsOpen && !achOpen) savedScroll.current = scrollRef.current?.scrollTop ?? savedScroll.current
+    setOpenId(null)
+    setSettingsOpen(false)
+    setStorageOpen(false)
+    setSetupOpen(false)
+    setStatsOpen(false)
+    setAchOpen(true)
+  }
+  const closeAch = () => setAchOpen(false)
   const openSheet = (focus?: KeyId) => setSheet({ open: true, focus })
   const closeSheet = () => setSheet(current => ({ ...current, open: false }))
   const beginEdit = (game: Game) => {
@@ -272,7 +284,6 @@ export default function App() {
     setLinkPicked([])
     setMenu(null)
   }
-  // Linking always goes through the review step (`LinkReview`): nothing merges from this list.
   const toggleLinkPick = (id: string) => setLinkPicked(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id])
   const linked = (nextGames: Game[], keptId: string) => {
     setGames(nextGames)
@@ -402,12 +413,15 @@ export default function App() {
         if (sheet.open) return
         const dialogOpen = !!(menu || addMenu || adding || editingGame || sgdbGame || linkingGame || linkReview || launcherLinkId || document.querySelector('.modal-scrim'))
         if (settingsOpen && !dialogOpen) {
-          // A focused field gives up focus first; a second Escape leaves Settings.
           if (typing) target.blur(); else closeSettings()
           return
         }
         if (statsOpen && !dialogOpen && !openId) {
           if (typing) target.blur(); else closeStats()
+          return
+        }
+        if (achOpen && !dialogOpen && !openId) {
+          if (typing) target.blur(); else closeAch()
           return
         }
         if (!dialogOpen && openId) closeGame()
@@ -453,11 +467,10 @@ export default function App() {
       observer.disconnect()
       window.removeEventListener('keydown', key)
     }
-  }, [openId, menu, addMenu, adding, editingGame, sgdbGame, linkingGame, linkReview, launcherLinkId, settingsOpen, statsOpen, sheet.open])
+  }, [openId, menu, addMenu, adding, editingGame, sgdbGame, linkingGame, linkReview, launcherLinkId, settingsOpen, statsOpen, achOpen, sheet.open])
 
   useEffect(() => { applyTheme(settings.theme, settings); return applyMotion(settings.motion, settings.animations) }, [settings])
   useEffect(() => {
-    // Startup update check (the backend skips it when turned off or done in the last 24 h).
     const timer = window.setTimeout(() => {
       void window.lobby.updates.autoCheck().then(info => { if (info?.available) setUpdateNotice(info) }).catch(() => undefined)
     }, 10_000)
@@ -465,16 +478,14 @@ export default function App() {
   }, [])
   const openGameData = openId ? games.find(game => game.id === openId) : undefined
   const pageOpen = !!openGameData && !settingsOpen
-  // The library is out of view while a game page or Settings is showing.
-  const awayFromLibrary = pageOpen || settingsOpen || statsOpen || setupOpen
-  const libActive = !statsOpen && !storageOpen && !settingsOpen && !setupOpen
+  const awayFromLibrary = pageOpen || settingsOpen || statsOpen || achOpen || setupOpen
+  const libActive = !statsOpen && !achOpen && !storageOpen && !settingsOpen && !setupOpen
   const wasAway = useRef(false)
   useLayoutEffect(() => {
     if (wasAway.current && !awayFromLibrary && scrollRef.current) {
       const top = savedScroll.current
       scrollRef.current.scrollTop = top
       requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = top })
-      // Closing a game page: its art shrinks back onto the poster when that is still on screen.
       const closing = closingRef.current
       closingRef.current = null
       if (closing) {
@@ -527,7 +538,6 @@ export default function App() {
     )
   }, [games, query, store, view, fuzzy, onlyInstalled])
   const railStores = useMemo(() => stores.filter(item => item === store || games.some(game => game.store === item && !game.hidden && (!onlyInstalled || isInstalled(game)))).slice(0, 8), [games, store, onlyInstalled])
-  // Sidebar counts use the same rules as the grid: hidden games apart, and the Installed filter applied.
   const counts = useMemo(() => {
     const shown = games.filter(game => !onlyInstalled || isInstalled(game))
     const visible = shown.filter(game => !game.hidden)
@@ -535,7 +545,6 @@ export default function App() {
     return { all: visible.length, favorites: visible.filter(game => game.favorite).length, hidden: shown.length - visible.length, per }
   }, [games, onlyInstalled])
   const activeLauncher = useMemo(() => { const id = filterLauncherId(store); return id ? launchers.find(item => item.id === id) : undefined }, [store, launchers])
-  // A launcher filter whose launcher was deleted goes back to all games.
   useEffect(() => { if (filterLauncherId(store) && !activeLauncher) setStore('All Games') }, [store, activeLauncher])
   const storeName = (game: Game) => displayStore(game, launchers)
   const ordered = useMemo(() => {
@@ -547,8 +556,6 @@ export default function App() {
           sortBy === 'library' ? name(a).localeCompare(name(b)) || a.title.localeCompare(b.title) : a.title.localeCompare(b.title)
     )
   }, [filtered, query, sortBy, launchers, storeTimes])
-  // Launcher, store, view or Installed/All changes: the old grid fades out, then the new games fade in.
-  // Library updates and typing in search do not animate.
   const filterKey = gridKey(view, store, onlyInstalled)
   const [shownKey, setShownKey] = useState(filterKey)
   const shownGames = useRef<Game[]>([])
@@ -654,19 +661,20 @@ export default function App() {
       <div className="side-scroll">
       <div className="side-label">Library</div>
       <div className="side-list">
-        <button className={'side-row' + (libActive && view === 'All Games' ? ' active' : '')} onClick={() => { setStorageOpen(false); setSettingsOpen(false); setStatsOpen(false); setView('All Games'); setStore('All Games') }} title="All games"><Library size={16} strokeWidth={1.5} /><span className="side-text">All games</span><span className="side-count">{counts.all}</span></button>
-        <button className={'side-row' + (libActive && view === 'Favorites' ? ' active' : '')} onClick={() => { setStorageOpen(false); setSettingsOpen(false); setStatsOpen(false); setView('Favorites') }} title="Favorites"><Heart size={16} strokeWidth={1.5} /><span className="side-text">Favorites</span><span className="side-count">{counts.favorites}</span></button>
+        <button className={'side-row' + (libActive && view === 'All Games' ? ' active' : '')} onClick={() => { setStorageOpen(false); setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setView('All Games'); setStore('All Games') }} title="All games"><Library size={16} strokeWidth={1.5} /><span className="side-text">All games</span><span className="side-count">{counts.all}</span></button>
+        <button className={'side-row' + (libActive && view === 'Favorites' ? ' active' : '')} onClick={() => { setStorageOpen(false); setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setView('Favorites') }} title="Favorites"><Heart size={16} strokeWidth={1.5} /><span className="side-text">Favorites</span><span className="side-count">{counts.favorites}</span></button>
         <button className={'side-row' + (statsOpen ? ' active' : '')} onClick={() => statsOpen ? closeStats() : openStats()} title="Statistics"><BarChart3 size={16} strokeWidth={1.5} /><span className="side-text">Statistics</span></button>
-        <button className={'side-row' + (libActive && view === 'Hidden' ? ' active' : '')} onClick={() => { setStorageOpen(false); setSettingsOpen(false); setStatsOpen(false); setView('Hidden') }} title="Hidden games"><EyeOff size={16} strokeWidth={1.5} /><span className="side-text">Hidden</span><span className="side-count">{counts.hidden}</span></button>
-        <button className={'side-row' + (storageOpen ? ' active' : '')} onClick={() => { setOpenId(null); setSettingsOpen(false); setStatsOpen(false); setStorageOpen(!storageOpen) }} title="Storage"><HardDrive size={16} strokeWidth={1.5} /><span className="side-text">Storage</span></button>
+        <button className={'side-row' + (achOpen ? ' active' : '')} onClick={() => achOpen ? closeAch() : openAch()} title="Achievements"><Trophy size={16} strokeWidth={1.5} /><span className="side-text">Achievements</span></button>
+        <button className={'side-row' + (libActive && view === 'Hidden' ? ' active' : '')} onClick={() => { setStorageOpen(false); setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setView('Hidden') }} title="Hidden games"><EyeOff size={16} strokeWidth={1.5} /><span className="side-text">Hidden</span><span className="side-count">{counts.hidden}</span></button>
+        <button className={'side-row' + (storageOpen ? ' active' : '')} onClick={() => { setOpenId(null); setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setStorageOpen(!storageOpen) }} title="Storage"><HardDrive size={16} strokeWidth={1.5} /><span className="side-text">Storage</span></button>
         <button className={'side-row' + (historyOpen ? ' active' : '')} onClick={() => setHistoryOpen(true)} title="Play history (all games)"><History size={16} strokeWidth={1.5} /><span className="side-text">Play history</span></button>
       </div>
       <div className="side-label">Stores</div>
       <div className="side-list">{railStores.map(item =>
-        <button key={item} className={'side-row' + (libActive && store === item ? ' active' : '')} title={item} onClick={() => { setSettingsOpen(false); setStatsOpen(false); setStorageOpen(false); setStore(libActive && store === item ? 'All Games' : item); setView('All Games') }}><StoreIcon store={item} size={16} /><span className="side-text">{item}</span><span className="side-count">{counts.per(item)}</span></button>
+        <button key={item} className={'side-row' + (libActive && store === item ? ' active' : '')} title={item} onClick={() => { setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setStorageOpen(false); setStore(libActive && store === item ? 'All Games' : item); setView('All Games') }}><StoreIcon store={item} size={16} /><span className="side-text">{item}</span><span className="side-count">{counts.per(item)}</span></button>
       )}{launchers.map(item => {
         const filter = launcherFilter(item.id)
-        return <button key={filter} className={'side-row' + (libActive && store === filter ? ' active' : '')} title={item.name} aria-label={item.name} onClick={() => { setSettingsOpen(false); setStatsOpen(false); setStorageOpen(false); setStore(libActive && store === filter ? 'All Games' : filter); setView('All Games') }}><LauncherIcon launcher={item} size={16} /><span className="side-text">{item.name}</span><span className="side-count">{counts.per(filter)}</span></button>
+        return <button key={filter} className={'side-row' + (libActive && store === filter ? ' active' : '')} title={item.name} aria-label={item.name} onClick={() => { setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setStorageOpen(false); setStore(libActive && store === filter ? 'All Games' : filter); setView('All Games') }}><LauncherIcon launcher={item} size={16} /><span className="side-text">{item.name}</span><span className="side-count">{counts.per(filter)}</span></button>
       })}<button className="side-row" title="Add source" onClick={() => openSettings()}><Plus size={16} strokeWidth={1.5} /><span className="side-text">Add source</span></button></div>
       </div>
       <div className="side-bottom">
@@ -676,13 +684,14 @@ export default function App() {
         <button className="side-row" title="Quit" onClick={() => window.lobby.app.quit()}><X size={16} strokeWidth={1.5} /><span className="side-text">Quit</span></button>
       </div>
     </aside>
-    <main ref={mainRef} className={'main' + (pageOpen ? ' page-open' : '') + (settingsOpen || setupOpen ? ' settings-open' : '') + (statsOpen && !pageOpen && !settingsOpen ? ' stats-open' : '')}>
+    <main ref={mainRef} className={'main' + (pageOpen ? ' page-open' : '') + (settingsOpen || setupOpen ? ' settings-open' : '') + ((statsOpen || achOpen) && !pageOpen && !settingsOpen ? ' stats-open' : '')}>
       {setupOpen && setupInfo && <SetupView info={setupInfo} accounts={accounts} keys={keys} say={notice} onDone={closeSetup} />}
-      {!setupOpen && settingsOpen && <SettingsView settings={settings} onSettings={setSettings} say={notice} keys={keys} accounts={accounts} onRunSetup={() => void openSetup()} page={settingsPage} onPage={setSettingsPage} anchor={settingsAnchor} onAnchorDone={() => setSettingsAnchor(undefined)} onClose={closeSettings} />}
-      {!setupOpen && pageOpen && openGameData && <GamePage origin={zoomRef.current} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} />}
+      {!setupOpen && settingsOpen && <SettingsView settings={settings} onSettings={setSettings} say={notice} keys={keys} accounts={accounts} backloggd={backloggd} onRunSetup={() => void openSetup()} page={settingsPage} onPage={setSettingsPage} anchor={settingsAnchor} onAnchorDone={() => setSettingsAnchor(undefined)} onClose={closeSettings} />}
+      {!setupOpen && pageOpen && openGameData && <GamePage origin={zoomRef.current} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} backloggdConnected={backloggd.status?.state === 'connected' || backloggd.status?.state === 'needsYou'} onBackloggdAdded={(next, days) => { backloggd.apply(next); notice(pastAddedText(days)) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && statsOpen && <StatsView say={notice} onClose={closeStats} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
-      {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && storageOpen && <StorageView notice={notice} onClose={() => setStorageOpen(false)} onOpen={id => { const game = games.find(item => item.id === id); if (game) { setStorageOpen(false); openGame(game) } }} />}
-      {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !storageOpen && <>
+      {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && achOpen && <AchievementsDashboardView onClose={closeAch} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
+      {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !achOpen && storageOpen && <StorageView notice={notice} onClose={() => setStorageOpen(false)} onOpen={id => { const game = games.find(item => item.id === id); if (game) { setStorageOpen(false); openGame(game) } }} />}
+      {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !achOpen && !storageOpen && <>
       <div className="toolbar" data-tauri-drag-region="deep">
         <h1><span className="title-text">{view === 'All Games' ? (store === 'All Games' ? 'All games' : activeLauncher ? activeLauncher.name : store) : view}</span><span className="title-count">{filtered.length}</span></h1>
         <div className="toolbar-actions">
@@ -819,6 +828,11 @@ export default function App() {
       <button type="button" className="primary-button" onClick={() => { setUpdateNotice(null); openSettings('updates') }}>View update</button>
       <button type="button" className="update-notice-close" title="Dismiss" aria-label="Dismiss update notice" onClick={() => setUpdateNotice(null)}><X size={16} /></button>
     </div>}
+    <BackloggdNotice status={backloggd.status} enabled={!setupOpen && !(settingsOpen && settingsPage === 'Accounts')} belowUpdate={!!updateNotice} onOpen={openBackloggd} />
+    <div className="corner-notices">
+      <UnlockNotices enabled={settings.achievementNotifications !== false} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />
+      <UnknownGameNotice enabled={settings.tracking && settings.detectExternalLaunches && settings.suggestUnknownGames} scanning={scanBusy} say={notice} onAdded={result => setGames(result.games)} onScan={scan} />
+    </div>
     <ApiKeysSheet open={sheet.open} focus={sheet.focus} keys={keys} onClose={closeSheet} />
   </div></KeysUiContext.Provider>
 }

@@ -15,7 +15,6 @@ test('IGDB values win; Wikidata only fills the gaps', () => {
   const about = mergeAbout(igdb, wiki)
   assert.deepEqual(about.description, { text: 'From IGDB.', source: 'igdb' })
   assert.deepEqual(about.developers, { value: 'Valve', source: 'igdb' })
-  // IGDB has no publisher: Wikidata's fills it.
   assert.deepEqual(about.publishers, { value: 'Valve Corporation', source: 'wikidata' })
   assert.deepEqual(about.released, { value: 'Nov 16, 2004', source: 'igdb' })
   assert.deepEqual(about.platforms, { value: 'Microsoft Windows, Xbox', source: 'wikidata' })
@@ -32,9 +31,7 @@ test('Without IGDB, Wikipedia gives the description with its link', () => {
   assert.deepEqual(about.genres, { values: ['first-person shooter'], source: 'wikidata' })
   assert.equal(about.usesWikipedia, true)
   assert.equal(about.usesIgdb, false)
-  // An IGDB match without a summary still gets the Wikipedia description.
   assert.equal(mergeAbout({ ...igdb, summary: undefined }, wiki).description.source, 'wikipedia')
-  // Nothing at all.
   const empty = mergeAbout(undefined, undefined)
   assert.equal(empty.description, undefined)
   assert.deepEqual(empty.genres, { values: [] })

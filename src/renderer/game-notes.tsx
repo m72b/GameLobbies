@@ -1,10 +1,12 @@
+// Score, notes, memories and controller details on the game page.
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Star, Trash2 } from 'lucide-react'
 import { coverUrl } from './lobby-api'
 import { MAX_MEMORY_CHARS, MAX_NOTES_CHARS } from '../shared/notes-types'
 import type { GameMemory, GameNotes } from '../shared/notes-types'
-import type { Achievement, Screenshot } from '../shared/types'
-import { ACHIEVEMENT_LIMIT, SHOT_LIMIT, buildTimeline, filterTimeline, kindsPresent, limitDays, limitItems, shotCaption, shotMoment, takenDay, timelineCounts, timelinePictures, type TimelineFilter } from '../shared/memories'
+import type { Screenshot } from '../shared/types'
+import { ACHIEVEMENT_LIMIT, SHOT_LIMIT, buildTimeline, filterTimeline, kindsPresent, limitDays, limitItems, mergeAchievementSets, shotCaption, shotMoment, takenDay, timelineCounts, timelinePictures, unlockDetail, unlockLine, type AchievementSet, type TimelineFilter } from '../shared/memories'
 import { Icon as AchievementIcon } from './achievements'
 import { Lightbox, type LightboxImage } from './igdb-details'
 import { formatTime } from './format'
@@ -35,7 +37,6 @@ export function useGameNotes(gameId: string) {
   return { data, setData, loaded }
 }
 
-/** Five stars in half steps. Each half of a star is its own button; clicking the current value clears it. */
 function StarPicker({ value, onChange, disabled }: { value: number | null; onChange(next: number | null): void; disabled?: boolean }) {
   const [hover, setHover] = useState<number | null>(null)
   const shown = hover ?? value ?? 0
@@ -55,7 +56,6 @@ function StarPicker({ value, onChange, disabled }: { value: number | null; onCha
   </div>
 }
 
-/** Side column block: the user's own score, kept apart from the IGDB ratings. */
 export function YourScore({ gameId }: { gameId: string }) {
   const { data, setData, loaded } = useGameNotes(gameId)
   const [error, setError] = useState('')
@@ -76,8 +76,7 @@ export function YourScore({ gameId }: { gameId: string }) {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-/** `otherAccount`: the achievements were unlocked on another Steam account on this PC, and say so. */
-export function GameNotesSection({ gameId, shots, achievements, otherAccount }: { gameId: string; shots: Screenshot[]; achievements: Achievement[]; otherAccount: boolean }) {
+export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[] }) {
   const { data, setData, loaded } = useGameNotes(gameId)
   const [text, setText] = useState('')
   const [state, setState] = useState<SaveState>('idle')
@@ -97,7 +96,6 @@ export function GameNotesSection({ gameId, shots, achievements, otherAccount }: 
   }, [])
 
   useEffect(() => { if (loaded) { setText(data.notes); dirty.current = false; setState('idle'); setError('') } }, [gameId, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Leaving the game (or the page) saves what is pending.
   useEffect(() => () => {
     window.clearTimeout(timer.current)
     if (dirty.current) void window.lobby.notes.setText(latest.current.gameId, latest.current.text).catch(() => {})
@@ -121,13 +119,13 @@ export function GameNotesSection({ gameId, shots, achievements, otherAccount }: 
       <span>{text.length} / {MAX_NOTES_CHARS}</span>
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
-    <Memories gameId={gameId} memories={data.memories} shots={shots} achievements={achievements} otherAccount={otherAccount} onData={setData} />
+    <Memories gameId={gameId} memories={data.memories} shots={shots} sets={sets} onData={setData} />
   </section>
 }
 
 const FILTERS: Array<[TimelineFilter, string]> = [['all', 'All'], ['written', 'Written'], ['achievements', 'Achievements'], ['screenshots', 'Screenshots']]
 
-function Memories({ gameId, memories, shots, achievements, otherAccount, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; achievements: Achievement[]; otherAccount: boolean; onData(next: GameNotes): void }) {
+function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; sets: AchievementSet[]; onData(next: GameNotes): void }) {
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const [date, setDate] = useState(todayIso())
   const [dateTouched, setDateTouched] = useState(false)
@@ -140,8 +138,9 @@ function Memories({ gameId, memories, shots, achievements, otherAccount, onData 
   const [viewer, setViewer] = useState<string | null>(null)
   useEffect(() => { setEditing(null); setError(''); setFilter('all'); setAllDays(false); setOpenParts(new Set()); setViewer(null) }, [gameId])
 
-  // Written memories plus achievements and screenshots, worked out again whenever any of them changes.
-  const timeline = useMemo(() => buildTimeline(memories, shots, achievements), [memories, shots, achievements])
+  const merged = useMemo(() => mergeAchievementSets(sets), [sets])
+  const named = useMemo(() => sets.some(set => set.provider !== 'steam' && set.achievements.some(item => item.unlocked)) || sets.filter(set => set.achievements.some(item => item.unlocked)).length > 1, [sets])
+  const timeline = useMemo(() => buildTimeline(memories, shots, merged), [memories, shots, merged])
   const counts = useMemo(() => timelineCounts(timeline), [timeline])
   const showFilter = kindsPresent(counts) > 1
   const active: TimelineFilter = showFilter ? filter : 'all'
@@ -157,7 +156,6 @@ function Memories({ gameId, memories, shots, achievements, otherAccount, onData 
     setEditing(memory ? memory.id : 'new')
     setDate(memory?.date ?? todayIso()); setDateTouched(false); setText(memory?.text ?? ''); setShotId(memory?.screenshotId ?? ''); setError('')
   }
-  // A screenshot picked for a new memory sets its date to the day the picture was taken, unless the date was already chosen.
   const pickShot = (id: string) => {
     setShotId(id)
     const shot = shots.find(item => item.id === id)
@@ -216,12 +214,13 @@ function Memories({ gameId, memories, shots, achievements, otherAccount, onData 
                 <button className="gp-icon" title="Delete memory" aria-label="Delete memory" onClick={() => remove(memory)}><Trash2 size={16} /></button>
               </div>
             </li>)}
-            {ach.shown.map(({ achievement, at }) => <li key={'a' + achievement.id} className="yn-ach">
+            {ach.shown.map(({ achievement, at }) => <li key={'a' + (achievement.provider ?? '') + '|' + achievement.id} className="yn-ach">
               <AchievementIcon key={achievement.icon ?? ''} src={achievement.icon} locked={false} masked={false} />
               <div className="yn-body">
-                <b>{otherAccount ? 'Unlocked on another Steam account at ' : 'Achievement unlocked at '}{formatTime(at)}</b>
+                <b>{unlockLine(achievement, formatTime(at), named)}</b>
                 <p className="yn-ach-name">{achievement.name}</p>
                 {achievement.description && <small className="yn-caption">{achievement.description}</small>}
+                {unlockDetail(achievement) && <small className="yn-caption">{unlockDetail(achievement)}</small>}
               </div>
             </li>)}
             {ach.more > 0 && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>Show {ach.more} more achievements</button></li>}

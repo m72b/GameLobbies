@@ -1,30 +1,9 @@
-//! Local cover cache: remote library covers are downloaded once into the covers folder and
-//! shown from there (`lobby-cover://cache-<url hash>-<content hash>.<ext>`), instead of being
-//! fetched from a CDN on every start.
-//!
-//! - **Index**: table `cover_cache(url, file, fetchedAt)` maps each original remote URL to its
-//!   file. `games.cover` / `games.defaultCover` hold the local value once cached; the original
-//!   URL stays identifiable through the index ([`source_of`]), e.g. for backups. One URL always
-//!   maps to one file, so `cover == defaultCover` (not customized) is preserved: both columns are
-//!   switched in one statement ([`commit`]), and a reset (`cover = defaultCover`) needs no
-//!   download.
-//! - **When**: applying a SteamGridDB cover downloads it right away ([`cache_now`]); everything
-//!   else (store imports, the bulk SteamGridDB fetch, `library_save` with a remote cover, backups,
-//!   covers saved by older versions) is picked up by a background pass ([`spawn_pass`]) that
-//!   runs a few seconds after start-up and after those changes, [`CONCURRENCY`] downloads at a
-//!   time, emitting `library:changed` in batches. A failed download leaves the remote URL as it
-//!   is; failures are retried later with a growing delay (and at most [`MAX_ATTEMPTS`] times per
-//!   run of the app).
-//! - **Safety**: https only, from [`ALLOWED_HOSTS`] (redirects only between allowed hosts), a
-//!   size cap enforced while streaming, a timeout, content checked by its magic bytes, file
-//!   names derived only from SHA-256 hashes, written to a temporary file and renamed into place
-//!   inside the covers folder.
-//! - **Size**: large static PNG/JPEG/WebP covers are scaled down to fit 600x900 and re-encoded
-//!   (JPEG q85, PNG when the image has transparency). Animated images (APNG, animated WebP,
-//!   GIF) and AVIF are stored byte for byte.
-//! - **Clean-up**: [`sweep`] deletes cache files no game refers to any more. Only files listed
-//!   in the index (or, at start-up, files matching the exact cache-name pattern) are ever
-//!   deleted; user uploads are never touched.
+// Local cover cache: remote covers are downloaded once into the covers folder and served as
+// `lobby-cover://cache-<url hash>-<content hash>.<ext>`; table `cover_cache` maps URL to file.
+// One URL always maps to one file, so `cover == defaultCover` is preserved (both columns change in
+// one statement). Safety: https only from `ALLOWED_HOSTS`, size cap while streaming, magic-byte
+// checks, names derived from SHA-256 only, temporary file then rename. `sweep` deletes only files
+// listed in the index (or matching the exact cache-name pattern); user uploads are never touched.
 
 use crate::art::{sniff_image, MAX_IMAGE_BYTES};
 use crate::db::Db;
@@ -45,10 +24,6 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 use url::Url;
 
-/// Hosts covers may be downloaded from (https, default port only). The Steam importer and the
-/// game page use `cdn.akamai.steamstatic.com`; SteamGridDB serves images from `cdn2`; IGDB
-/// screenshots and artworks come from `images.igdb.com`. Commons logos and covers
-/// (`upload.wikimedia.org/wikipedia/commons/` only) are allowed by [`is_allowed`] itself.
 pub const ALLOWED_HOSTS: [&str; 7] = [
     "cdn2.steamgriddb.com",
     "steamgriddb.com",
@@ -59,30 +34,23 @@ pub const ALLOWED_HOSTS: [&str; 7] = [
     crate::igdb::IMAGE_HOST,
 ];
 pub const CONCURRENCY: usize = 4;
-/// Downloads per URL in one run of the app before it is left alone until the next start.
 pub const MAX_ATTEMPTS: u32 = 4;
 const TIMEOUT: Duration = Duration::from_secs(45);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REDIRECTS: usize = 3;
 const MAX_URL_LEN: usize = 2048;
-/// Delay before the first pass after start-up, so it never competes with the first paint.
 pub const STARTUP_DELAY: Duration = Duration::from_secs(4);
-/// Delays before retrying failed downloads (by retry round).
 const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(60),
     Duration::from_secs(10 * 60),
     Duration::from_secs(60 * 60),
 ];
-/// `library:changed` is emitted after this many cached URLs, or this long after the last one.
 const BATCH_SIZE: usize = 8;
 const BATCH_INTERVAL: Duration = Duration::from_millis(1500);
-/// Static images above this size, or larger than [`MAX_WIDTH`]x[`MAX_HEIGHT`], are shrunk.
 pub const SHRINK_ABOVE_BYTES: usize = 1_500_000;
 pub const MAX_WIDTH: u32 = 600;
 pub const MAX_HEIGHT: u32 = 900;
 const JPEG_QUALITY: u8 = 85;
-/// Untracked files younger than this are left alone by the start-up sweep (a download may be
-/// about to record them).
 const FILE_SWEEP_MIN_AGE: Duration = Duration::from_secs(10 * 60);
 
 const FILE_PREFIX: &str = "cache-";
@@ -94,13 +62,8 @@ static CACHE_TEMP_NAME: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 
-/// Decides whether a URL (the first request and every redirect) may be fetched.
 pub type Allow = fn(&Url) -> bool;
 
-// ---------------------------------------------------------------------------
-// Which URLs are cached
-
-/// https on an [`ALLOWED_HOSTS`] host, default port, no credentials.
 pub fn is_allowed(url: &Url) -> bool {
     let plain = url.scheme() == "https"
         && url.username().is_empty()
@@ -108,14 +71,11 @@ pub fn is_allowed(url: &Url) -> bool {
         && url.port().is_none();
     let host = url.host_str().map(str::to_ascii_lowercase);
     let listed = host.as_deref().is_some_and(|h| ALLOWED_HOSTS.contains(&h));
-    // Wikimedia: only free files in the Commons upload folder, never a Wikipedia's own
-    // (possibly non-free) uploads.
     let commons = host.as_deref() == Some(crate::wikimedia::licence::IMAGE_HOST)
         && crate::wikimedia::licence::valid_image_url(url.as_str());
     plain && (listed || commons)
 }
 
-/// The parsed URL when a stored cover value is a remote image that `allow` lets us cache.
 pub fn cacheable(raw: &str, allow: Allow) -> Option<Url> {
     if raw.len() > MAX_URL_LEN || raw.starts_with(LOBBY_COVER_PREFIX) {
         return None;
@@ -127,17 +87,12 @@ pub fn local_value(file: &str) -> String {
     format!("{LOBBY_COVER_PREFIX}{file}")
 }
 
-/// Whether `name` is exactly a cache file name (never a user upload).
 pub fn is_cache_file_name(name: &str) -> bool {
     CACHE_NAME.is_match(name)
 }
 
-// ---------------------------------------------------------------------------
-// Downloading
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum FetchError {
-    /// The URL (or a redirect) is not https on an allowed host.
     NotAllowed,
     Http(u16),
     TooLarge,
@@ -165,13 +120,10 @@ fn network(e: reqwest::Error) -> FetchError {
     if e.is_redirect() {
         FetchError::NotAllowed
     } else {
-        // Without the URL: errors are logged, and URLs are not secrets here, but stay tidy.
         FetchError::Network(e.without_url().to_string())
     }
 }
 
-/// An HTTP client that follows at most [`MAX_REDIRECTS`] redirects, and only to URLs `allow`
-/// accepts. No credentials are ever attached.
 pub fn http_client(allow: Allow, timeout: Duration) -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(timeout)
@@ -185,12 +137,10 @@ pub fn http_client(allow: Allow, timeout: Duration) -> reqwest::Result<reqwest::
                 attempt.error("redirect to a host that is not allowed")
             }
         }))
-        // Descriptive, as Wikimedia asks of automated clients; no personal data.
         .user_agent(crate::wikimedia::http::USER_AGENT)
         .build()
 }
 
-/// Downloads `raw` with at most `max_bytes` of body, checked while streaming.
 pub async fn download(
     client: &reqwest::Client,
     raw: &str,
@@ -222,16 +172,11 @@ pub async fn download(
     Ok(body)
 }
 
-// ---------------------------------------------------------------------------
-// Content checks and downscaling
-
-/// The image format by magic bytes: [`sniff_image`]'s formats plus GIF.
 pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
     sniff_image(bytes)
         .or_else(|| (bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")).then_some("gif"))
 }
 
-/// APNG: an `acTL` chunk before the first `IDAT`.
 pub fn is_apng(bytes: &[u8]) -> bool {
     let Some(mut rest) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n".as_slice()) else {
         return false;
@@ -251,7 +196,6 @@ pub fn is_apng(bytes: &[u8]) -> bool {
     false
 }
 
-/// Animated WebP: the animation flag in `VP8X`, or an `ANIM`/`ANMF` chunk.
 pub fn is_animated_webp(bytes: &[u8]) -> bool {
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
         return false;
@@ -273,8 +217,6 @@ pub fn is_animated_webp(bytes: &[u8]) -> bool {
     false
 }
 
-/// Whether the bytes must be stored unchanged: animations (and GIFs, which may be), and AVIF,
-/// which isn't decoded here.
 pub fn keep_original(bytes: &[u8], ext: &str) -> bool {
     match ext {
         "png" => is_apng(bytes),
@@ -284,8 +226,6 @@ pub fn keep_original(bytes: &[u8], ext: &str) -> bool {
     }
 }
 
-/// The largest size a cached image is kept at: covers fit a poster card, game screenshots
-/// (from `images.igdb.com`) fit a 1080p viewer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bounds {
     pub width: u32,
@@ -319,8 +259,6 @@ pub fn bounds_for(url: &str) -> Bounds {
     }
 }
 
-/// A smaller re-encoding of a static PNG/JPEG/WebP when it is larger than the bounds (size or
-/// bytes); `None` keeps the original (small enough, undecodable, or re-encoding would not help).
 pub fn shrink_to(bytes: &[u8], ext: &str, bounds: Bounds) -> Option<(Vec<u8>, &'static str)> {
     use image::{ImageFormat, ImageReader, Limits};
     use std::io::Cursor;
@@ -371,7 +309,6 @@ pub fn shrink_to(bytes: &[u8], ext: &str, bounds: Bounds) -> Option<(Vec<u8>, &'
     Some((out, ext))
 }
 
-/// Checks the content and shrinks it when worthwhile: the bytes to store and their extension.
 #[cfg(test)]
 pub fn prepare(bytes: Vec<u8>) -> Result<(Vec<u8>, &'static str), FetchError> {
     prepare_with(bytes, COVER_BOUNDS)
@@ -385,15 +322,10 @@ pub fn prepare_with(bytes: Vec<u8>, bounds: Bounds) -> Result<(Vec<u8>, &'static
     Ok(shrink_to(&bytes, ext, bounds).unwrap_or((bytes, ext)))
 }
 
-// ---------------------------------------------------------------------------
-// Files
-
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `cache-<sha256(url)[..16]>-<sha256(content)[..12]>.<ext>`: nothing from the remote name, and
-/// new content always gets a new name (so the web view never shows a stale image).
 pub fn file_name(url: &str, content: &[u8], ext: &str) -> String {
     let url_hash = hex(&Sha256::digest(url.as_bytes()));
     let content_hash = hex(&Sha256::digest(content));
@@ -404,9 +336,6 @@ pub fn file_name(url: &str, content: &[u8], ext: &str) -> String {
     )
 }
 
-/// Writes `bytes` as `covers_dir/name` through a temporary file in the same folder. `name` must
-/// be a cache file name (so it can't point anywhere else). An existing regular file of that
-/// name already has this content (the name includes its hash) and is kept.
 pub fn write_file(covers_dir: &Path, name: &str, bytes: &[u8]) -> Result<(), FetchError> {
     let io = |e: std::io::Error| FetchError::Io(e.to_string());
     if !is_cache_file_name(name) {
@@ -431,7 +360,6 @@ pub fn write_file(covers_dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Fet
         .and_then(|()| std::fs::rename(&temp, &target));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&temp);
-        // Another download of the same URL may have won the race with the same content.
         if std::fs::symlink_metadata(&target).is_ok_and(|m| m.is_file()) {
             return Ok(());
         }
@@ -440,7 +368,6 @@ pub fn write_file(covers_dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Fet
     Ok(())
 }
 
-/// Downloads, checks, shrinks and stores one URL; returns the cache file name.
 pub async fn fetch_to_file(
     client: &reqwest::Client,
     covers_dir: &Path,
@@ -460,9 +387,6 @@ pub async fn fetch_to_file(
     .map_err(|e| FetchError::Io(e.to_string()))?
 }
 
-// ---------------------------------------------------------------------------
-// Index (table `cover_cache`)
-
 pub fn lookup(conn: &Connection, url: &str) -> Result<Option<String>> {
     Ok(conn
         .query_row("SELECT file FROM cover_cache WHERE url=?", [url], |r| {
@@ -478,8 +402,6 @@ pub fn existing_file(conn: &Connection, covers_dir: &Path, url: &str) -> Result<
     }))
 }
 
-/// The original remote URL behind a stored cover value (the value itself when it isn't a
-/// cache file).
 pub fn source_of(conn: &Connection, value: &str) -> Result<String> {
     let Some(file) = value.strip_prefix(LOBBY_COVER_PREFIX) else {
         return Ok(value.to_string());
@@ -492,9 +414,6 @@ pub fn source_of(conn: &Connection, value: &str) -> Result<String> {
     Ok(url.unwrap_or_else(|| value.to_string()))
 }
 
-/// Records `url -> file` and points every game whose cover or default cover is exactly `url`
-/// at the file (both columns in one statement, so `cover == defaultCover` stays true). Returns
-/// the number of games changed.
 pub fn commit(conn: &Connection, url: &str, file: &str) -> Result<usize> {
     let local = local_value(file);
     let tx = conn.unchecked_transaction()?;
@@ -513,8 +432,6 @@ pub fn commit(conn: &Connection, url: &str, file: &str) -> Result<usize> {
     Ok(changed)
 }
 
-/// Games showing a cache file that is gone from disk (deleted by hand, say) go back to the
-/// original URL, so the next pass downloads it again. Returns the number of games changed.
 pub fn restore_missing(conn: &Connection, covers_dir: &Path) -> Result<usize> {
     let rows: Vec<(String, String)> = conn
         .prepare("SELECT url,file FROM cover_cache")?
@@ -537,7 +454,6 @@ pub fn restore_missing(conn: &Connection, covers_dir: &Path) -> Result<usize> {
     Ok(changed)
 }
 
-/// Distinct remote cover/default cover values that `allow` lets us cache.
 pub fn remote_urls(conn: &Connection, allow: Allow) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
         "SELECT cover FROM games WHERE cover LIKE 'http%'
@@ -552,7 +468,6 @@ pub fn remote_urls(conn: &Connection, allow: Allow) -> Result<Vec<String>> {
         .collect())
 }
 
-/// File names referenced by any game (cover/default cover) or game page customization.
 fn referenced_files(conn: &Connection) -> Result<HashSet<String>> {
     let mut stmt = conn.prepare(
         "SELECT cover FROM games UNION SELECT defaultCover FROM games
@@ -570,13 +485,9 @@ fn referenced_files(conn: &Connection) -> Result<HashSet<String>> {
         .collect())
 }
 
-/// Deletes cache files (and their index rows) that nothing refers to any more. Only files
-/// recorded in the index with a cache file name are deleted. Returns how many were removed.
 pub fn sweep(conn: &Connection, covers_dir: &Path) -> Result<usize> {
     let referenced = referenced_files(conn)?;
-    // IGDB screenshots and artworks of cached game metadata stay too.
     let mut referenced_urls = crate::igdb::referenced_image_urls(conn)?;
-    // So do the Wikimedia logos and covers of cached matches and chosen Commons logos.
     referenced_urls.extend(crate::wikimedia::referenced_image_urls(conn)?);
     let rows: Vec<(String, String)> = conn
         .prepare("SELECT url,file FROM cover_cache")?
@@ -595,9 +506,6 @@ pub fn sweep(conn: &Connection, covers_dir: &Path) -> Result<usize> {
     Ok(removed)
 }
 
-/// Start-up clean-up of the files themselves: leftover temporary files, and cache-named files
-/// that are neither indexed nor referenced, and custom launcher icons no launcher uses (all only
-/// when older than a few minutes, so an icon just chosen but not saved yet is kept).
 pub fn sweep_files(conn: &Connection, covers_dir: &Path) -> Result<usize> {
     let Ok(entries) = std::fs::read_dir(covers_dir) else {
         return Ok(0);
@@ -616,7 +524,6 @@ pub fn sweep_files(conn: &Connection, covers_dir: &Path) -> Result<usize> {
             || (is_cache_file_name(&name)
                 && !indexed.contains(&name)
                 && !referenced.contains(&name))
-            // Icons of deleted launchers, or replaced by another image.
             || (crate::launchers::icon_file_ok(&name) && !icons.contains(&name));
         if !orphan {
             continue;
@@ -635,9 +542,6 @@ pub fn sweep_files(conn: &Connection, covers_dir: &Path) -> Result<usize> {
     Ok(removed)
 }
 
-// ---------------------------------------------------------------------------
-// Background pass
-
 #[derive(Debug, Default, PartialEq)]
 pub struct PassOutcome {
     pub cached: usize,
@@ -645,9 +549,6 @@ pub struct PassOutcome {
     pub failed: Vec<String>,
 }
 
-/// Caches every remote cover in the library. `skip` excludes URLs (e.g. after too many failed
-/// attempts); `on_batch` runs after each batch of switched games and once at the end, when
-/// anything changed. The database lock is never held across a download.
 pub async fn run_pass(
     db: &Db,
     covers_dir: &Path,
@@ -664,7 +565,6 @@ pub async fn run_pass(
         pending += restore_missing(&conn, covers_dir)?;
         for url in remote_urls(&conn, allow)? {
             if let Some(file) = existing_file(&conn, covers_dir, &url)? {
-                // Already downloaded (e.g. the remote URL was saved again): no request needed.
                 let changed = commit(&conn, &url, &file)?;
                 outcome.cached += 1;
                 outcome.games_changed += changed;
@@ -683,17 +583,14 @@ pub async fn run_pass(
         .buffer_unordered(CONCURRENCY);
     while let Some((url, result)) = downloads.next().await {
         match result {
-            Ok(file) => {
-                // Recorded only if the file is still there (a sweep may have run meanwhile).
-                match commit_present(&db.lock(), covers_dir, &url, &file)? {
-                    Some(changed) => {
-                        outcome.cached += 1;
-                        outcome.games_changed += changed;
-                        pending += changed;
-                    }
-                    None => outcome.failed.push(url),
+            Ok(file) => match commit_present(&db.lock(), covers_dir, &url, &file)? {
+                Some(changed) => {
+                    outcome.cached += 1;
+                    outcome.games_changed += changed;
+                    pending += changed;
                 }
-            }
+                None => outcome.failed.push(url),
+            },
             Err(e) => {
                 log::warn!("Could not cache a cover: {e}");
                 outcome.failed.push(url);
@@ -740,10 +637,6 @@ impl CacheState {
     }
 }
 
-/// Downloads `url` into the cache now (for a cover the user just chose), or finds it there.
-/// Nothing is recorded yet: the caller records it with [`adopt`] in the same database lock as
-/// the save, so a concurrent [`sweep`] can't remove the file in between. `None` when the URL
-/// isn't cacheable or the download failed (the background pass tries again later).
 pub async fn download_now(state: &AppState, url: &str) -> Option<String> {
     cacheable(url, is_allowed)?;
     let covers_dir = state.covers_dir();
@@ -759,9 +652,6 @@ pub async fn download_now(state: &AppState, url: &str) -> Option<String> {
         .ok()
 }
 
-/// The value to store for `url` given [`download_now`]'s result: the local file (recorded in
-/// the index) when it is still on disk, otherwise `url` itself. Call with the lock held for
-/// the save.
 pub fn adopt(
     conn: &Connection,
     covers_dir: &Path,
@@ -776,7 +666,6 @@ pub fn adopt(
     Ok(url.to_string())
 }
 
-/// [`commit`] when `file` is a cache file that is on disk; `None` (nothing changed) otherwise.
 fn commit_present(
     conn: &Connection,
     covers_dir: &Path,
@@ -806,16 +695,13 @@ pub fn needs_caching(value: Option<&str>) -> bool {
     value.is_some_and(|v| cacheable(v, is_allowed).is_some())
 }
 
-/// Removes unreferenced cache files after a cover change or removal. Never fails the caller.
 pub fn clean_up(state: &AppState) {
     if let Err(e) = sweep(&state.db.lock(), &state.covers_dir()) {
         log::warn!("Could not clean up the cover cache: {e:#}");
     }
-    // Games removed or merged may also leave screenshots behind (their own folder).
     crate::screenshots::clean_up(state);
 }
 
-/// Starts a background pass after `delay`. If one is running, it runs once more when done.
 pub fn spawn_pass(app: &AppHandle, delay: Duration) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -826,7 +712,6 @@ pub fn spawn_pass(app: &AppHandle, delay: Duration) {
     });
 }
 
-/// Start-up: cleans leftover files, then caches the library's remote covers. Never blocks.
 pub fn spawn_startup(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -853,7 +738,6 @@ async fn run_until_idle(app: &AppHandle) {
     let cache = &state.covers;
     loop {
         cache.rerun.store(true, Ordering::SeqCst);
-        // One pass at a time; a request made while one runs makes it go around once more.
         loop {
             if cache.running.swap(true, Ordering::SeqCst) {
                 return;
@@ -866,7 +750,6 @@ async fn run_until_idle(app: &AppHandle) {
                 break;
             }
         }
-        // Failed downloads: this task waits and tries again (one waiting task at most).
         let pending = failed_pending(&state);
         if pending.is_empty() || cache.retry_scheduled.swap(true, Ordering::SeqCst) {
             return;
@@ -921,7 +804,6 @@ async fn pass_once(app: &AppHandle, state: &AppState) {
             for url in &outcome.failed {
                 *attempts.entry(url.clone()).or_default() += 1;
             }
-            // Cached or no longer used: forget; still failing or given up: keep counting.
             attempts.retain(|url, n| *n >= MAX_ATTEMPTS || outcome.failed.contains(url));
             if outcome.cached > 0 || !outcome.failed.is_empty() {
                 log::info!(
@@ -936,742 +818,5 @@ async fn pass_once(app: &AppHandle, state: &AppState) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::db;
-    use crate::types::GamePatch;
-    use std::path::PathBuf;
-    use std::sync::Arc;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new() -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("game-lobby-covers-test-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    /// Test rule: plain http to 127.0.0.1 only (no real network in tests).
-    fn local(url: &Url) -> bool {
-        url.scheme() == "http" && url.host_str() == Some("127.0.0.1")
-    }
-
-    fn client(timeout: Duration) -> reqwest::Client {
-        http_client(local, timeout).unwrap()
-    }
-
-    /// A raw HTTP/1.1 response; `None` from the handler keeps the connection silent.
-    fn response(status: &str, headers: &[(&str, String)], body: &[u8]) -> Vec<u8> {
-        let mut out = format!("HTTP/1.1 {status}\r\nConnection: close\r\n");
-        for (name, value) in headers {
-            out.push_str(&format!("{name}: {value}\r\n"));
-        }
-        out.push_str("\r\n");
-        let mut out = out.into_bytes();
-        out.extend_from_slice(body);
-        out
-    }
-
-    fn ok(body: &[u8]) -> Vec<u8> {
-        response(
-            "200 OK",
-            &[("Content-Length", body.len().to_string())],
-            body,
-        )
-    }
-
-    type Handler = Arc<dyn Fn(&str, u16) -> Option<Vec<u8>> + Send + Sync>;
-
-    /// Serves `handler(path, port)` on 127.0.0.1; returns the base URL.
-    async fn serve(handler: Handler) -> String {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            loop {
-                let Ok((mut socket, _)) = listener.accept().await else {
-                    return;
-                };
-                let handler = handler.clone();
-                tokio::spawn(async move {
-                    let mut request = Vec::new();
-                    let mut buf = [0u8; 1024];
-                    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-                        match socket.read(&mut buf).await {
-                            Ok(0) | Err(_) => return,
-                            Ok(n) => request.extend_from_slice(&buf[..n]),
-                        }
-                    }
-                    let text = String::from_utf8_lossy(&request);
-                    let path = text.split_whitespace().nth(1).unwrap_or("/").to_string();
-                    match handler(&path, port) {
-                        Some(bytes) => {
-                            let _ = socket.write_all(&bytes).await;
-                            let _ = socket.shutdown().await;
-                        }
-                        None => tokio::time::sleep(Duration::from_secs(5)).await,
-                    }
-                });
-            }
-        });
-        format!("http://127.0.0.1:{port}")
-    }
-
-    fn png(width: u32, height: u32, alpha: bool) -> Vec<u8> {
-        let mut out = Vec::new();
-        let img = if alpha {
-            image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(width, height, |x, _| {
-                image::Rgba([(x % 256) as u8, 40, 90, if x % 2 == 0 { 0 } else { 255 }])
-            }))
-        } else {
-            image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(width, height, |x, y| {
-                image::Rgb([(x % 256) as u8, (y % 256) as u8, 90])
-            }))
-        };
-        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
-            .unwrap();
-        out
-    }
-
-    fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let mut out = (data.len() as u32).to_be_bytes().to_vec();
-        out.extend_from_slice(kind);
-        out.extend_from_slice(data);
-        out.extend_from_slice(&[0, 0, 0, 0]);
-        out
-    }
-
-    fn png_with(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
-        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-        for (kind, data) in chunks {
-            out.extend(chunk(kind, data));
-        }
-        out
-    }
-
-    fn webp_with(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
-        let mut body = b"WEBP".to_vec();
-        for (kind, data) in chunks {
-            body.extend_from_slice(*kind);
-            body.extend_from_slice(&(data.len() as u32).to_le_bytes());
-            body.extend_from_slice(data);
-            if data.len() % 2 == 1 {
-                body.push(0);
-            }
-        }
-        let mut out = b"RIFF".to_vec();
-        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        out.extend(body);
-        out
-    }
-
-    #[test]
-    fn sweep_keeps_igdb_images_of_cached_metadata() {
-        let dir = TempDir::new();
-        let db = Db::memory().unwrap();
-        let conn = db.lock();
-        crate::db::save_game(
-            &conn,
-            &crate::types::GamePatch {
-                title: Some("G".into()),
-                store: Some("Steam".into()),
-                ..crate::types::GamePatch::new("g")
-            },
-        )
-        .unwrap();
-        let meta = serde_json::json!({"igdbId": 1, "name": "G", "screenshots": ["s1"], "shape": crate::igdb::CACHE_SHAPE});
-        crate::db::put_metadata(
-            &conn,
-            "g",
-            &crate::db::CachedMetadata {
-                igdb_id: Some(1),
-                json: Some(meta.to_string()),
-                fetched_at: 1,
-                source: "auto".into(),
-            },
-        )
-        .unwrap();
-        let kept = "https://images.igdb.com/igdb/image/upload/t_1080p/s1.jpg";
-        let dropped = "https://images.igdb.com/igdb/image/upload/t_1080p/old.jpg";
-        for (url, body) in [(kept, b"one".as_slice()), (dropped, b"two".as_slice())] {
-            let name = file_name(url, body, "jpg");
-            std::fs::write(dir.0.join(&name), body).unwrap();
-            commit(&conn, url, &name).unwrap();
-        }
-        assert_eq!(sweep(&conn, &dir.0).unwrap(), 1);
-        assert!(lookup(&conn, kept).unwrap().is_some());
-        assert!(lookup(&conn, dropped).unwrap().is_none());
-        // Once the metadata is gone, its images go too.
-        crate::db::delete_metadata(&conn, "g").unwrap();
-        assert_eq!(sweep(&conn, &dir.0).unwrap(), 1);
-    }
-
-    #[test]
-    fn sweep_keeps_covers_of_linked_entries() {
-        let dir = TempDir::new();
-        let db = Db::memory().unwrap();
-        let conn = db.lock();
-        let mut files = Vec::new();
-        for (url, body) in [
-            ("https://cdn2.steamgriddb.com/grid/a.png", b"one".as_slice()),
-            ("https://cdn2.steamgriddb.com/grid/b.png", b"two".as_slice()),
-            (
-                "https://cdn2.steamgriddb.com/grid/c.png",
-                b"three".as_slice(),
-            ),
-        ] {
-            let name = file_name(url, body, "png");
-            std::fs::write(dir.0.join(&name), body).unwrap();
-            commit(&conn, url, &name).unwrap();
-            files.push((url, name));
-        }
-        // A linked entry's own cover and default cover (kept for unlinking) are referenced
-        // only by its link record.
-        let snapshot = serde_json::json!({
-            "title": "Entry",
-            "cover": local_value(&files[0].1),
-            "defaultCover": local_value(&files[1].1),
-        });
-        conn.execute(
-            "INSERT INTO game_links(memberId,gameId,linkedAt,snapshot) VALUES('m','g',1,?)",
-            [snapshot.to_string()],
-        )
-        .unwrap();
-        assert_eq!(sweep(&conn, &dir.0).unwrap(), 1);
-        assert!(lookup(&conn, files[0].0).unwrap().is_some());
-        assert!(lookup(&conn, files[1].0).unwrap().is_some());
-        assert!(lookup(&conn, files[2].0).unwrap().is_none());
-        assert!(dir.0.join(&files[0].1).exists() && !dir.0.join(&files[2].1).exists());
-        // Once the record is gone, its covers go too.
-        conn.execute("DELETE FROM game_links", []).unwrap();
-        assert_eq!(sweep(&conn, &dir.0).unwrap(), 2);
-    }
-
-    #[test]
-    fn only_https_covers_on_allowed_hosts_are_cached() {
-        for ok in [
-            "https://cdn2.steamgriddb.com/grid/abc.png",
-            "https://steamgriddb.com/x.jpg",
-            "https://cdn.akamai.steamstatic.com/steam/apps/400/library_600x900.jpg",
-            "https://CDN.Cloudflare.SteamStatic.com/steam/apps/400/library_600x900.jpg",
-            "https://shared.akamai.steamstatic.com/a.jpg",
-            "https://steamcdn-a.akamaihd.net/steam/apps/400/header.jpg",
-            "https://images.igdb.com/igdb/image/upload/t_screenshot_big/sc6lrc.jpg",
-        ] {
-            assert!(cacheable(ok, is_allowed).is_some(), "{ok} should be cached");
-        }
-        let long = format!("https://cdn2.steamgriddb.com/{}", "a".repeat(2100));
-        for bad in [
-            "http://cdn2.steamgriddb.com/grid/abc.png",
-            "https://cdn2.steamgriddb.com:8443/grid/abc.png",
-            "https://user:pw@cdn2.steamgriddb.com/grid/abc.png",
-            "https://cdn3.steamgriddb.com/grid/abc.png",
-            "https://evilsteamgriddb.com/x.png",
-            "https://cdn2.steamgriddb.com.evil.example/x.png",
-            "https://evil.example/?u=cdn2.steamgriddb.com",
-            "https://cdn1.epicgames.com/x.jpg",
-            "http://images.igdb.com/igdb/image/upload/t_thumb/x.jpg",
-            "https://images.igdb.com.evil.example/x.jpg",
-            "https://img.igdb.com/x.jpg",
-            "file:///C:/Windows/win.ini",
-            "lobby-cover://cache-0123456789abcdef-0123456789ab.png",
-            "C:\\covers\\a.png",
-            "",
-            long.as_str(),
-        ] {
-            assert!(
-                cacheable(bad, is_allowed).is_none(),
-                "{bad} should not be cached"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn downloads_refuse_disallowed_urls_and_redirects_to_other_hosts() {
-        let base = serve(Arc::new(|path, port| match path {
-            "/image.png" => Some(ok(&png(4, 6, false))),
-            // Same allowed host: followed.
-            "/hop" => Some(response(
-                "302 Found",
-                &[
-                    ("Location", "/image.png".into()),
-                    ("Content-Length", "0".into()),
-                ],
-                b"",
-            )),
-            // Another host (localhost is not 127.0.0.1 for the test rule): refused.
-            "/away" => Some(response(
-                "302 Found",
-                &[
-                    ("Location", format!("http://localhost:{port}/image.png")),
-                    ("Content-Length", "0".into()),
-                ],
-                b"",
-            )),
-            "/loop" => Some(response(
-                "302 Found",
-                &[("Location", "/loop".into()), ("Content-Length", "0".into())],
-                b"",
-            )),
-            _ => Some(response(
-                "404 Not Found",
-                &[("Content-Length", "0".into())],
-                b"",
-            )),
-        }))
-        .await;
-        let client = client(Duration::from_secs(5));
-        let max = MAX_IMAGE_BYTES;
-        assert!(download(&client, &format!("{base}/image.png"), local, max)
-            .await
-            .is_ok());
-        assert!(download(&client, &format!("{base}/hop"), local, max)
-            .await
-            .is_ok());
-        assert_eq!(
-            download(&client, &format!("{base}/away"), local, max).await,
-            Err(FetchError::NotAllowed)
-        );
-        assert_eq!(
-            download(&client, &format!("{base}/loop"), local, max).await,
-            Err(FetchError::NotAllowed)
-        );
-        assert_eq!(
-            download(&client, &format!("{base}/missing.png"), local, max).await,
-            Err(FetchError::Http(404))
-        );
-        // The production rule refuses plain http and unknown hosts before any request.
-        assert_eq!(
-            download(&client, &format!("{base}/image.png"), is_allowed, max).await,
-            Err(FetchError::NotAllowed)
-        );
-        assert_eq!(
-            download(&client, "not a url", local, max).await,
-            Err(FetchError::NotAllowed)
-        );
-    }
-
-    #[tokio::test]
-    async fn the_size_cap_is_enforced_while_streaming() {
-        let body = vec![7u8; 5000];
-        let declared = body.clone();
-        let base = serve(Arc::new(move |path, _| match path {
-            // No Content-Length: only the streamed size can stop it.
-            "/stream" => Some(response("200 OK", &[], &body)),
-            "/declared" => Some(ok(&declared)),
-            _ => Some(ok(&[1, 2, 3])),
-        }))
-        .await;
-        let client = client(Duration::from_secs(5));
-        for path in ["stream", "declared"] {
-            assert_eq!(
-                download(&client, &format!("{base}/{path}"), local, 1000).await,
-                Err(FetchError::TooLarge),
-                "{path}"
-            );
-            assert_eq!(
-                download(&client, &format!("{base}/{path}"), local, 5000)
-                    .await
-                    .map(|b| b.len()),
-                Ok(5000),
-                "{path}"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn a_silent_server_times_out() {
-        let base = serve(Arc::new(|_, _| None)).await;
-        let client = client(Duration::from_millis(300));
-        let result = download(&client, &format!("{base}/slow.png"), local, 1000).await;
-        assert!(matches!(result, Err(FetchError::Network(_))), "{result:?}");
-    }
-
-    #[tokio::test]
-    async fn content_is_checked_by_magic_bytes() {
-        let html = b"<!doctype html><html><body>Not an image</body></html>".to_vec();
-        let page = html.clone();
-        let base = serve(Arc::new(move |_, _| {
-            Some(response(
-                "200 OK",
-                &[
-                    ("Content-Type", "image/png".into()),
-                    ("Content-Length", page.len().to_string()),
-                ],
-                &page,
-            ))
-        }))
-        .await;
-        let dir = TempDir::new();
-        let client = client(Duration::from_secs(5));
-        let result = fetch_to_file(&client, &dir.0, &format!("{base}/cover.png"), local).await;
-        assert_eq!(result, Err(FetchError::NotImage));
-        assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0);
-
-        assert_eq!(prepare(html), Err(FetchError::NotImage));
-        assert_eq!(prepare(Vec::new()), Err(FetchError::NotImage));
-        assert_eq!(sniff(b"GIF89a\x01\0\x01\0"), Some("gif"));
-        assert_eq!(sniff(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("jpg"));
-        assert_eq!(sniff(b"<svg xmlns='http://www.w3.org/2000/svg'/>"), None);
-    }
-
-    #[test]
-    fn animations_are_detected_and_kept_byte_for_byte() {
-        let ihdr: &[u8] = &[0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
-        let apng = png_with(&[
-            (b"IHDR", ihdr),
-            (b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]),
-            (b"IDAT", &[0]),
-        ]);
-        let late = png_with(&[(b"IHDR", ihdr), (b"IDAT", &[0]), (b"acTL", &[0; 8])]);
-        assert!(is_apng(&apng));
-        assert!(!is_apng(&late), "acTL after IDAT is not an animation");
-        assert!(!is_apng(&png(3, 3, false)));
-        assert!(!is_apng(&apng[..20]), "truncated");
-        assert!(!is_apng(b"not a png"));
-
-        let animated = webp_with(&[
-            (b"VP8X", &[0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-            (b"ANIM", &[0; 6]),
-        ]);
-        let anim_only = webp_with(&[(b"ICCP", &[1, 2, 3]), (b"ANIM", &[0; 6])]);
-        let still = webp_with(&[
-            (b"VP8X", &[0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-            (b"VP8 ", &[0; 10]),
-        ]);
-        let simple = webp_with(&[(b"VP8L", &[0x2f, 0, 0, 0, 0])]);
-        assert!(is_animated_webp(&animated));
-        assert!(is_animated_webp(&anim_only));
-        assert!(!is_animated_webp(&still));
-        assert!(!is_animated_webp(&simple));
-        assert!(!is_animated_webp(&animated[..14]));
-
-        // A large animation is never re-encoded, even above the size limit.
-        let mut big_apng = apng.clone();
-        big_apng.extend(vec![0u8; SHRINK_ABOVE_BYTES + 10]);
-        assert_eq!(prepare(big_apng.clone()), Ok((big_apng, "png")));
-        assert_eq!(prepare(animated.clone()), Ok((animated, "webp")));
-        let gif = b"GIF89a\x01\0\x01\0\0\0\0;".to_vec();
-        assert_eq!(prepare(gif.clone()), Ok((gif, "gif")));
-    }
-
-    #[test]
-    fn large_static_covers_are_scaled_down_to_fit() {
-        let dims = |bytes: &[u8]| {
-            image::load_from_memory(bytes)
-                .map(|i| (i.width(), i.height()))
-                .unwrap()
-        };
-        let (bytes, ext) = prepare(png(1200, 1200, false)).unwrap();
-        assert_eq!((dims(&bytes), ext), ((600, 600), "jpg"));
-        assert_eq!(sniff(&bytes), Some("jpg"));
-
-        let (bytes, ext) = prepare(png(1000, 2000, true)).unwrap();
-        assert_eq!(
-            (dims(&bytes), ext),
-            ((450, 900), "png"),
-            "transparency keeps PNG"
-        );
-
-        let (bytes, ext) = prepare(png(1800, 900, false)).unwrap();
-        assert_eq!((dims(&bytes), ext), ((600, 300), "jpg"));
-
-        // IGDB screenshots keep up to 1080p; covers from other hosts still fit a poster card.
-        let igdb = "https://images.igdb.com/igdb/image/upload/t_1080p/abc.jpg";
-        assert_eq!(bounds_for(igdb), SCREENSHOT_BOUNDS);
-        assert_eq!(
-            bounds_for("https://cdn2.steamgriddb.com/grid/a.png"),
-            COVER_BOUNDS
-        );
-        assert_eq!(
-            bounds_for("https://images.igdb.com.evil.example/x.jpg"),
-            COVER_BOUNDS
-        );
-        let wide = png(1280, 720, false);
-        assert_eq!(
-            dims(&prepare_with(wide.clone(), SCREENSHOT_BOUNDS).unwrap().0),
-            (1280, 720)
-        );
-        let (bytes, _) = prepare_with(png(3840, 2160, false), SCREENSHOT_BOUNDS).unwrap();
-        assert_eq!(dims(&bytes), (1920, 1080));
-
-        // Within the box and small: stored as it is.
-        let small = png(300, 450, false);
-        assert_eq!(prepare(small.clone()), Ok((small, "png")));
-        let exact = png(600, 900, false);
-        assert!(exact.len() <= SHRINK_ABOVE_BYTES);
-        assert_eq!(prepare(exact.clone()), Ok((exact, "png")));
-
-        // Corrupt data that looks like a PNG is kept rather than lost.
-        let mut broken = b"\x89PNG\r\n\x1a\n".to_vec();
-        broken.extend(vec![0xAB; SHRINK_ABOVE_BYTES + 1]);
-        assert_eq!(prepare(broken.clone()), Ok((broken, "png")));
-    }
-
-    #[test]
-    fn file_names_come_only_from_hashes() {
-        let url = "https://cdn2.steamgriddb.com/grid/../../..%2F..%5Cevil/CON.png?x=/a\\b";
-        let name = file_name(url, b"content", "png");
-        assert!(is_cache_file_name(&name), "{name}");
-        assert!(!name.contains(['/', '\\', ':']) && !name.contains(".."));
-        assert!(crate::validation::lobby_cover_name(&local_value(&name)).is_some());
-        assert_eq!(name, file_name(url, b"content", "png"), "stable");
-        assert_ne!(
-            name,
-            file_name(url, b"other", "png"),
-            "new content, new name"
-        );
-        assert_ne!(
-            name,
-            file_name("https://cdn2.steamgriddb.com/b.png", b"content", "png")
-        );
-
-        let dir = TempDir::new();
-        let covers = dir.0.join("covers");
-        write_file(&covers, &name, b"one").unwrap();
-        assert_eq!(std::fs::read(covers.join(&name)).unwrap(), b"one");
-        // Same name = same content: the existing file is kept.
-        write_file(&covers, &name, b"one").unwrap();
-        for bad in [
-            "../escape.png",
-            "..\\escape.png",
-            "C:\\escape.png",
-            "/abs/cache-0123456789abcdef-0123456789ab.png",
-            "cache-0123456789abcdef-0123456789ab.png/../../x.png",
-            "custom-1.png",
-            "cache-0123456789abcdef-0123456789ab.exe",
-        ] {
-            assert!(write_file(&covers, bad, b"x").is_err(), "{bad}");
-        }
-        assert!(!dir.0.join("escape.png").exists());
-        let entries: Vec<_> = std::fs::read_dir(&covers)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(entries, [name], "no temporary files left behind");
-    }
-
-    fn game(db: &Db, id: &str, cover: Option<&str>, default_cover: Option<&str>) {
-        db::save_game(
-            &db.lock(),
-            &GamePatch {
-                title: Some(id.into()),
-                cover: cover.map(str::to_owned),
-                default_cover: default_cover.map(str::to_owned),
-                ..GamePatch::new(id)
-            },
-        )
-        .unwrap();
-    }
-
-    fn covers_of(db: &Db, id: &str) -> (Option<String>, Option<String>) {
-        let g = db::get_game(&db.lock(), id).unwrap().unwrap();
-        (g.cover, g.default_cover)
-    }
-
-    #[tokio::test]
-    async fn the_pass_caches_remote_covers_and_keeps_failures_remote() {
-        let image = png(4, 6, false);
-        let served = image.clone();
-        let base = serve(Arc::new(move |path, _| match path {
-            "/a.png" | "/b.png" => Some(ok(&served)),
-            _ => Some(response("500 Oops", &[("Content-Length", "0".into())], b"")),
-        }))
-        .await;
-        let (a, b, broken) = (
-            format!("{base}/a.png"),
-            format!("{base}/b.png"),
-            format!("{base}/broken.png"),
-        );
-        let custom = "lobby-cover://steam_400-1b2c.png";
-        let foreign = "https://cdn1.epicgames.com/x.jpg";
-        let db = Db::memory().unwrap();
-        game(&db, "store", Some(&a), Some(&a));
-        game(&db, "chosen", Some(&b), Some(&a));
-        game(&db, "custom", Some(custom), Some(&a));
-        game(&db, "broken", Some(&broken), Some(&broken));
-        game(&db, "foreign", Some(foreign), None);
-        game(&db, "skipped", Some(&format!("{base}/skip.png")), None);
-        game(&db, "none", None, None);
-
-        let dir = TempDir::new();
-        let client = client(Duration::from_secs(5));
-        let mut batches = 0;
-        let skip = |url: &str| url.ends_with("/skip.png");
-        let outcome = run_pass(&db, &dir.0, &client, local, &skip, &mut || batches += 1)
-            .await
-            .unwrap();
-        assert_eq!(outcome.cached, 2);
-        assert_eq!(outcome.failed, std::slice::from_ref(&broken));
-        assert!(batches >= 1, "the library is told about the new covers");
-
-        let (cover, default_cover) = covers_of(&db, "store");
-        let cover = cover.unwrap();
-        assert!(cover.starts_with("lobby-cover://cache-"), "{cover}");
-        assert_eq!(
-            Some(&cover),
-            default_cover.as_ref(),
-            "not customized: still equal"
-        );
-        let file = cover.strip_prefix(LOBBY_COVER_PREFIX).unwrap();
-        assert_eq!(std::fs::read(dir.0.join(file)).unwrap(), image);
-
-        let (chosen, chosen_default) = covers_of(&db, "chosen");
-        assert_ne!(chosen, chosen_default, "still customized");
-        assert_eq!(chosen_default.as_ref(), Some(&cover));
-        assert!(chosen.unwrap().starts_with("lobby-cover://cache-"));
-        assert_eq!(
-            covers_of(&db, "custom"),
-            (Some(custom.into()), Some(cover.clone()))
-        );
-        assert_eq!(
-            covers_of(&db, "broken"),
-            (Some(broken.clone()), Some(broken))
-        );
-        assert_eq!(covers_of(&db, "foreign"), (Some(foreign.into()), None));
-        assert_eq!(
-            covers_of(&db, "skipped").0,
-            Some(format!("{base}/skip.png"))
-        );
-        assert_eq!(covers_of(&db, "none"), (None, None));
-        {
-            let conn = db.lock();
-            assert_eq!(source_of(&conn, &cover).unwrap(), a);
-            assert_eq!(source_of(&conn, custom).unwrap(), custom);
-            assert_eq!(source_of(&conn, foreign).unwrap(), foreign);
-        }
-
-        // Reset to default (cover = defaultCover) uses the cached file; the replaced cache
-        // file is cleaned up, and nothing is downloaded again.
-        game(&db, "chosen", chosen_default.as_deref(), None);
-        assert_eq!(sweep(&db.lock(), &dir.0).unwrap(), 1);
-        // The same remote URL saved again maps straight to the file on disk.
-        game(&db, "none", Some(&a), None);
-        let mut again = 0;
-        let outcome = run_pass(&db, &dir.0, &client, local, &|_| true, &mut || again += 1)
-            .await
-            .unwrap();
-        assert_eq!((outcome.cached, again), (1, 1));
-        assert_eq!(covers_of(&db, "none").0, Some(cover));
-    }
-
-    #[test]
-    fn chosen_covers_are_adopted_only_while_their_file_exists() {
-        let dir = TempDir::new();
-        let db = Db::memory().unwrap();
-        let url = "https://cdn2.steamgriddb.com/grid/a.png";
-        let name = file_name(url, b"x", "png");
-        let local = local_value(&name);
-        game(&db, "g", Some(url), Some(url));
-        {
-            let conn = db.lock();
-            assert_eq!(
-                adopt(&conn, &dir.0, url, Some(&name)).unwrap(),
-                url,
-                "no file"
-            );
-            assert_eq!(adopt(&conn, &dir.0, url, Some("../a.png")).unwrap(), url);
-            assert_eq!(adopt(&conn, &dir.0, url, None).unwrap(), url);
-            assert_eq!(lookup(&conn, url).unwrap(), None);
-            std::fs::write(dir.0.join(&name), b"x").unwrap();
-            assert_eq!(adopt(&conn, &dir.0, url, Some(&name)).unwrap(), local);
-        }
-        assert_eq!(covers_of(&db, "g"), (Some(local.clone()), Some(local)));
-        // The file vanished: the game goes back to its original URL, to be downloaded again.
-        std::fs::remove_file(dir.0.join(&name)).unwrap();
-        assert_eq!(restore_missing(&db.lock(), &dir.0).unwrap(), 1);
-        assert_eq!(covers_of(&db, "g"), (Some(url.into()), Some(url.into())));
-        assert_eq!(lookup(&db.lock(), url).unwrap(), None);
-    }
-
-    #[test]
-    fn orphan_cleanup_only_removes_unreferenced_cache_files() {
-        let dir = TempDir::new();
-        let db = Db::memory().unwrap();
-        let write = |name: &str| std::fs::write(dir.0.join(name), b"x").unwrap();
-        let used = file_name("https://cdn2.steamgriddb.com/used.png", b"1", "png");
-        let unused = file_name("https://cdn2.steamgriddb.com/unused.png", b"2", "png");
-        let page = file_name("https://cdn2.steamgriddb.com/page.png", b"3", "png");
-        // User uploads: one in use, one no longer referenced; neither is ever deleted.
-        let (upload, old_upload) = ("custom_abc-1f2e.png", "custom_abc-0000.png");
-        for name in [&used, &unused, &page, upload, old_upload] {
-            write(name);
-        }
-        game(
-            &db,
-            "a",
-            Some(&local_value(&used)),
-            Some(&local_value(&used)),
-        );
-        game(&db, "b", Some(&format!("lobby-cover://{upload}")), None);
-        {
-            let conn = db.lock();
-            commit(&conn, "https://cdn2.steamgriddb.com/used.png", &used).unwrap();
-            commit(&conn, "https://cdn2.steamgriddb.com/unused.png", &unused).unwrap();
-            commit(&conn, "https://cdn2.steamgriddb.com/page.png", &page).unwrap();
-            // Referenced from a game page customization only.
-            conn.execute(
-                "INSERT INTO game_page_custom(gameId,hero,updatedAt) VALUES('a',?,0)",
-                [local_value(&page)],
-            )
-            .unwrap();
-            // A row whose name is not a cache file name is dropped, but the file stays.
-            conn.execute(
-                "INSERT INTO cover_cache(url,file,fetchedAt) VALUES('https://cdn2.steamgriddb.com/x.png',?,0)",
-                [old_upload],
-            )
-            .unwrap();
-            assert_eq!(sweep(&conn, &dir.0).unwrap(), 1);
-        }
-        for name in [&used, &page, upload, old_upload] {
-            assert!(dir.0.join(name).exists(), "{name} must be kept");
-        }
-        assert!(!dir.0.join(&unused).exists());
-        let conn = db.lock();
-        assert_eq!(
-            lookup(&conn, "https://cdn2.steamgriddb.com/unused.png").unwrap(),
-            None
-        );
-        assert_eq!(
-            lookup(&conn, "https://cdn2.steamgriddb.com/used.png").unwrap(),
-            Some(used.clone())
-        );
-
-        // Removing the game frees its file.
-        db::remove_game(&conn, "a").unwrap();
-        conn.execute("DELETE FROM game_page_custom", []).unwrap();
-        assert_eq!(sweep(&conn, &dir.0).unwrap(), 2);
-        assert!(dir.0.join(upload).exists() && dir.0.join(old_upload).exists());
-
-        // Start-up file sweep: old untracked cache files and temporary files go; recent ones,
-        // and anything that isn't a cache name, stay.
-        let stray = file_name("https://cdn2.steamgriddb.com/stray.png", b"4", "png");
-        let fresh = file_name("https://cdn2.steamgriddb.com/fresh.png", b"5", "png");
-        let temp = format!("{stray}.{}.tmp", uuid::Uuid::new_v4());
-        for name in [&stray, &fresh, &temp] {
-            write(name);
-        }
-        let old = SystemTime::now() - Duration::from_secs(3600);
-        for name in [&stray, &temp, &old_upload.to_string()] {
-            std::fs::File::options()
-                .write(true)
-                .open(dir.0.join(name))
-                .unwrap()
-                .set_modified(old)
-                .unwrap();
-        }
-        assert_eq!(sweep_files(&conn, &dir.0).unwrap(), 2);
-        assert!(!dir.0.join(&stray).exists() && !dir.0.join(&temp).exists());
-        assert!(dir.0.join(&fresh).exists());
-        assert!(dir.0.join(upload).exists() && dir.0.join(old_upload).exists());
-    }
-}
+#[path = "covercache.tests.rs"]
+mod tests;

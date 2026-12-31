@@ -1,12 +1,6 @@
-//! Scan review items (`scan_review`): things a scan found but would not decide on its own.
-//!
-//! Kinds: `duplicate` (same title and system in different files), `ambiguous-exe` (a PC game
-//! folder without one clear executable), `unsupported` (a folder or game folder that couldn't
-//! be used), `unreadable` (a folder that couldn't be read) and `shortcut` (a shortcut that
-//! must be confirmed before it is added). Each item has a stable `key`
-//! built from what it is about, so rescans update the same item instead of adding another,
-//! and a resolved item stays resolved. Open items a successful rescan no longer produces are
-//! removed.
+// Scan review items (`scan_review`): things a scan found but would not decide on its own.
+// Each item has a stable `key` built from what it is about, so rescans update the same item and a
+// resolved item stays resolved; open items a successful rescan no longer produces are removed.
 
 use crate::types::now_ms;
 use anyhow::Result;
@@ -19,11 +13,7 @@ pub const DUPLICATE: &str = "duplicate";
 pub const AMBIGUOUS_EXE: &str = "ambiguous-exe";
 pub const UNSUPPORTED: &str = "unsupported";
 pub const UNREADABLE: &str = "unreadable";
-/// A `.lnk` with arguments (or a target that isn't a plain `.exe`): shown with its target
-/// and arguments, added only once the user confirms exactly those.
 pub const SHORTCUT: &str = "shortcut";
-/// A ROM in a launcher's games folder whose extension several systems share, and no single
-/// emulator runs: the user picks the emulator from the profiles listed.
 pub const UNCERTAIN_ROM: &str = "uncertain-rom";
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -31,7 +21,6 @@ pub const UNCERTAIN_ROM: &str = "uncertain-rom";
 pub struct ReviewItem {
     pub id: String,
     pub kind: String,
-    /// `"open"` or `"resolved"`.
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolution: Option<String>,
@@ -83,8 +72,6 @@ pub fn upsert(
     Ok(())
 }
 
-/// Removes open items of `kinds` (for `root_id`, or root-less items with `None`) whose key
-/// isn't in `keep`.
 pub fn prune(
     conn: &Connection,
     root_id: Option<&str>,

@@ -1,4 +1,4 @@
-//! Data shapes shared with the renderer. Field names match `src/shared/types.ts`.
+// Data shapes shared with the renderer. Field names match `src/shared/types.ts`.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -18,7 +18,6 @@ pub const STORES: [&str; 12] = [
     "Custom",
 ];
 
-/// Lenient integer handling: older libraries and backups may contain floats.
 pub mod num {
     use serde::{Deserialize, Deserializer};
 
@@ -68,33 +67,14 @@ pub struct GameRoute {
         deserialize_with = "num::opt"
     )]
     pub last_played: Option<i64>,
-    /// Emulator profile assigned to a ROM route (`sourceId` `rom`). `None` = automatic: the
-    /// best enabled profile for `system` is used at launch (and stored by the next scan).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emulator_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
-    /// A label only: the custom launcher (`launchers::CustomLauncher::id`) whose games folder a
-    /// scan found this local or ROM route in, so "Play from" shows the launcher's name. It never
-    /// changes what runs (the route launches like any local or ROM route). Set only by Rust
-    /// (scans, review resolutions, backups); the renderer can't add or change it
-    /// (`validation::check_renderer_routes`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launcher_id: Option<String>,
-    /// Added from the game page (`launchers_assign`). On a `launcher:<id>` route: the route was
-    /// made from another of the game's routes (its target is that route's file, folder or
-    /// store id). On any other route: its `launcherId` label was set there (a launcher without
-    /// a program). Unassigning removes exactly that route or label, and scans keep both. Set
-    /// only by Rust; the renderer can't add, change or remove it
-    /// (`validation::check_renderer_routes`). Older builds ignore it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assigned: Option<bool>,
-    /// The route's own name ("Java Edition"), shown after the store or launcher under "Play
-    /// from" and Stores. Display only: it is never part of what a launch runs, never part of the
-    /// route's launch identity (`validation::launch_identity`) and never part of `db::route_identity`,
-    /// so renaming can't change or unlock anything. Always plain text, at most
-    /// [`crate::links::MAX_ROUTE_NAME`] characters (`validation::route_name`). Older builds ignore
-    /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
@@ -238,14 +218,10 @@ pub struct Settings {
     pub theme_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme_name: Option<String>,
-    /// Fetch missing covers from SteamGridDB after each library scan (when a key is set).
     #[serde(default = "default_true")]
     pub steam_grid_db_auto_fetch: bool,
-    /// Library hides games without an installed route (renderer-only filter).
     #[serde(default = "default_true")]
     pub show_only_installed: bool,
-    /// SteamGridDB grid styles to request; empty means any style. Values are limited to
-    /// [`STEAM_GRID_DB_STYLES`] by `validation::settings_patch`.
     #[serde(default)]
     pub steam_grid_db_styles: Vec<String>,
     #[serde(default)]
@@ -254,38 +230,30 @@ pub struct Settings {
     pub steam_grid_db_nsfw: bool,
     #[serde(default)]
     pub steam_grid_db_humor: bool,
-    /// With `tracking` on, also detect and track installed games started outside GameLobbies
-    /// (Steam, Epic, desktop shortcuts). Off = only games launched from GameLobbies are tracked.
     #[serde(default = "default_true")]
     pub detect_external_launches: bool,
-    /// Games that are never detected or tracked (launching them only sets `lastPlayed`).
-    /// Limits are enforced by `validation::settings_patch`.
+    #[serde(default = "default_true")]
+    pub suggest_unknown_games: bool,
     #[serde(default)]
     pub tracking_excluded_game_ids: Vec<String>,
-    /// Check for a new GameLobbies release shortly after startup, at most once a day. Updates are
-    /// never installed without the user's click. Stored settings without it default to on.
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
     #[serde(default)]
     pub disabled_stores: Vec<String>,
-    /// Minimize GameLobbies when a game is started from it. Stored settings without it default to on.
     #[serde(default = "default_true")]
     pub minimize_on_launch: bool,
     #[serde(default)]
     pub launch_on_boot: bool,
     #[serde(default)]
     pub minimize_to_tray: bool,
-    /// The main window's close button hides it to the tray icon instead of exiting (see the tray module).
     #[serde(default)]
     pub close_to_tray: bool,
-    /// Motion in the interface: "full" (always animate), "system" (follow Windows' animation setting), "reduced" (short
-    /// fades only) or "off" (no animation). Stored settings without it follow Windows.
     #[serde(default = "default_motion")]
     pub motion: String,
-    /// The built-in Wikidata / Wikipedia / Wikimedia Commons provider (no key needed). Stored
-    /// settings without it default to on.
     #[serde(default = "default_true")]
     pub wikimedia_enabled: bool,
+    #[serde(default = "default_true")]
+    pub achievement_notifications: bool,
 }
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
@@ -319,6 +287,7 @@ impl Default for Settings {
             steam_grid_db_nsfw: false,
             steam_grid_db_humor: false,
             detect_external_launches: true,
+            suggest_unknown_games: true,
             tracking_excluded_game_ids: Vec::new(),
             auto_check_updates: true,
             disabled_stores: Vec::new(),
@@ -328,6 +297,7 @@ impl Default for Settings {
             close_to_tray: false,
             motion: default_motion(),
             wikimedia_enabled: true,
+            achievement_notifications: true,
         }
     }
 }
@@ -345,21 +315,16 @@ pub struct EmulatorProfile {
     pub extensions: Vec<String>,
     #[serde(default)]
     pub systems: Vec<String>,
-    /// Disabled profiles are never picked automatically and refuse to launch.
     #[serde(default = "default_true")]
     pub enabled: bool,
-    /// `"discovered"` (found in an emulator folder) or `"manual"`.
     #[serde(default = "manual_source")]
     pub source: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detected_as: Option<String>,
     #[serde(default = "default_true")]
     pub available: bool,
-    /// Output only: the catalog's default arguments still need editing (RetroArch's core).
     #[serde(default)]
     pub needs_configuration: bool,
-    /// When the profile was first stored (ms epoch; 0 for profiles from before this field).
-    /// Older profiles win ties when a default emulator is picked. Kept from backups.
     #[serde(default)]
     pub added_at: i64,
 }
@@ -380,13 +345,9 @@ pub struct PluginManifest {
     pub manifest_folder: Option<String>,
 }
 
-/// Non-secret library connection values stored in `library_connections` (key `main`).
-/// Older versions also stored `steamId` and `legendaryPath` here; those are ignored when
-/// read and removed by the database migration.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionValues {
-    /// A GOG Galaxy database chosen in an older version; empty = auto-detect.
     #[serde(default)]
     pub gog_database_path: String,
 }
@@ -409,7 +370,6 @@ pub struct StoreStatus {
     pub id: String,
     pub name: String,
     pub enabled: bool,
-    /// Games found by the last scan of this store; `None` before the first scan.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub found: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -439,7 +399,6 @@ pub struct LibraryStats {
     pub errors: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scanned_at: Option<i64>,
-    /// Result of the library folder (emulator/ROM/PC) part of the scan, when roots exist.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local: Option<crate::local::ScanSummary>,
 }
@@ -451,51 +410,44 @@ pub struct Backup {
     pub settings: Option<Settings>,
     #[serde(default)]
     pub emulators: Option<Vec<EmulatorProfile>>,
-    /// Per-game page customization. Optional: older backups don't have it.
     #[serde(
         default,
         rename = "gamePageCustom",
         skip_serializing_if = "Option::is_none"
     )]
     pub game_page_custom: Option<Vec<GamePageCustomEntry>>,
-    /// Personal scores, notes, memories and controller details. Optional: older backups
-    /// don't have it.
     #[serde(default, rename = "gameNotes", skip_serializing_if = "Option::is_none")]
     pub game_notes: Option<crate::notes::NotesBackup>,
-    /// "Recently added" flags (when each game was first discovered, and whether it was seen).
-    /// Optional: older backups don't have it.
     #[serde(default, rename = "gameAdded", skip_serializing_if = "Option::is_none")]
     pub game_added: Option<Vec<crate::storage::GameAddedEntry>>,
-    /// Finished play sessions with their journal. Optional: older backups don't have it.
     #[serde(
         default,
         rename = "playSessions",
         skip_serializing_if = "Option::is_none"
     )]
     pub play_sessions: Option<Vec<crate::sessions::SessionBackup>>,
-    /// Custom launchers. Optional: older backups don't have it.
     #[serde(
         default,
         rename = "customLaunchers",
         skip_serializing_if = "Option::is_none"
     )]
     pub launchers: Option<Vec<crate::launchers::CustomLauncher>>,
-    /// What each linked entry brought into its game, so it can be unlinked after a restore
-    /// (`links`). Optional: older backups don't have it (and older builds refuse it).
     #[serde(default, rename = "gameLinks", skip_serializing_if = "Option::is_none")]
     pub game_links: Option<Vec<crate::links::LinkRecord>>,
-    /// The Steam app a game's achievements are read from, where the user chose it
-    /// (`achievements`). Optional: older backups don't have it. The cached achievements
-    /// themselves are never backed up.
     #[serde(
         default,
         rename = "gameAchievementSources",
         skip_serializing_if = "Option::is_none"
     )]
     pub game_achievement_sources: Option<Vec<crate::achievements::SourceBackup>>,
+    #[serde(
+        default,
+        rename = "retroMatches",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub retro_matches: Option<Vec<crate::achievements::retro_db::MatchBackup>>,
 }
 
-/// One stored play session (`tracking_sessions`). `ended_at` is absent while it is in progress.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaySession {
@@ -504,11 +456,9 @@ pub struct PlaySession {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<i64>,
     pub seconds: i64,
-    /// `"launch"` or `"detected"`.
     pub source: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub edited: bool,
-    /// Ended by a crash or shutdown; the end is the last time the game was seen running.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub interrupted: bool,
 }
@@ -523,8 +473,6 @@ pub struct PlayStats {
     pub first_played: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_played: Option<i64>,
-    /// Set when a store reports time for the game: `total_seconds` and `last_played` already
-    /// count it (larger figure, newer date); the sessions and `first_played` stay tracked-only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store: Option<crate::stats::StoreTime>,
 }
@@ -534,8 +482,6 @@ pub struct GameArt {
     pub hero: Vec<String>,
     pub logo: Vec<String>,
     pub custom: GamePageCustom,
-    /// Licence and credit of every Wikimedia Commons image in `hero`/`logo`, by the value
-    /// listed there (`display`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub credits: Vec<crate::wikimedia::ImageCredit>,
 }
@@ -580,8 +526,6 @@ pub fn valid_logo_scale(scale: f64) -> bool {
     scale.is_finite() && (LOGO_SCALE_MIN..=LOGO_SCALE_MAX).contains(&scale)
 }
 
-/// A game's page customization (table `game_page_custom`). `hero` / `logo` are a SteamGridDB
-/// https URL or a `lobby-cover://<name>` file; `None` = the default art.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GamePageCustom {
@@ -610,7 +554,6 @@ impl GamePageCustom {
     }
 }
 
-/// One game's customization in a backup file.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GamePageCustomEntry {
@@ -657,7 +600,6 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// JavaScript-style truthiness for optional strings: `None` and `""` are both empty.
 pub fn non_empty(value: &Option<String>) -> Option<&str> {
     value.as_deref().filter(|s| !s.is_empty())
 }

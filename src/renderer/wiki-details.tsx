@@ -9,7 +9,6 @@ import { creditText } from '../shared/about'
 
 export const emptyWikiView: WikiView = { enabled: false, pending: false, checked: false, candidates: [], logos: [], covers: [] }
 
-/** Cached Wikimedia data for a game, updated when a background lookup stores new data. */
 export function useWikimedia(gameId: string) {
   const [view, setView] = useState<WikiView>(emptyWikiView)
   useEffect(() => {
@@ -27,7 +26,6 @@ export function useWikimedia(gameId: string) {
   return { view, setView }
 }
 
-/** "Logo: Valve, Public domain via Wikimedia Commons", linking to the file page and the licence. */
 export function ImageCredit({ image, className }: { image: WikiImage; className?: string }) {
   return <span className={'wiki-credit' + (className ? ' ' + className : '')} title={image.restrictions ? 'Restrictions: ' + image.restrictions : undefined}>
     <a className="external-link" href={image.sourcePage}>{creditText(image)}</a>
@@ -35,14 +33,12 @@ export function ImageCredit({ image, className }: { image: WikiImage; className?
   </span>
 }
 
-/** "From Wikipedia · <article> · CC BY-SA 4.0", shown under a Wikipedia description. */
 export function WikipediaCredit({ url, title, licence }: { url?: string; title?: string; licence?: { name: string; url: string } }) {
   return <span className="wiki-credit">From Wikipedia{url && <> · <a className="external-link" href={url}>{title ? '“' + title + '”' : 'Article'}</a></>}{licence && <> · <a className="external-link" href={licence.url}>{licence.name}</a></>}</span>
 }
 
 const candidateLine = (c: WikiCandidate) => [c.description, c.year ? String(c.year) : ''].filter(Boolean).join(' · ') || c.qid
 
-/** "Find on Wikidata": the ambiguous candidates first, then a search; the user's pick is kept. */
 export function WikiPicker({ game, view, onClose, onChosen }: { game: Game; view: WikiView; onClose(): void; onChosen(view: WikiView): void }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<WikiCandidate[] | null>(view.status === 'ambiguous' && view.candidates.length ? view.candidates : null)
@@ -56,7 +52,6 @@ export function WikiPicker({ game, view, onClose, onChosen }: { game: Game; view
   }, [game.id])
   useEffect(() => { if (view.enabled && results === null) void run() }, [run, view.enabled]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    // Capture phase so the page-level Escape (back to library) does not also fire.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopImmediatePropagation(); event.preventDefault()

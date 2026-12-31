@@ -1,21 +1,13 @@
-//! Everything GOG specific about achievements: the one request, its parsing and its refresh.
-//!
-//! `https://gameplay.gog.com/clients/<product id>/users/<user id>/achievements`, read with the
-//! access token of the GOG sign-in ([`crate::accounts::stores::gog_client`]), answers with the
-//! list, the player's unlocks and the global percentages together. GOG doesn't document it; it is
-//! what Playnite's GOG plugins read. GameLobbies only reads: it never asks for a game's own
-//! client token, which could also change achievements.
-//!
-//! - **Which game.** The GOG product id of the game's GOG route ([`product_id`]).
-//! - **Failures.** GOG answers a bad sign-in and a refused game alike (401 or 403). A refusal is
-//!   checked against the account's own page: when the sign-in still works, only this game is
-//!   unavailable; otherwise the user has to sign in again.
-//! - **Bookkeeping** (freshness, pauses, the account generation) is an [`AchievementsState`] of
-//!   its own, so a GOG problem never holds back Steam and the other way round.
+// GOG specific achievements: the one undocumented request (what Playnite's plugins read), its
+// parsing and its refresh. Read only, with the account's access token; never ask for a game's own
+// client token (it could change achievements). A 401 or 403 is checked against the account's own
+// page: still signed in means only this game is unavailable. Own `AchievementsState`, so GOG
+// problems never hold back Steam.
 
 use super::{
-    load_cache, store_definitions, store_percents, store_progress, AchievementsState, AppKey,
-    Definition, Mode, Origin, Percents, Plan, Source, Unlock,
+    load_cache, notices, retro_db, store_definitions, store_percents, store_progress,
+    AchievementsState, AppKey, Definition, Mode, Origin, PendingNotices, Percents, Plan, Provider,
+    Source, Unlock,
 };
 use crate::accounts::gog::Endpoints;
 use crate::accounts::http::{clean_name, FetchError, StoreHttp};
@@ -31,16 +23,13 @@ const MAX_PAGES: usize = 20;
 const MAX_DESCRIPTION_CHARS: usize = 500;
 const MAX_URL_CHARS: usize = 512;
 const MAX_PAGE_TOKEN: usize = 1024;
-/// 2000-01-01: an earlier unlock time is not an unlock time.
 const MIN_UNLOCK_MS: i64 = 946_684_800_000;
-/// An unlock time further ahead than this (a day) is not believable.
 const MAX_FUTURE_MS: i64 = 86_400_000;
 
 pub fn valid_product_id(id: &str) -> bool {
     (1..=20).contains(&id.len()) && !id.starts_with('0') && id.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// The product id of the game's first GOG route (Galaxy's scan or the GOG account).
 pub fn product_id(game: &Game) -> Option<&str> {
     game.routes
         .iter()
@@ -49,13 +38,11 @@ pub fn product_id(game: &Game) -> Option<&str> {
         .find(|id| valid_product_id(id))
 }
 
-/// A signed-in GOG client. The token is inside `http` and never shown.
 pub struct Client {
     pub http: StoreHttp,
     pub user_id: String,
 }
 
-/// What one answer holds.
 #[derive(Debug, Default, PartialEq)]
 pub struct Answer {
     pub definitions: Vec<Definition>,
@@ -63,7 +50,6 @@ pub struct Answer {
     pub percents: Percents,
 }
 
-/// `2019-05-12T18:03:22+0000` (also with a fraction, `Z` or `+00:00`) in ms.
 fn parse_time(text: &str) -> Option<i64> {
     let (stamp, rest) = (text.get(..19)?, text.get(19..)?);
     if !stamp.is_ascii() || !rest.is_ascii() {
@@ -92,13 +78,11 @@ fn parse_time(text: &str) -> Option<i64> {
     Some(crate::taken::parse_iso_utc(stamp)? - offset_minutes * 60_000)
 }
 
-/// An icon address, or `None`: https, one of GOG's image hosts, no user info and no port.
 fn clean_icon(raw: &str) -> Option<String> {
     if raw.len() > MAX_URL_CHARS {
         return None;
     }
     let raw = raw.trim();
-    // GOG sometimes leaves the scheme out.
     let url = match raw.strip_prefix("//") {
         Some(rest) => url::Url::parse(&format!("https://{rest}")),
         None => url::Url::parse(raw),
@@ -116,8 +100,6 @@ fn clean_icon(raw: &str) -> Option<String> {
     .then(|| url.to_string())
 }
 
-/// One page of the list: what it holds (of `listed` entries), how many there are in all, and the
-/// next page's token.
 struct Page {
     answer: Answer,
     listed: usize,
@@ -192,7 +174,6 @@ fn parse_page(body: &[u8], now_ms: i64) -> Result<Page, FetchError> {
     })
 }
 
-/// The achievements of one game. An empty list: GOG has none for it.
 pub async fn fetch(
     client: &Client,
     endpoints: &Endpoints,
@@ -222,7 +203,6 @@ pub async fn fetch(
             Ok(body) => body,
             Err(FetchError::Status(404)) if token.is_none() => return Ok(all),
             Err(FetchError::Rejected) => {
-                // The sign-in, or only this game? The account's own page tells.
                 crate::accounts::gog::probe(&client.http, endpoints).await?;
                 return Err(FetchError::Status(403));
             }
@@ -266,7 +246,6 @@ pub async fn fetch(
     Ok(all)
 }
 
-/// What a refresh needs besides the game.
 pub struct Ctx<'a> {
     pub db: &'a Db,
     pub state: &'a AchievementsState,
@@ -274,9 +253,6 @@ pub struct Ctx<'a> {
     pub clock: &'a (dyn Fn() -> i64 + Send + Sync),
 }
 
-/// [`super::refresh`] for GOG: one request brings everything, stored together. `connect` gives
-/// the signed-in client (`None`: no usable sign-in); it is only called when a request is due.
-/// Returns whether a request was tried. GOG problems are remembered for the view.
 pub async fn refresh<F, Fut>(ctx: &Ctx<'_>, source: &Source, connect: F, mode: Mode) -> Result<bool>
 where
     F: FnOnce() -> Fut,
@@ -285,7 +261,6 @@ where
     let app = AppKey::of(source);
     let ext = source.external_id.as_str();
     let _slot = ctx.state.lock_app(&app).await;
-    // Before the sign-in is read: an account change in between drops what this fetch learns.
     let epoch = ctx.state.epoch();
     let generation = ctx.state.generation();
     let cache = load_cache(&ctx.db.lock(), source.provider, ext)?;
@@ -293,9 +268,13 @@ where
     if plan == Plan::default() {
         return Ok(false);
     }
+    let mut user_id = None;
     let answer = match connect().await {
         Ok(None) => return Ok(false),
-        Ok(Some(client)) => fetch(&client, ctx.endpoints, ext, (ctx.clock)()).await,
+        Ok(Some(client)) => {
+            user_id = Some(client.user_id.clone());
+            fetch(&client, ctx.endpoints, ext, (ctx.clock)()).await
+        }
         Err(e) => Err(e),
     };
     let had_list = cache.definitions.as_ref().is_some_and(|d| !d.is_empty());
@@ -324,6 +303,20 @@ where
                 store_percents(&tx, source.provider, ext, &answer.percents, now)?;
             }
             tx.commit()?;
+            let candidates = notices::steam_candidates(
+                cache.progress.as_ref(),
+                cache.origin,
+                Origin::Account,
+                &answer.unlocks,
+                &answer.definitions,
+            );
+            if let (true, false, Some(user_id)) = (stored, candidates.is_empty(), user_id) {
+                ctx.state.push_pending(PendingNotices {
+                    external_id: ext.to_string(),
+                    account: retro_db::account_tag(Provider::Gog, &user_id),
+                    candidates,
+                });
+            }
             ctx.state.record_success(epoch, &app);
         }
         Err(e) => ctx.state.record_failure(epoch, &app, &e, (ctx.clock)()),
@@ -332,327 +325,5 @@ where
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::{account_changed, build_view, resolve_source, Cache, ProblemKind, Provider};
-    use super::*;
-    use crate::accounts::http::tests::{ok, store_server};
-    use crate::types::GameRoute;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    const T0: i64 = 1_800_000_000_000;
-    const PATH: &str = "/gameplay/clients/1207658924/users/42/achievements";
-    const LIST: &str = r#"{"total_count":3,"limit":1000,"page_token":"x","achievements_mode":"all_visible","items":[
-        {"achievement_id":"1","achievement_key":"FIRST","name":"First","description":"Do it.","image_url_unlocked":"https://images.gog.com/a.jpg","image_url_locked":"https://evil.example/b.jpg","visible":true,"date_unlocked":"2019-05-12T18:03:22+0000","rarity":50.5},
-        {"achievement_id":"2","achievement_key":"SECRET","name":"Secret","description":"","visible":false,"date_unlocked":null,"rarity":1.2},
-        {"achievement_id":"3","achievement_key":"FIRST","name":"Again","visible":true,"date_unlocked":null,"rarity":2}]}"#;
-
-    fn source() -> Source {
-        Source {
-            provider: Provider::Gog,
-            external_id: "1207658924".into(),
-            manual: false,
-        }
-    }
-
-    fn client() -> Client {
-        Client {
-            http: StoreHttp::local(Default::default()).with_bearer("ACCESSaccess0123456789"),
-            user_id: "42".into(),
-        }
-    }
-
-    fn route(source: &str, id: &str) -> GameRoute {
-        GameRoute {
-            source_id: source.into(),
-            store: "GOG".into(),
-            app_id: Some(id.into()),
-            launch_target: "x".into(),
-            ..Default::default()
-        }
-    }
-
-    fn reply(code: u16) -> String {
-        format!("HTTP/1.1 {code} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}")
-    }
-
-    async fn run(db: &Db, state: &AchievementsState, base: &str, mode: Mode, now: i64) -> bool {
-        let endpoints = Endpoints::local(base);
-        let ctx = Ctx {
-            db,
-            state,
-            endpoints: &endpoints,
-            clock: &move || now,
-        };
-        refresh(&ctx, &source(), || async { Ok(Some(client())) }, mode)
-            .await
-            .unwrap()
-    }
-
-    fn cache(db: &Db) -> Cache {
-        load_cache(&db.lock(), Provider::Gog, "1207658924").unwrap()
-    }
-
-    #[test]
-    fn unlock_times_are_read_in_every_usual_form() {
-        let at = 1_557_684_202_000;
-        for text in [
-            "2019-05-12T18:03:22+0000",
-            "2019-05-12T18:03:22Z",
-            "2019-05-12T18:03:22",
-            "2019-05-12T18:03:22.123+00:00",
-            "2019-05-12T20:03:22+02:00",
-            "2019-05-12T13:03:22-0500",
-        ] {
-            assert_eq!(parse_time(text), Some(at), "{text}");
-        }
-        for bad in [
-            "",
-            "yesterday",
-            "2019-02-30T00:00:00Z",
-            "2019-05-12T18:03:22+1",
-            "2019-05-12T18:03:22 é",
-            "2019-05-12T18:03:2é",
-        ] {
-            assert_eq!(parse_time(bad), None, "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_list_is_parsed_and_cleaned() {
-        let a = parse_page(LIST.as_bytes(), T0).unwrap().answer;
-        assert_eq!(a.definitions.len(), 2, "a repeated key counts once");
-        assert_eq!(
-            a.definitions[0].icon.as_deref(),
-            Some("https://images.gog.com/a.jpg")
-        );
-        assert_eq!(a.definitions[0].icon_locked, None, "only GOG's image hosts");
-        assert!(!a.definitions[0].hidden && a.definitions[1].hidden);
-        assert_eq!(a.definitions[1].description, None);
-        assert_eq!(
-            a.unlocks,
-            [Unlock {
-                id: "FIRST".into(),
-                at: Some(1_557_684_202_000)
-            }]
-        );
-        assert_eq!(a.percents["FIRST"], 50.5);
-        // An unlock with a date nobody can read is still an unlock.
-        let odd = br#"{"items":[{"achievement_key":"A","date_unlocked":"soon"}]}"#;
-        assert_eq!(
-            parse_page(odd, T0).unwrap().answer.unlocks,
-            [Unlock {
-                id: "A".into(),
-                at: None
-            }]
-        );
-        for bad in [&b"<html>"[..], b"{}", br#"{"items":{}}"#] {
-            assert!(parse_page(bad, T0).is_err());
-        }
-    }
-
-    #[test]
-    fn the_product_id_comes_from_a_gog_route() {
-        let game = |routes| Game {
-            routes,
-            ..Default::default()
-        };
-        assert_eq!(
-            product_id(&game(vec![
-                route("local", "7"),
-                route("gog-galaxy", "1207658924")
-            ])),
-            Some("1207658924")
-        );
-        assert_eq!(
-            product_id(&game(vec![route("gog-account", "5")])),
-            Some("5")
-        );
-        for (source, id) in [("steam", "5"), ("gog-galaxy", "../5"), ("gog-galaxy", "")] {
-            assert_eq!(product_id(&game(vec![route(source, id)])), None);
-        }
-    }
-
-    #[test]
-    fn steam_comes_first_then_gog() {
-        let db = Db::memory().unwrap();
-        let conn = db.lock();
-        let gog = Game {
-            id: "gog:5".into(),
-            routes: vec![route("gog-galaxy", "5")],
-            ..Default::default()
-        };
-        let found = resolve_source(&conn, &gog).unwrap().unwrap();
-        assert_eq!(
-            (found.provider, found.external_id.as_str(), found.manual),
-            (Provider::Gog, "5", false)
-        );
-        let both = Game {
-            routes: vec![route("gog-galaxy", "5"), route("steam", "570")],
-            ..gog
-        };
-        let found = resolve_source(&conn, &both).unwrap().unwrap();
-        assert_eq!(found.provider, Provider::Steam);
-    }
-
-    #[tokio::test]
-    async fn one_request_brings_everything_and_is_cached() {
-        let db = Db::memory().unwrap();
-        let state = AchievementsState::default();
-        let (base, seen) = store_server(vec![(PATH, ok(LIST, ""))]).await;
-        assert!(run(&db, &state, &base, Mode::Auto, T0).await);
-        assert!(!run(&db, &state, &base, Mode::Auto, T0 + 60_000).await);
-        let c = cache(&db);
-        assert_eq!(c.definitions.unwrap().len(), 2);
-        assert_eq!(c.progress.unwrap().len(), 1);
-        assert_eq!(c.origin, Some(Origin::Account));
-        // All three announced entries came (one twice): no further page is asked for.
-        let seen = seen.lock().unwrap();
-        assert_eq!(seen.len(), 1);
-        assert!(seen[0].contains("authorization: bearer"));
-        assert!(seen.iter().all(|h| h.starts_with("get ")), "read only");
-    }
-
-    #[tokio::test]
-    async fn further_pages_are_followed_once() {
-        let first = r#"{"total_count":2,"page_token":"p2","items":[{"achievement_key":"A"}]}"#;
-        let second = r#"{"total_count":2,"page_token":"p3","items":[{"achievement_key":"A"},{"achievement_key":"B","date_unlocked":"2019-05-12T18:03:22+0000"}]}"#;
-        let (base, seen) = store_server(vec![
-            (PATH, ok(first, "")),
-            (
-                "/gameplay/clients/1207658924/users/42/achievements?page_token=p2",
-                ok(second, ""),
-            ),
-        ])
-        .await;
-        let a = fetch(&client(), &Endpoints::local(&base), "1207658924", T0)
-            .await
-            .unwrap();
-        let ids: Vec<&str> = a.definitions.iter().map(|d| d.id.as_str()).collect();
-        assert_eq!(ids, ["A", "B"]);
-        assert_eq!(a.unlocks.len(), 1);
-        assert_eq!(seen.lock().unwrap().len(), 2);
-    }
-
-    #[tokio::test]
-    async fn a_refused_game_is_not_mistaken_for_a_bad_sign_in() {
-        let key = AppKey::of(&source());
-        for (login, expected) in [
-            (
-                r#"{"isLoggedIn":true,"username":"gamer"}"#,
-                ProblemKind::Unavailable,
-            ),
-            (r#"{"isLoggedIn":false}"#, ProblemKind::Rejected),
-        ] {
-            let db = Db::memory().unwrap();
-            let state = AchievementsState::default();
-            let (base, _) = store_server(vec![
-                (PATH, reply(403)),
-                ("/embed/userData.json", ok(login, "")),
-            ])
-            .await;
-            assert!(run(&db, &state, &base, Mode::Auto, T0).await);
-            assert_eq!(state.problem_for(&key, T0), Some(expected));
-            assert_eq!(cache(&db), Cache::default());
-        }
-    }
-
-    #[tokio::test]
-    async fn a_game_gog_does_not_know_has_no_achievements() {
-        let db = Db::memory().unwrap();
-        let state = AchievementsState::default();
-        let (base, _) = store_server(vec![(PATH, reply(404))]).await;
-        assert!(run(&db, &state, &base, Mode::Auto, T0).await);
-        assert_eq!(cache(&db).definitions, Some(Vec::new()));
-        // A list that is known never turns empty.
-        store_definitions(
-            &db.lock(),
-            Provider::Gog,
-            "1207658924",
-            &parse_page(LIST.as_bytes(), T0).unwrap().answer.definitions,
-            T0,
-        )
-        .unwrap();
-        assert!(run(&db, &state, &base, Mode::Session, T0 + 1).await);
-        assert_eq!(cache(&db).definitions.unwrap().len(), 2);
-    }
-
-    #[tokio::test]
-    async fn an_account_change_during_a_fetch_drops_its_answer() {
-        let db = Db::memory().unwrap();
-        let state = AchievementsState::default();
-        let (base, _) = store_server(vec![(PATH, ok(LIST, ""))]).await;
-        let endpoints = Endpoints::local(&base);
-        let ctx = Ctx {
-            db: &db,
-            state: &state,
-            endpoints: &endpoints,
-            clock: &|| T0,
-        };
-        let connect = || async {
-            account_changed(&state, &db.lock(), Provider::Gog).unwrap();
-            Ok(Some(client()))
-        };
-        assert!(refresh(&ctx, &source(), connect, Mode::Auto).await.unwrap());
-        assert_eq!(cache(&db), Cache::default());
-    }
-
-    #[tokio::test]
-    async fn without_a_sign_in_nothing_is_requested_and_the_view_says_why() {
-        let db = Db::memory().unwrap();
-        let state = AchievementsState::default();
-        let endpoints = Endpoints::local("http://127.0.0.1:9");
-        let ctx = Ctx {
-            db: &db,
-            state: &state,
-            endpoints: &endpoints,
-            clock: &|| T0,
-        };
-        let calls = AtomicUsize::new(0);
-        let connect = || async {
-            calls.fetch_add(1, Ordering::SeqCst);
-            Ok(None)
-        };
-        assert!(!refresh(&ctx, &source(), connect, Mode::Auto).await.unwrap());
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let conn = db.lock();
-        let game = Game {
-            id: "gog:1207658924".into(),
-            title: "The Witcher".into(),
-            store: "GOG".into(),
-            routes: vec![route("gog-galaxy", "1207658924")],
-            ..Default::default()
-        };
-        crate::db::save_game(&conn, &crate::types::GamePatch::from(&game)).unwrap();
-        let view = build_view(&conn, &state, &game.id, false, false, T0).unwrap();
-        let problem = view.problem.unwrap();
-        assert_eq!(problem.kind, ProblemKind::MissingSignIn);
-        assert!(problem.message.contains("GOG") && !problem.message.contains("Steam"));
-    }
-
-    #[test]
-    fn an_account_change_only_forgets_that_stores_progress() {
-        let db = Db::memory().unwrap();
-        let state = AchievementsState::default();
-        let conn = db.lock();
-        let unlock = [Unlock {
-            id: "A".into(),
-            at: None,
-        }];
-        for provider in [Provider::Steam, Provider::Gog] {
-            store_progress(
-                &conn,
-                &state,
-                0,
-                provider,
-                "5",
-                (Origin::Account, &unlock),
-                T0,
-            )
-            .unwrap();
-        }
-        account_changed(&state, &conn, Provider::Gog).unwrap();
-        let progress = |p| load_cache(&conn, p, "5").unwrap().progress;
-        assert_eq!(progress(Provider::Gog), None);
-        assert_eq!(progress(Provider::Steam), Some(unlock.to_vec()));
-    }
-}
+#[path = "gog.tests.rs"]
+mod tests;

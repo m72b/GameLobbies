@@ -6,7 +6,6 @@ import type { IgdbMetadata, WikiImage, WikiMetadata } from './types'
 export type FactSource = 'igdb' | 'wikidata'
 export interface Fact { value: string; source: FactSource }
 export interface AboutData {
-  /** IGDB's summary, else the first paragraph of the Wikipedia article. */
   description?: { text: string; source: 'igdb' | 'wikipedia'; url?: string; title?: string }
   developers?: Fact
   publishers?: Fact
@@ -21,14 +20,12 @@ export interface AboutData {
 const list = (items?: string[]) => items && items.length ? items.join(', ') : undefined
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** IGDB release dates are UTC midnight (ms); formatted in UTC so the day is right. */
 export function formatIgdbDate(ms?: number) {
   if (ms === undefined) return undefined
   const d = new Date(ms)
   return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear()
 }
 
-/** Wikidata dates at their own precision: "Nov 16, 2004", "Nov 2003" or "1985". */
 export function formatWikiDate(release?: string) {
   if (!release) return undefined
   const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(release)
@@ -66,13 +63,11 @@ export function mergeAbout(igdb: IgdbMetadata | undefined, wiki: WikiMetadata | 
   }
 }
 
-/** "Logo: Valve, Public domain via Wikimedia Commons" (the artist is left out when unknown). */
 export function creditText(image: Pick<WikiImage, 'kind' | 'artist' | 'licence'>) {
   const what = image.kind === 'cover' ? 'Cover' : image.kind === 'hero' ? 'Hero' : 'Logo'
   return what + ': ' + [image.artist, image.licence].filter(Boolean).join(', ') + ' via Wikimedia Commons'
 }
 
-/** The credit for the image shown, when it came from Commons. */
 export function creditFor(credits: WikiImage[] | undefined, shown: string | undefined) {
   return shown === undefined ? undefined : credits?.find(credit => credit.display === shown || credit.src === shown)
 }

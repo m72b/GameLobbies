@@ -1,3 +1,5 @@
+// Custom launcher icons and the launchers list hook.
+
 import { useEffect, useState } from 'react'
 import { Bot, Car, Castle, Code, Crown, Dices, Flame, Folder, Gamepad2, Ghost, Heart, Joystick, Package, Puzzle, Rocket, Shield, Skull, Star, Sword, Swords, Terminal, Trophy, Wrench, Zap, type LucideIcon } from 'lucide-react'
 import type { CustomLauncher, GameRoute } from '../shared/types'
@@ -5,7 +7,6 @@ import { launcherOfRoute, type LauncherIconName } from '../shared/launchers'
 import { coverUrl } from './lobby-api'
 import { StoreIcon } from './store-icons'
 
-/** The built-in launcher icons; the names match `LAUNCHER_ICONS` (and Rust's `BUILTIN_ICONS`). */
 export const launcherIcons: Record<LauncherIconName, LucideIcon> = {
   'gamepad-2': Gamepad2, joystick: Joystick, rocket: Rocket, swords: Swords, sword: Sword, shield: Shield, crown: Crown, castle: Castle,
   ghost: Ghost, skull: Skull, bot: Bot, puzzle: Puzzle, dices: Dices, trophy: Trophy, star: Star, heart: Heart,
@@ -14,7 +15,6 @@ export const launcherIcons: Record<LauncherIconName, LucideIcon> = {
 
 type IconLook = Pick<CustomLauncher, 'iconKind' | 'iconValue' | 'color' | 'name'>
 
-/** A launcher's icon in its own colour: a built-in icon, or its image (falls back to the gamepad). */
 export function LauncherIcon({ launcher, size = 12, className }: { launcher: IconLook; size?: number; className?: string }) {
   const [failed, setFailed] = useState(false)
   const classes = 'store-icon launcher-icon ' + (className ?? '')
@@ -25,7 +25,6 @@ export function LauncherIcon({ launcher, size = 12, className }: { launcher: Ico
   return <Icon className={classes} size={size} color={launcher.color} aria-hidden="true" />
 }
 
-/** A route's icon: its launcher's for routes run by or labelled with a launcher, the store's otherwise. */
 export function RouteIcon({ route, launchers, size = 12, className }: { route: Pick<GameRoute, 'sourceId' | 'store' | 'launcherId'>; launchers: readonly CustomLauncher[]; size?: number; className?: string }) {
   const launcher = launcherOfRoute(route, launchers)
   return launcher ? <LauncherIcon launcher={launcher} size={size} className={className} /> : <StoreIcon store={route.store} size={size} className={className} />

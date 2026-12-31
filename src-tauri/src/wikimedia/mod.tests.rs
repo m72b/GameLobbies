@@ -1,6 +1,3 @@
-//! Pipeline and cache tests. Network calls go to a local server answering with trimmed copies
-//! of real API responses (`testdata/`); no test reaches Wikimedia.
-
 use super::http::tests::{json_reply, serve, Req};
 use super::*;
 use crate::types::GameRoute;
@@ -76,8 +73,6 @@ async fn a_batch_matches_by_ids_and_title_with_shared_requests() {
     assert!(!article.text.contains("Second paragraph"));
     assert_eq!(article.url, "https://en.wikipedia.org/wiki/Half-Life_2");
 
-    // Steam 22370 belongs to the GOTY edition and the game: the game, with its free logo and a
-    // small free cover (offered, low trust).
     let fo3 = by("fo3");
     assert_eq!(fo3.decision, Decision::Match("Q221164".into()));
     let m = fo3.metadata.as_ref().unwrap();
@@ -89,7 +84,6 @@ async fn a_batch_matches_by_ids_and_title_with_shared_requests() {
     assert_eq!(m.covers[0].artist.as_deref(), Some("Xbox México"));
     assert!(low_trust_cover(&m.covers[0]));
 
-    // Two games are called Doom: the user chooses.
     let doom = by("doom");
     assert!(matches!(&doom.decision, Decision::Ambiguous(list) if list.len() == 2));
     assert!(doom.metadata.is_none());
@@ -100,7 +94,6 @@ async fn a_batch_matches_by_ids_and_title_with_shared_requests() {
         Some("1993 video game")
     );
 
-    // The Wikipedia-only (non-free) cover file is not used; the free logo is.
     let papers = by("papers");
     let m = papers.metadata.as_ref().unwrap();
     assert!(m.covers.is_empty());
@@ -141,12 +134,10 @@ async fn a_known_year_settles_a_tie_and_known_items_are_fetched_directly() {
     let out = resolve_batch(&api, &[doom]).await.unwrap();
     assert_eq!(out[0].decision, Decision::Match("Q189784".into()));
     let m = out[0].metadata.as_ref().unwrap();
-    // A free box art, portrait and large enough to offer, but small: never set automatically.
     assert_eq!(m.covers.len(), 1);
     assert!(low_trust_cover(&m.covers[0]));
     assert_eq!(m.article.as_ref().unwrap().title, "Doom (1993 video game)");
 
-    // A known item (the user's choice): no SPARQL and no search.
     log.lock().unwrap().clear();
     let known = GameInput {
         known: Some("Q20711315".into()),
@@ -162,7 +153,6 @@ async fn a_known_year_settles_a_tie_and_known_items_are_fetched_directly() {
             .iter()
             .all(|r| r.param("action").as_deref() != Some("wbsearchentities")));
     }
-    // A known item that is not a game (a film) is no match.
     let film = GameInput {
         known: Some("Q1241843".into()),
         ..input("x", "Doom", None)
@@ -255,16 +245,13 @@ fn freshness_follows_the_result_and_the_shape() {
     let current = r#"{"qid":"Q1","label":"x","shape":1}"#;
     assert!(is_fresh(&row("matched", Some(current), 29 * day), now));
     assert!(!is_fresh(&row("matched", Some(current), 31 * day), now));
-    // An older shape is refetched.
     assert!(!is_fresh(
         &row("matched", Some(r#"{"qid":"Q1","label":"x"}"#), day),
         now
     ));
-    // No match and ambiguous results are retried after a week.
     assert!(is_fresh(&row("none", None, 6 * day), now));
     assert!(!is_fresh(&row("none", None, 8 * day), now));
     assert!(!is_fresh(&row("ambiguous", None, 8 * day), now));
-    // A date far in the future is not trusted.
     assert!(!is_fresh(&row("none", None, -3 * day), now));
 }
 
@@ -272,7 +259,6 @@ fn freshness_follows_the_result_and_the_shape() {
 fn user_choices_survive_automatic_results() {
     let db = library(&["a"]);
     let conn = db.lock();
-    // Automatic match, then the user picks another item.
     assert!(store(
         &conn,
         &outcome("a", Decision::Match("Q1".into()), "steam", "One"),
@@ -288,7 +274,6 @@ fn user_choices_survive_automatic_results() {
     row.source = "user".into();
     row.matched_by = "user".into();
     assert!(put(&conn, "a", &row).unwrap());
-    // An automatic result for another item never replaces the choice...
     let auto = row_for(
         &outcome("a", Decision::Match("Q3".into()), "title", "Three"),
         None,
@@ -307,7 +292,6 @@ fn user_choices_survive_automatic_results() {
         (kept.qid.as_deref(), kept.source.as_str()),
         (Some("Q2"), "user")
     );
-    // ...a refresh of the chosen item updates it and stays the user's...
     assert!(store(
         &conn,
         &outcome("a", Decision::Match("Q2".into()), "known", "Two, renamed"),
@@ -318,17 +302,14 @@ fn user_choices_survive_automatic_results() {
     assert_eq!(kept.source, "user");
     assert_eq!(kept.matched_by, "user");
     assert_eq!(metadata_of(&kept).unwrap().label, "Two, renamed");
-    // ...and a chosen item that is gone keeps the choice as it was.
     assert!(!store(&conn, &outcome("a", Decision::None, "known", ""), 5).unwrap());
     let kept = cached(&conn, "a").unwrap().unwrap();
     assert_eq!(
         (kept.qid.as_deref(), kept.source.as_str()),
         (Some("Q2"), "user")
     );
-    // Its time moves on, so it isn't fetched again at once.
     assert_eq!(kept.fetched_at, 5);
     assert!(is_fresh(&kept, 5));
-    // Games that don't exist get no row; deleting a game removes its row.
     assert!(!store(&conn, &outcome("ghost", Decision::None, "title", ""), 1).unwrap());
     db::remove_game(&conn, "a").unwrap();
     assert!(cached(&conn, "a").unwrap().is_none());
@@ -365,7 +346,6 @@ fn no_match_and_ambiguous_results_are_cached_with_candidates() {
     let v = view(Some(row), true, false, None, &conn, &|u| u.to_string());
     assert!(v.checked && v.metadata.is_none());
     assert_eq!(v.status.as_deref(), Some("ambiguous"));
-    // Odd stored values are dropped on the way out.
     assert_eq!(v.candidates.len(), 1);
     assert_eq!(v.candidates[0].label, "Doom");
 }
@@ -406,7 +386,6 @@ fn views_resanitize_and_hide_everything_when_turned_off() {
         v.item_url.as_deref(),
         Some("https://www.wikidata.org/wiki/Q1")
     );
-    // Off: nothing but the credit of a cover already in use.
     let mut cover = logo("Cover.png");
     cover.original_height = 900;
     put_images(&conn, &[&cover], 1).unwrap();
@@ -415,7 +394,6 @@ fn views_resanitize_and_hide_everything_when_turned_off() {
     });
     assert!(off.metadata.is_none() && off.logos.is_empty() && !off.enabled);
     assert_eq!(off.cover_credit.as_ref().unwrap().image.file, "Cover.png");
-    // The setting is on by default, also for stored settings from older versions.
     assert!(enabled(&conn));
     assert_eq!(logo_urls(&conn, "a").len(), 1);
     let mut old = serde_json::to_value(crate::types::Settings::default()).unwrap();
@@ -454,7 +432,6 @@ fn image_records_keep_credits_and_referenced_urls_protect_cached_files() {
     let urls = referenced_image_urls(&conn).unwrap();
     assert!(urls.contains(&logo("Logo.png").src));
     assert!(urls.contains(&chosen.src));
-    // Credits are found by URL and checked again.
     assert_eq!(image(&conn, &chosen.src).unwrap().licence, "Public domain");
     assert!(image(
         &conn,
@@ -470,7 +447,6 @@ fn image_records_keep_credits_and_referenced_urls_protect_cached_files() {
         )],
     );
     assert_eq!(credits[0].display, "lobby-cover://cache-x.png");
-    // A chosen logo outlives the match.
     delete(&conn, "a").unwrap();
     assert!(image(&conn, &chosen.src).is_some());
 }
@@ -530,7 +506,6 @@ fn inputs_come_from_the_library_and_the_igdb_cache() {
     assert_eq!(i.year, Some(2004));
     assert_eq!(i.platform, Some("Q1406"));
     assert_eq!(i.known, None);
-    // An earlier match is fetched directly.
     store(
         &conn,
         &outcome(
@@ -583,7 +558,6 @@ fn the_cover_cache_and_page_art_take_commons_uploads_only() {
         assert!(!crate::covercache::is_allowed(&url(bad)), "{bad}");
         assert!(crate::validation::page_art_value(bad).is_err(), "{bad}");
     }
-    // The other hosts are unchanged.
     assert!(crate::covercache::is_allowed(&url(
         "https://cdn2.steamgriddb.com/grid/a.png"
     )));
@@ -594,7 +568,6 @@ fn the_cover_cache_and_page_art_take_commons_uploads_only() {
         "https://evil.example/a.png"
     )));
     assert_eq!(crate::validation::page_art_value(ok).unwrap(), ok);
-    // Commons logos come after Steam's and SteamGridDB's, and a chosen logo stays first.
     let art = crate::types::GameArt {
         logo: vec!["https://cdn.akamai.steamstatic.com/steam/apps/1/logo.png".into()],
         ..Default::default()
@@ -639,7 +612,6 @@ async fn an_edition_whose_game_is_missing_is_asked_for_once() {
         ..input("g", "Game", None)
     };
     let out = resolve_batch(&api, &[known]).await.unwrap();
-    // The edition stands for itself when its game is gone.
     assert_eq!(out[0].decision, Decision::Match("Q500".into()));
     let entity_requests = log
         .lock()
@@ -668,7 +640,6 @@ fn automatic_results_never_replace_or_claim_a_users_choice() {
     chosen.matched_by = "user".into();
     assert!(put(&conn, "a", &chosen).unwrap());
     let previous = cached(&conn, "a").unwrap();
-    // The row for an automatic result is automatic, whatever was stored.
     let row = row_for(
         &outcome("a", Decision::Match("Q3".into()), "title", "Three"),
         previous.as_ref(),
@@ -676,7 +647,6 @@ fn automatic_results_never_replace_or_claim_a_users_choice() {
     )
     .unwrap();
     assert_eq!(row.source, "auto");
-    // A refresh that found another item (say it raced the user's choice) is not stored...
     assert!(!store(
         &conn,
         &outcome("a", Decision::Match("Q3".into()), "title", "Three"),
@@ -704,7 +674,6 @@ fn automatic_results_never_replace_or_claim_a_users_choice() {
         (Some("Q2"), "user", "matched")
     );
     assert_eq!(metadata_of(&kept).unwrap().label, "Two");
-    // ...a refresh of the chosen item is, and stays the user's.
     assert!(store(
         &conn,
         &outcome("a", Decision::Match("Q2".into()), "known", "Two again"),
@@ -740,7 +709,6 @@ fn commons_images_show_only_with_a_credit_and_are_chosen_only_with_one() {
     assert_eq!(art.logo, vec![credited.src.clone()]);
     assert_eq!(art.credits.len(), 1);
     assert_eq!(art.credits[0].kind, "logo");
-    // Choosing: only with a credit record.
     let slot = crate::art::Slot::Logo;
     assert!(crate::art::set_image(&conn, &dir, "a", slot, Some(&bare.src)).is_err());
     assert_eq!(
@@ -750,7 +718,6 @@ fn commons_images_show_only_with_a_credit_and_are_chosen_only_with_one() {
             .as_deref(),
         Some(credited.src.as_str())
     );
-    // Credits carry the slot they are shown in.
     let hero = credits_for(&conn, &[(credited.src.clone(), "x".into(), "hero")]);
     assert_eq!(hero[0].kind, "hero");
 }
@@ -836,7 +803,6 @@ fn only_explicit_answers_decide_about_a_file() {
             .map(|n| licence::file_key(n))
             .collect::<Vec<_>>()
     };
-    // API errors and answers without pages are errors, never "gone".
     assert!(parse_imageinfo(
         r#"{"error":{"code":"internal_api_error","info":"x"}}"#,
         &want(&["A.png"])
@@ -865,11 +831,9 @@ fn only_explicit_answers_decide_about_a_file() {
         ]),
     )
     .unwrap();
-    // A renamed file follows the redirect.
     assert!(matches!(&got["Old name.png"], FileVerdict::Free(i) if i.file == "New name.png"));
     assert_eq!(got["Nc.png"], FileVerdict::Refused);
     assert_eq!(got["Deleted.png"], FileVerdict::Refused);
-    // Nothing definite: no verdict.
     assert!(!got.contains_key("No info.png"));
     assert!(!got.contains_key("Not asked about.png"));
 }
@@ -924,7 +888,6 @@ async fn renamed_files_keep_their_credit_and_explicit_answers_still_remove() {
     assert!(verdicts[&urls[0]]);
     assert!(!verdicts[&urls[1]] && !verdicts[&urls[2]]);
     let conn = db.lock();
-    // The chosen display URL keeps its (renamed file's) credit.
     assert_eq!(image(&conn, &urls[0]).unwrap().file, "Chosen renamed.png");
     assert!(image(&conn, &urls[1]).is_none() && image(&conn, &urls[2]).is_none());
     assert_eq!(
@@ -943,7 +906,6 @@ fn credit_lookups_wait_an_hour_per_url() {
         state.claim_credit_lookups(vec![a.clone(), a.clone()], start),
         vec![a.clone()]
     );
-    // Within the hour: only the new URL.
     let soon = start + Duration::from_secs(60);
     assert_eq!(
         state.claim_credit_lookups(vec![a.clone(), b.clone()], soon),
@@ -952,7 +914,6 @@ fn credit_lookups_wait_an_hour_per_url() {
     assert!(state
         .claim_credit_lookups(vec![a.clone(), b.clone()], soon)
         .is_empty());
-    // After it: again.
     let later = start + CREDIT_RETRY_AFTER + Duration::from_secs(61);
     assert_eq!(
         state.claim_credit_lookups(vec![a.clone(), b.clone()], later),

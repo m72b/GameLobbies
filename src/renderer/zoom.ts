@@ -1,16 +1,12 @@
+// Game page open and close transitions. The cover grows with a clip layer (one uniform scale plus
+// `clip-path: inset`), never by resizing a box, so art is not stretched and nothing triggers layout.
+
 import { CLOSE, EASE_MOVE, OPEN, REDUCED_PAGE_MS, cascadeDelays, centerOf, coverTransform, insetClip, isRectVisible, rectOf, relativeTo, transformCss, type Rect } from '../shared/motion'
 import { EASE, currentMotion } from './motion'
 import { cssUrl } from './cover'
 
 export interface ZoomOrigin { rect: Rect; src?: string; radius: number }
 
-/*
- * Technique: the cover grows with a "clip layer", not by resizing a box. A layer the size of the
- * main area holds one art element laid out once at its starting size; its transform (translate +
- * one uniform scale, GPU-composited) carries it, and `clip-path: inset(...round r)` on the layer
- * crops it from the poster's rect to the hero's rect. The art is never stretched (uniform scale),
- * nothing triggers layout, and the corners round smoothly. Every curve is overshoot-free.
- */
 
 const live = new Set<HTMLElement>()
 let backdrop: HTMLElement | null = null
@@ -22,7 +18,6 @@ function discard(element: HTMLElement | null | undefined) {
   live.delete(element)
 }
 
-/** An overlay div fixed on `box`; removed on its own after a safety timeout. */
 function overlay(className: string, box: Rect): HTMLElement {
   const element = document.createElement('div')
   element.className = className
@@ -37,7 +32,6 @@ function overlay(className: string, box: Rect): HTMLElement {
 const animate = (element: Element, frames: Keyframe[], ms: number, options: KeyframeAnimationOptions = {}): Animation | null =>
   ms > 0 && typeof element.animate === 'function' ? element.animate(frames, { duration: ms, easing: EASE, fill: 'both', ...options }) : null
 
-/** Removes `elements` once all `animations` have ended (or failed). */
 function removeAfter(animations: Array<Animation | null>, ...elements: Array<HTMLElement | null>) {
   const done = () => elements.forEach(discard)
   const all = animations.filter((animation): animation is Animation => !!animation)
@@ -45,7 +39,6 @@ function removeAfter(animations: Array<Animation | null>, ...elements: Array<HTM
   Promise.all(all.map(animation => animation.finished)).then(done, done)
 }
 
-/** The poster inside a clicked card (or the element itself), as a zoom origin. */
 export function originOf(card: Element | null | undefined, src: string | undefined): ZoomOrigin | null {
   const poster = card?.classList.contains('poster') ? card : card?.querySelector('.poster')
   if (!poster) return null
@@ -55,7 +48,6 @@ export function originOf(card: Element | null | undefined, src: string | undefin
   return { rect: rectOf(box), src, radius }
 }
 
-/** Resolves when the image is decoded, or after `capMs` at the latest (the animation then starts anyway). */
 function decoded(src: string | undefined, capMs: number): Promise<void> {
   if (!src) return Promise.resolve()
   return new Promise(resolve => {
@@ -68,7 +60,6 @@ function decoded(src: string | undefined, capMs: number): Promise<void> {
   })
 }
 
-/** Copies the scroll positions of `original`'s scrollable parts onto `clone` (a cloned subtree). */
 function copyScroll(original: Element, clone: Element) {
   const from = [original, ...Array.from(original.querySelectorAll('*'))]
   const to = [clone, ...Array.from(clone.querySelectorAll('*'))]
@@ -84,10 +75,6 @@ function cloneOf(source: HTMLElement): HTMLElement {
   return clone
 }
 
-/**
- * Call just before a game page opens from the library: keeps a still copy of the library that
- * dims and recedes while the page comes in (the library itself is replaced by the page).
- */
 export function captureLibrary(main: HTMLElement | null) {
   discard(backdrop)
   backdrop = null
@@ -135,12 +122,6 @@ function growClip(layer: ReturnType<typeof clipLayer>, bounds: Rect, base: Rect,
   ]
 }
 
-/**
- * The game page opens. With a poster to come from (full motion): the poster lifts, its cover
- * grows to the hero while cross-fading into the hero art, the library behind dims and recedes,
- * and the bar, title and content cascade in. Without a poster: a gentle scale and fade.
- * Reduced: a short fade. Off: nothing. Returns a cleanup that stops it all.
- */
 export function zoomIn(page: HTMLElement, origin: ZoomOrigin | null): () => void {
   const level = currentMotion()
   const taken = backdrop
@@ -164,7 +145,6 @@ export function zoomIn(page: HTMLElement, origin: ZoomOrigin | null): () => void
     track(animate(page, [{ opacity: 0, transform: 'scale(' + OPEN.noCardScale + ')' }, { opacity: 1, transform: 'none' }], OPEN.noCardMs, { fill: 'backwards', easing: EASE_MOVE }))
     return stop
   }
-  // Hold the page until the cover is decoded (a moment at most), then start everything together.
   page.style.opacity = '0'
   void decoded(origin.src, OPEN.decodeCapMs).then(() => {
     if (cancelled) return
@@ -172,7 +152,6 @@ export function zoomIn(page: HTMLElement, origin: ZoomOrigin | null): () => void
     const target = rectOf(hero.getBoundingClientRect())
     const layer = clipLayer(bounds, origin.rect, origin.src)
     created.push(layer.root)
-    // Lift: the poster grows a little and a soft shadow fades in (an opacity'd element, not an animated box-shadow).
     const shadow = document.createElement('div')
     shadow.className = 'zoom-shadow'
     const place = relativeTo(origin.rect, bounds)
@@ -190,7 +169,6 @@ export function zoomIn(page: HTMLElement, origin: ZoomOrigin | null): () => void
     grow.forEach(track)
     const coverFade = track(animate(layer.root, [{ opacity: 1 }, { opacity: 0 }], OPEN.coverFadeMs, { delay: OPEN.coverFadeDelayMs }))
     track(animate(hero, [{ opacity: 0 }, { opacity: 1 }], OPEN.heroFadeMs, { delay: OPEN.heroFadeDelayMs, fill: 'backwards' }))
-    // The library behind: dims and recedes, then gives way to the page.
     if (taken) {
       const inner = taken.firstElementChild
       const scrim = inner?.querySelector('.zoom-scrim')
@@ -202,7 +180,6 @@ export function zoomIn(page: HTMLElement, origin: ZoomOrigin | null): () => void
         removeAfter([gone], taken)
       } else discard(taken)
     }
-    // Title/logo, play bar and content follow, one after another.
     const logo = hero.querySelector('.gp-logo-wrap')
     const bar = page.querySelector('.gp-bar')
     const body = page.querySelector('.gp-body')
@@ -215,7 +192,6 @@ export function zoomIn(page: HTMLElement, origin: ZoomOrigin | null): () => void
   return stop
 }
 
-/** Call just before a game page closes: keeps a still copy of the page that fades out quickly. */
 export function beginClose(page: HTMLElement | null) {
   discard(snapshot?.shell)
   snapshot = null
@@ -229,11 +205,6 @@ export function beginClose(page: HTMLElement | null) {
   removeAfter([animate(shell, [{ opacity: 1 }, { opacity: 0 }], CLOSE.contentMs)], shell)
 }
 
-/**
- * The game page closes (the library is already showing; `library` are its top-level parts). With
- * the poster still on screen (`target`) the hero art shrinks back onto it; otherwise it scales
- * down and fades toward the grid's centre. The library un-dims.
- */
 export function zoomOut(from: Rect, src: string | undefined, target: { rect: Rect; radius: number } | null, library: Element[], gridCenter?: { x: number; y: number }) {
   const snap = snapshot
   snapshot = null

@@ -2,13 +2,12 @@
 // Replaces the Electron preload script; the API shape is unchanged.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { AccountStatus, ArtChangedEvent, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RunningGame, Settings, SettingsSection, SteamGridDbFetchSummary, UpdateProgress } from '../shared/types'
+import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress } from '../shared/types'
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(command, args)
   } catch (error) {
-    // Rust commands reject with a plain message string; surface it as an Error.
     throw error instanceof Error ? error : new Error(String(error))
   }
 }
@@ -158,6 +157,21 @@ const api: LobbyAPI = {
     submitCode: (store, code) => call('accounts_submit_code', { store, code }),
     onChanged: callback => subscribe<AccountStatus[]>('accounts:changed', callback)
   },
+  backloggd: {
+    status: () => call('backloggd_status'),
+    connect: () => call('backloggd_connect'),
+    cancel: () => call('backloggd_cancel'),
+    disconnect: () => call('backloggd_disconnect'),
+    setAuto: enabled => call('backloggd_set_auto', { enabled }),
+    show: () => call('backloggd_show'),
+    retry: id => call('backloggd_retry', { id }),
+    resolve: (id, logged) => call('backloggd_resolve', { id, logged }),
+    game: gameId => call('backloggd_game', { gameId }),
+    setGame: (gameId, page, excluded) => call('backloggd_set_game', { gameId, page, excluded }),
+    pastSessions: gameId => call('backloggd_past_sessions', { gameId }),
+    addSessions: (gameId, ids) => call('backloggd_add_sessions', { gameId, ids }),
+    onChanged: callback => subscribe<BackloggdStatus>('backloggd:changed', callback)
+  },
   setup: {
     get: () => call('setup_get'),
     save: patch => call('setup_save', { patch })
@@ -168,6 +182,14 @@ const api: LobbyAPI = {
     sessions: (gameId, limit) => call('tracking_sessions', { gameId, limit }),
     stats: gameId => call('tracking_stats', { gameId }),
     setExcluded: (gameId, excluded) => call('tracking_set_excluded', { gameId, excluded })
+  },
+  unknownGames: {
+    list: () => call('unknown_games_list'),
+    add: id => call('unknown_games_add', { id }),
+    dismiss: (id, forever) => call('unknown_games_dismiss', { id, forever }),
+    ignored: () => call('unknown_games_ignored'),
+    unignore: path => call('unknown_games_unignore', { path }),
+    onChanged: callback => subscribe<UnknownGame[]>('unknown-games:changed', callback)
   },
   art: {
     get: gameId => call('art_get', { gameId }),
@@ -197,11 +219,25 @@ const api: LobbyAPI = {
     refreshInput: gameId => call('input_refresh', { gameId })
   },
   achievements: {
-    get: gameId => call('achievements_get', { gameId }),
-    refresh: (gameId, force) => call('achievements_refresh', { gameId, force: force ?? false }),
-    setSource: (gameId, appId) => call('achievements_set_source', { gameId, appId }),
-    clearSource: gameId => call('achievements_clear_source', { gameId }),
-    onChanged: callback => subscribe<{ gameId: string }>('achievements:changed', callback)
+    get: (gameId, provider) => call('achievements_get', { gameId, provider: provider ?? null }),
+    refresh: (gameId, force, provider) => call('achievements_refresh', { gameId, force: force ?? false, provider: provider ?? null }),
+    setSource: (gameId, appId, provider) => call('achievements_set_source', { gameId, appId, provider: provider ?? null }),
+    clearSource: (gameId, provider) => call('achievements_clear_source', { gameId, provider: provider ?? null }),
+    dashboard: refresh => call('achievements_dashboard', { refresh }),
+    onChanged: callback => subscribe<{ gameId: string }>('achievements:changed', callback),
+    onUnlocked: callback => subscribe<UnlockNotice[]>('achievements:unlocked', callback),
+    onDashboard: callback => subscribe('achievements:dashboard', () => callback())
+  },
+  retro: {
+    status: () => call('retro_status'),
+    save: (username, key) => call('retro_save', { username, key }),
+    test: () => call('retro_test'),
+    remove: () => call('retro_remove'),
+    setEnabled: enabled => call('retro_set_enabled', { enabled }),
+    refreshProgress: () => call('retro_refresh_progress'),
+    search: (gameId, query) => call('retro_search', { gameId, query }),
+    rematch: gameId => call('retro_rematch', { gameId }),
+    onChanged: callback => subscribe<RetroStatus>('retro:changed', callback)
   },
   igdb: {
     status: () => call('igdb_status'),
@@ -258,10 +294,6 @@ const api: LobbyAPI = {
 
 window.lobby = api
 
-/**
- * Custom covers are stored as `lobby-cover://name` and screenshots as `lobby-shot://dir/file`;
- * WebView2 serves them from these origins.
- */
 export function coverUrl(value: string) {
   if (value.startsWith('lobby-cover://')) return `http://lobby-cover.localhost/${value.slice('lobby-cover://'.length)}`
   if (value.startsWith('lobby-shot://')) return `http://lobby-shot.localhost/${value.slice('lobby-shot://'.length)}`

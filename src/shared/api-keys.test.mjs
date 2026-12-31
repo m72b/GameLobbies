@@ -1,7 +1,7 @@
 // Run with `npm run test:web` (Node strips the TypeScript types of api-keys.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { igdbSummary, keyInfo, keyOrder, pillWord, sgdbSummary, steamSummary } from './api-keys.ts'
+import { igdbSummary, keyInfo, keyOrder, pillWord, retroSummary, sgdbSummary, steamSummary } from './api-keys.ts'
 
 test('SteamGridDB: set or not set', () => {
   assert.deepEqual(sgdbSummary(true), { state: 'set', label: 'Key saved' })
@@ -24,7 +24,18 @@ test('Steam: key and SteamID are both needed', () => {
 })
 
 test('every key has a name and what it unlocks; the status words are plain', () => {
-  assert.equal(keyOrder.length, 3)
+  assert.equal(keyOrder.length, 4)
+  assert.deepEqual(keyOrder, ['steamgriddb', 'igdb', 'steam', 'retroachievements'])
   for (const id of keyOrder) assert.ok(keyInfo[id].name && keyInfo[id].unlocks)
   assert.deepEqual(['set', 'partial', 'unset'].map(pillWord), ['Set', 'Incomplete', 'Not set'])
+})
+
+test('RetroAchievements: username and key are both needed, and a turned-off account says so', () => {
+  const none = { keySet: false, username: null, enabled: true, last: null, matching: null }
+  assert.deepEqual(retroSummary({ ...none, keySet: true, username: 'someone' }), { state: 'set', label: 'Username and key saved' })
+  assert.equal(retroSummary({ ...none, keySet: true, username: 'someone', enabled: false }).label, 'Username and key saved, turned off')
+  assert.deepEqual(retroSummary({ ...none, keySet: true }), { state: 'partial', label: 'Username missing' })
+  assert.deepEqual(retroSummary({ ...none, username: 'someone' }), { state: 'partial', label: 'Web API key missing' })
+  assert.deepEqual(retroSummary(none), { state: 'unset', label: 'Not set up' })
+  assert.match(keyInfo.retroachievements.unlocks, /ROM games/)
 })

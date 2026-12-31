@@ -16,12 +16,10 @@ test('motion level from the OS preference and the Settings switch', () => {
   assert.equal(motionLevel(true, 'system'), 'reduced')
   assert.equal(motionLevel(false, 'reduced'), 'reduced')
   assert.equal(motionLevel(false, 'off'), 'off')
-  // Full always animates, whatever Windows prefers; Off and the Animations switch still win.
   assert.equal(motionLevel(true, 'full'), 'full')
   assert.equal(motionLevel(false, 'full'), 'full')
   assert.equal(motionLevel(true, 'full', false), 'off')
   assert.equal(motionLevel(true, 'off'), 'off')
-  // The older Animations switch still turns everything off.
   assert.equal(motionLevel(false, 'system', false), 'off')
   assert.equal(parseMotion('reduced'), 'reduced')
   assert.equal(parseMotion('off'), 'off')
@@ -41,7 +39,6 @@ test('cover transform: one uniform scale that covers the target, centred on it',
   assert.deepEqual(coverTransform(hero, hero), { x: 0, y: 0, scale: 1 })
   assert.equal(coverTransform(poster, { left: 0, top: 0, width: 0, height: 0 }).scale, 1)
   assert.equal(transformCss({ x: 1, y: 2, scale: 3 }), 'translate(1px,2px) scale(3)')
-  // Closing is the same maths the other way round.
   assert.ok(coverTransform(hero, poster).scale < 1)
 })
 
@@ -57,7 +54,6 @@ test('open sequence timing: clear, ordered, and fully inside the zoom', () => {
   assert.ok(OPEN.cascadeStartMs >= 200 && OPEN.cascadeStartMs <= OPEN.zoomDelayMs + OPEN.zoomMs)
   assert.equal(OPEN.cascadeStaggerMs, 60)
   assert.ok(OPEN.dimTo > 0 && OPEN.dimTo <= 0.4 && OPEN.recedeScale === 0.98)
-  // The cover has finished fading when the zoom ends.
   assert.ok(OPEN.coverFadeDelayMs + OPEN.coverFadeMs <= OPEN.zoomDelayMs + OPEN.zoomMs + 10)
   assert.equal(OPEN.noCardMs, 300)
   assert.ok(CLOSE.contentMs === 120 && CLOSE.shrinkMs >= 320 && CLOSE.shrinkMs <= 360)

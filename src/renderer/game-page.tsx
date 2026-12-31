@@ -1,3 +1,6 @@
+// The game page: routes, Play, launch options, stats and the sections below the hero.
+// Steam's untracked hours are one read-only entry, never a session.
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, FolderOpen, Heart, MoreHorizontal, Pencil, Play, SlidersHorizontal, Unlink } from 'lucide-react'
 import { LauncherIcon, RouteIcon } from './launcher-icon'
@@ -18,14 +21,15 @@ import { LauncherBlock } from './launcher-assign'
 import { ImageWall, useScreenshots } from './image-wall'
 import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
-import { AchievementsSection, useAchievements } from './achievements'
+import { AchievementsSection, timelineSets, useAchievements } from './achievements'
 import { SessionHistory } from './session-history'
+import { BackloggdGameRow } from './backloggd'
 import { formatRange } from '../shared/sessions'
 import { addedTooltip, additionOf, mergeActivity } from '../shared/store-time'
 import { SteamAddedText, SteamTag } from './steam-added'
 import { elapsedSeconds, formatClock, formatDate, formatSession, formatTime, formatTotal, useNow } from './format'
 import { LaunchOptionsDialog, RouteToolPanel, type RouteTool } from './route-tools'
-import type { Achievement, ArgsPreview, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
+import type { ArgsPreview, BackloggdStatus, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
 
 export interface GamePageActions {
   back(): void
@@ -42,22 +46,17 @@ export interface GamePageActions {
   linkLauncher(game: Game): void
   unassignLauncher(game: Game, launcherId: string): Promise<void>
   renameRoute(game: Game, routeIndex: number, name: string): Promise<void>
-  /** Launch options for a route (Rust checks them and confirms natively). */
   setRouteArgs(game: Game, routeIndex: number, args: string): Promise<void>
-  /** The route's stored launch options need confirming before they run. */
   routeArgsPending(game: Game, routeIndex: number): Promise<boolean>
-  /** Checks launch options text for a route without saving (what would run, or the reason it is refused). */
   routeArgsCheck(game: Game, routeIndex: number, args: string): Promise<ArgsPreview>
   unlinkPreview(game: Game, routeIndex: number): Promise<UnlinkPreview>
   unlink(game: Game, routeIndex: number): Promise<void>
 }
 
-const noAchievements: Achievement[] = []
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
-export function GamePage({ game, index, settings, launchers, running, libraryVersion, actions, origin }: { origin?: ZoomOrigin | null; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
+export function GamePage({ game, index, settings, launchers, running, libraryVersion, actions, origin, backloggdConnected, onBackloggdAdded }: { origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
   const pageRef = useRef<HTMLDivElement>(null)
-  // Opening animation (zoom from the clicked poster); runs once, when the page first appears.
   const openedFrom = useRef(origin ?? null)
   useLayoutEffect(() => (pageRef.current ? zoomIn(pageRef.current, openedFrom.current) : undefined), [])
   const [art, setArt] = useState<GamePageArt>(emptyArt)
@@ -85,17 +84,17 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
   const { shots, setShots } = useScreenshots(game.id)
   const inputState = useGameInput(game.id)
   const achievementsState = useAchievements(game.id, game.routes.filter(item => ['steam', 'gog-galaxy', 'gog-account'].includes(item.sourceId)).map(item => item.sourceId + ':' + (item.appId ?? '')).join(','))
+  const steamView = achievementsState.states.steam?.view
+  const gogView = achievementsState.states.gog?.view
+  const retroView = achievementsState.states.retroachievements?.view
+  const achievementSets = useMemo(() => timelineSets(achievementsState), [steamView, gogView, retroView, achievementsState.providers.join(',')])
   const { layout, change: changeLayout, flush: flushLayout } = useLogoLayout(game.id, art.custom)
   const now = useNow(!!running || sessions.some(session => !session.endedAt))
 
-  // Routes added or removed (a launcher assigned on this page goes first) pick the default again,
-  // so the selection never points at a route that moved.
   const routesKey = game.routes.map(route => route.sourceId + '|' + route.launchTarget).join('\n')
   const defaultRoute = useMemo(() => Math.max(0, game.routes.findIndex(route => route.installed)), [game.id, routesKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setMenuOpen(false); setCustomizing(false); setIgdbPicking(false); setWikiPicking(false) }, [game.id])
   useEffect(() => { setRouteIdx(defaultRoute); setTool(null) }, [game.id, routesKey, defaultRoute])
-  // Whether the chosen route's stored launch options need confirming before Play uses them (Rust
-  // decides: they came from a backup or an older version, or the program or command line changed).
   const chosen = game.routes[routeIdx]
   useEffect(() => {
     setArgsError('')
@@ -149,16 +148,11 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
 
   const heroSrc = art.hero[heroIdx] ? coverUrl(art.hero[heroIdx]) : undefined
   const logoSrc = art.logo[logoIdx] ? coverUrl(art.logo[logoIdx]) : undefined
-  // A Commons logo carries its credit (author, licence) on the page.
   const logoCredit = creditFor(art.credits, art.logo[logoIdx])
   const heroCredit = creditFor(art.credits, art.hero[heroIdx])
   const cover = useCover(game)
   const route = game.routes[routeIdx]
   const playVia = playLauncher(route, launchers)
-  // A route run by or labelled with a launcher reads as that launcher ("Play from: My Arcade";
-  // the store once the launcher is deleted), with the file when the launcher has several routes here.
-  // A route's own name (e.g. "Java Edition") follows the store or launcher, so two routes of one
-  // store read apart: "Xbox · Java Edition", "Xbox · Bedrock Edition".
   const label = (item: GameRoute) => {
     const launcher = launcherOfRoute(item, launchers)
     if (!launcher) return routeLabel(item, game.routes)
@@ -176,7 +170,6 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
   const installFolder = game.routes.find(item => item.installPath)?.installPath
   const sourceLabel = (source: string) => source === 'launch' ? 'Launched from GameLobbies' : 'Detected'
   const hasLiveRow = sessions.some(item => !item.endedAt)
-  // Steam's hours that GameLobbies did not track: one read-only entry, never a session.
   const steamEntry = additionOf(game, stats?.store)
   const activityRows = mergeActivity(sessions, steamEntry ? [steamEntry] : [])
   const menuItems: Array<[string, () => void]> = [
@@ -298,7 +291,6 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
               </li>
               const session = row.session
               const inProgress = !session.endedAt
-              // Only a session the tracker is running now counts up; any other keeps its saved length.
               const live = inProgress && isRunning
               return <li key={session.id} className={inProgress ? 'live' : ''}>
                 <div><b>{formatDate(session.startedAt)}</b><small>{formatRange(session.startedAt, session.endedAt, formatTime)}{session.interrupted ? ' · Interrupted' : ''}{session.edited ? ' · Edited' : ''}</small></div>
@@ -312,7 +304,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
           <div><span>First played</span><b>{formatDate(stats?.firstPlayed)}</b></div>
         </div>
         <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
-        <GameNotesSection gameId={game.id} shots={shots} achievements={achievementsState.view?.achievements ?? noAchievements} otherAccount={achievementsState.view?.progressOrigin === 'otherAccount'} />
+        <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} />
       </section>
 
       <div className="gp-wall-col">
@@ -364,6 +356,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
         <YourScore gameId={game.id} />
         <IgdbRatings view={igdb} />
         <ControllerBlock gameId={game.id} state={inputState} />
+        <BackloggdGameRow gameId={game.id} title={game.title} onAdded={onBackloggdAdded} hidden={game.hidden} tracked={!settings.trackingExcludedGameIds.includes(game.id)} connected={backloggdConnected} />
         <div className="gp-side-block"><div className="detail-label">Install folder</div>
           <div className="muted-text gp-path">{installFolder || 'Unknown'}</div>
           <button className="secondary-button gp-folder" onClick={() => actions.openFolder(game)}><FolderOpen size={16} /> Open folder</button>

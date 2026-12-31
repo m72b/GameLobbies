@@ -1,5 +1,5 @@
-//! Xbox / Microsoft Store: installed game packages via the Windows PackageManager API
-//! (replaces `Get-AppxPackage` through PowerShell). Package-name matching is best-effort.
+// Xbox / Microsoft Store: installed game packages via the Windows PackageManager API
+// (replaces `Get-AppxPackage` through PowerShell). Package-name matching is best-effort.
 
 use super::states;
 use crate::types::{Game, GameRoute};
@@ -34,7 +34,6 @@ fn list_packages() -> Result<Vec<AppPackage>> {
         let _ = RoInitialize(RO_INIT_MULTITHREADED);
     }
     let manager = PackageManager::new()?;
-    // An empty security ID means the current user, which needs no elevation.
     let packages = manager.FindPackagesByUserSecurityId(&HSTRING::new())?;
     let mut out = Vec::new();
     for package in packages {
@@ -117,23 +116,5 @@ pub fn scan() -> Result<Vec<Game>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn derives_titles_from_package_names() {
-        assert_eq!(title("Microsoft.MinecraftUWP"), "Minecraft UWP");
-        assert_eq!(title("Microsoft.Halo_MCC"), "Halo MCC");
-        assert_eq!(title("Solo"), "Solo");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn lists_installed_packages() {
-        let packages = list_packages().unwrap();
-        assert!(
-            !packages.is_empty(),
-            "every Windows install has app packages"
-        );
-    }
-}
+#[path = "xbox.tests.rs"]
+mod tests;

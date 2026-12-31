@@ -1,3 +1,5 @@
+// First-time setup of store accounts.
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import type { AccountStore, SetupChoice, SetupInfo, SetupStore, SetupStoreInfo } from '../shared/types'
@@ -18,12 +20,6 @@ const stepTitles: Record<SetupStep, string> = {
 
 const iconName: Record<SetupStore, string> = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', xbox: 'Xbox', battlenet: 'Battle.net', ea: 'EA app', ubisoft: 'Ubisoft', itch: 'itch.io' }
 
-/**
- * First-time setup, shown inside the main window in place of the library: Welcome → stores →
- * a choice per store → Steam sign-in and key (when chosen) → library folders → optional keys →
- * Done (scans). Every step can be skipped; choices are saved through `setup.save`, which Rust
- * validates. `onDone(scan)` leaves the setup; `scan` asks App to scan the library.
- */
 export function SetupView({ info, accounts, keys, say, onDone }: { info: SetupInfo; accounts: Accounts; keys: ApiKeys; say(text: string): void; onDone(scan: boolean): void }) {
   const stored = info.state?.choices ?? {}
   const [picked, setPicked] = useState<SetupStore[]>(() => info.stores.filter(store => stored[store.id] && stored[store.id] !== 'skip').map(store => store.id))

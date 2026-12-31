@@ -1,5 +1,5 @@
-//! EA app, Battle.net, Ubisoft Connect, Amazon Games (registry + uninstall records) and
-//! itch.io (local app folders). Reads the registry directly instead of parsing `reg.exe`.
+// EA app, Battle.net, Ubisoft Connect, Amazon Games (registry + uninstall records) and
+// itch.io (local app folders). Reads the registry directly instead of parsing `reg.exe`.
 
 use super::states;
 use crate::types::{Game, GameRoute};
@@ -72,7 +72,6 @@ pub fn query_registry(key: &str) -> Result<Vec<RegistryEntry>> {
                 );
             }
         }
-        // Like `reg query /s`, keys without values (container keys) are not entries.
         if !values.is_empty() {
             out.push(RegistryEntry {
                 key: name.clone(),
@@ -121,8 +120,6 @@ fn file_name_lower(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Picks the game's executable: the uninstall entry's DisplayIcon when it is an .exe, else
-/// the best-named .exe in the install folder (and one level below). Ambiguous → none.
 fn executable_path(entry: &RegistryEntry, install_path: &str) -> Option<PathBuf> {
     let icon = expand_path(&entry.text(&["displayicon", "display icon"]));
     let icon = ICON_INDEX.replace(&icon, "").trim_matches('"').to_string();
@@ -141,7 +138,6 @@ fn executable_path(entry: &RegistryEntry, install_path: &str) -> Option<PathBuf>
             .then(|| crate::platform::resolve(install_path));
     }
     let display = entry.values.get("displayname").cloned().unwrap_or_default();
-    // A folder that can't be listed completely can't be verified.
     let ranked = ranked_executables(folder, &display).ok()?;
     match ranked.as_slice() {
         [] => None,
@@ -150,18 +146,10 @@ fn executable_path(entry: &RegistryEntry, install_path: &str) -> Option<PathBuf>
     }
 }
 
-/// The `.exe` files in `folder` and one level below, best first: each word (longer than
-/// three characters) of `name` found in the file name scores 5, and an exe with a matching
-/// `<name>_Data` folder (Unity) scores 10. Installers, uninstallers,
-/// crash handlers and updaters are left out. Ties are sorted by path. Any error listing
-/// `folder` or a subfolder (or reading an entry's type) is returned, so a partial listing is
-/// never mistaken for the whole folder.
 pub fn ranked_executables(folder: &Path, name: &str) -> std::io::Result<Vec<(PathBuf, usize)>> {
     ranked_executables_counted(folder, name, &mut 0)
 }
 
-/// [`ranked_executables`], adding the number of entries it listed to `listed` (so a bounded
-/// scan can charge them to its entry budget).
 pub fn ranked_executables_counted(
     folder: &Path,
     name: &str,
@@ -186,7 +174,6 @@ pub fn ranked_executables_counted(
             dirs.push(path);
         }
     }
-    // Unity games ship `<Game>.exe` next to `<Game>_Data`: a strong sign of the main exe.
     let data_dirs: std::collections::HashSet<String> = dirs
         .iter()
         .map(|d| file_name_lower(d))
@@ -292,7 +279,6 @@ const UNINSTALL_ROOTS: [&str; 3] = [
     r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
 ];
 
-/// Uninstall records, read once per library scan and shared by all registry sources.
 #[derive(Default)]
 pub struct UninstallCache(Option<Vec<RegistryEntry>>);
 
@@ -443,47 +429,5 @@ pub fn scan_itch() -> Result<Vec<Game>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn title_cases_itch_folder_names() {
-        assert_eq!(title_case("celeste_classic"), "Celeste Classic");
-        assert_eq!(title_case("a--short-hike"), "A Short Hike");
-    }
-
-    #[test]
-    fn expands_environment_variables() {
-        std::env::set_var("LOBBY_TEST_DIR", r"C:\Games");
-        assert_eq!(expand_path(r#""%LOBBY_TEST_DIR%\Foo""#), r"C:\Games\Foo");
-        assert_eq!(expand_path("%LOBBY_MISSING_VAR%"), "%LOBBY_MISSING_VAR%");
-    }
-
-    #[test]
-    fn picks_the_best_named_executable() {
-        let dir = std::env::temp_dir().join(format!("lobby-exe-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("bin")).unwrap();
-        for f in ["unins000.exe", "launcher.exe", "bin/Hollow Knight.exe"] {
-            std::fs::write(dir.join(f), b"").unwrap();
-        }
-        let entry = RegistryEntry {
-            key: "k".into(),
-            values: [("displayname".into(), "Hollow Knight".into())].into(),
-        };
-        let exe = executable_path(&entry, &dir.to_string_lossy()).unwrap();
-        assert!(exe.to_string_lossy().ends_with("Hollow Knight.exe"));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn reads_the_registry_and_treats_missing_keys_as_empty() {
-        let entries = query_registry(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion").unwrap();
-        assert!(entries[0].values.contains_key("productname"));
-        assert!(
-            query_registry(r"HKCU\SOFTWARE\GameLobbiesDefinitelyMissing")
-                .unwrap()
-                .is_empty()
-        );
-    }
-}
+#[path = "registry.tests.rs"]
+mod tests;

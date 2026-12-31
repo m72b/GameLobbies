@@ -1,3 +1,5 @@
+// The review step for linking games; nothing merges without it.
+
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { coverUrl } from './lobby-api'
@@ -16,11 +18,6 @@ function ChoiceGroup({ legend, games, value, onChange, describe, name }: { legen
   </fieldset>
 }
 
-/**
- * The review step before games are linked: what will be combined, how conflicting details are
- * resolved (with choices), and the route names "Play from" will show. Linking itself happens in
- * Rust (`library.link`) with game ids and these choices only.
- */
 export function LinkReview({ gameIds, reviewId, onClose, onLinked }: { gameIds: string[]; reviewId?: string; onClose(): void; onLinked(games: Game[], keptId: string): void }) {
   const [preview, setPreview] = useState<LinkPreview | null>(null)
   const [choices, setChoices] = useState<LinkChoices | null>(null)
@@ -30,7 +27,6 @@ export function LinkReview({ gameIds, reviewId, onClose, onLinked }: { gameIds: 
   const [busy, setBusy] = useState(false)
   const idsKey = gameIds.join('\n')
 
-  // The suggested route names depend on the shared title: ask again when it changes.
   const sharedTitle = (next: LinkChoices | null, p: LinkPreview | null) => useCustom ? custom.trim() : p?.games.find(game => game.id === next?.titleFrom)?.title
   const load = (title?: string) => window.lobby.library.linkPreview(gameIds, title || undefined)
   useEffect(() => {

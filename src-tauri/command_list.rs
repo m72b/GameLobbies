@@ -2,6 +2,7 @@
 // Shared by build.rs, which builds the app manifest (one `allow-<command>` permission each), and
 // the tests in src/lib.rs, which check that this list, the handler and capabilities/default.json
 // agree. A command missing here would not be covered by the command ACL.
+
 pub const COMMANDS: &[&str] = &[
     "window_minimize",
     "window_toggle_maximize",
@@ -94,6 +95,15 @@ pub const COMMANDS: &[&str] = &[
     "achievements_refresh",
     "achievements_set_source",
     "achievements_clear_source",
+    "retro_status",
+    "retro_save",
+    "retro_test",
+    "retro_remove",
+    "retro_set_enabled",
+    "retro_refresh_progress",
+    "retro_search",
+    "retro_rematch",
+    "achievements_dashboard",
     "steam_owned_status",
     "steam_owned_save",
     "steam_owned_remove",
@@ -163,4 +173,21 @@ pub const COMMANDS: &[&str] = &[
     "accounts_submit_code",
     "setup_get",
     "setup_save",
+    "unknown_games_list",
+    "unknown_games_add",
+    "unknown_games_dismiss",
+    "unknown_games_ignored",
+    "unknown_games_unignore",
+    "backloggd_status",
+    "backloggd_connect",
+    "backloggd_cancel",
+    "backloggd_disconnect",
+    "backloggd_set_auto",
+    "backloggd_show",
+    "backloggd_retry",
+    "backloggd_resolve",
+    "backloggd_game",
+    "backloggd_set_game",
+    "backloggd_past_sessions",
+    "backloggd_add_sessions",
 ];

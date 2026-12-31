@@ -1,3 +1,7 @@
+// A panel that slides in from the right over a scrim; focus stays inside and returns on close.
+// Render it while `open`: it stays mounted for the slide-out. Focus is taken on first show only, so
+// typing is never interrupted.
+
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { currentMotion, durationFor, play } from './motion'
@@ -6,11 +10,6 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:n
 const ENTER_MS = 220
 const EXIT_MS = 160
 
-/**
- * A panel that slides in from the right over a dimmed scrim. Focus stays inside it (Tab cycles,
- * Escape and the scrim close it) and returns to where it was when it closes. Render it while
- * `open`; it keeps itself mounted for the slide-out and then calls `onClosed`.
- */
 export function Sheet({ open, title, subtitle, onClose, children }: { open: boolean; title: string; subtitle?: string; onClose(): void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
@@ -22,7 +21,6 @@ export function Sheet({ open, title, subtitle, onClose, children }: { open: bool
     if (open) { setShown(true); closing.current = false }
   }, [open])
 
-  // Slide in.
   useEffect(() => {
     if (!open || !shown) return
     restore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -32,13 +30,10 @@ export function Sheet({ open, title, subtitle, onClose, children }: { open: bool
     if (scrim.current) play(scrim.current, [{ opacity: 0 }, { opacity: 1 }], ms)
     const first = panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current?.querySelector<HTMLElement>(FOCUSABLE)
     first?.focus({ preventScroll: true })
-    // Focus goes back to the control that opened the sheet.
     return () => { const back = restore.current; restore.current = null; if (back?.isConnected) back.focus({ preventScroll: true }) }
-    // Only on first show: re-running would steal focus from a field being typed in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown])
 
-  // Slide out, then unmount.
   useEffect(() => {
     if (open || !shown || closing.current) return
     closing.current = true
@@ -51,7 +46,6 @@ export function Sheet({ open, title, subtitle, onClose, children }: { open: bool
     else done()
   }, [open, shown])
 
-  // Escape closes; Tab stays inside. Capture phase so the app's own Escape (leave Settings) does not also fire.
   useEffect(() => {
     if (!open) return
     const key = (event: KeyboardEvent) => {
