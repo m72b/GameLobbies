@@ -173,6 +173,7 @@ pub async fn scan_local(
     let _ = app.emit("library:changed", ());
     let _ = app.emit("review:changed", ());
     let _ = app.emit("library-scan:finished", &summary);
+    crate::achievements::retro_commands::after_library_change(app);
     Ok(summary)
 }
 

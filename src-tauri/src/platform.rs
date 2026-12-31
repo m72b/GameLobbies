@@ -448,6 +448,33 @@ fn dpapi(data: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     }
 }
 
+#[cfg(windows)]
+fn set_background(begin: bool) {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN,
+        THREAD_MODE_BACKGROUND_END,
+    };
+    let mode = if begin {
+        THREAD_MODE_BACKGROUND_BEGIN
+    } else {
+        THREAD_MODE_BACKGROUND_END
+    };
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), mode);
+    }
+}
+
+#[cfg(not(windows))]
+fn set_background(_: bool) {}
+
+pub fn lower_thread_priority() {
+    set_background(true);
+}
+
+pub fn restore_thread_priority() {
+    set_background(false);
+}
+
 #[cfg(not(windows))]
 pub fn protect(_: &[u8]) -> Result<Vec<u8>> {
     bail!("Secure storage is only available on Windows.")

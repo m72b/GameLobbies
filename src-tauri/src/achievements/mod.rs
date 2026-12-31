@@ -38,8 +38,22 @@
 //! - **Credentials** are the ones the owned-games import stores (`secrets`), read in the backend
 //!   only. The renderer learns whether they are set. The key is sent only to the two calls that
 //!   need it and never logged; messages here are fixed sentences.
+//! - **RetroAchievements** (`retroachievements`) works differently: a game is matched to a
+//!   RetroAchievements game by its ROM's hash ([`matching`], [`crate::romhash`]) or by the
+//!   user's choice ([`retro_db`]), and its requests, cache columns and pauses are its own
+//!   ([`retro_sync`], [`retro`]). A game can offer several providers ([`providers_for`]); the
+//!   game page switches between them and every command takes the provider it is about.
+//! - **Unlock notices** ([`notices`]) announce unlocks a refresh newly found, once each per
+//!   account, never on the first load of a game or after an account change.
 
+pub mod dashboard;
 pub mod gog;
+pub mod matching;
+pub mod notices;
+pub mod retro;
+pub mod retro_commands;
+pub mod retro_db;
+pub mod retro_sync;
 pub mod steam;
 pub mod steam_local;
 
@@ -84,6 +98,7 @@ const MAX_GAME_ID_CHARS: usize = 512;
 pub enum Provider {
     Steam,
     Gog,
+    RetroAchievements,
 }
 
 impl Provider {
@@ -92,6 +107,7 @@ impl Provider {
         match self {
             Provider::Steam => "steam",
             Provider::Gog => "gog",
+            Provider::RetroAchievements => "retroachievements",
         }
     }
 
@@ -99,6 +115,7 @@ impl Provider {
         match id {
             "steam" => Some(Provider::Steam),
             "gog" => Some(Provider::Gog),
+            "retroachievements" => Some(Provider::RetroAchievements),
             _ => None,
         }
     }
@@ -216,7 +233,7 @@ pub fn migrate(db: &Connection) -> Result<()> {
     if !has_origin {
         db.execute_batch("ALTER TABLE achievement_cache ADD COLUMN progressFrom TEXT;")?;
     }
-    Ok(())
+    retro_db::migrate(db)
 }
 
 /// A column holding JSON: absent, or unreadable (then its time is forgotten too).
@@ -452,6 +469,21 @@ pub fn resolve_source(conn: &Connection, game: &Game) -> Result<Option<Source>> 
         .or_else(|| gog::product_id(game).map(|id| own(Provider::Gog, id))))
 }
 
+/// The store app of `provider` for this game: for Steam the user's choice, else its Steam app
+/// id; for GOG the product id of its GOG route. RetroAchievements has no store app (see
+/// [`retro_db::load_match`]).
+pub fn source_for(conn: &Connection, game: &Game, provider: Provider) -> Result<Option<Source>> {
+    Ok(match provider {
+        Provider::Steam => resolve_source(conn, game)?.filter(|s| s.provider == Provider::Steam),
+        Provider::Gog => gog::product_id(game).map(|id| Source {
+            provider: Provider::Gog,
+            external_id: id.to_string(),
+            manual: false,
+        }),
+        Provider::RetroAchievements => None,
+    })
+}
+
 fn require_game(conn: &Connection, game_id: &str) -> Result<Game> {
     db::get_game(conn, game_id)?.ok_or_else(|| anyhow!("Game not found."))
 }
@@ -619,6 +651,9 @@ pub enum ProblemKind {
     RateLimited,
     Network,
     Unavailable,
+    MissingUser,
+    UnknownUser,
+    Disabled,
 }
 
 fn kind_of(error: &FetchError) -> ProblemKind {
@@ -653,16 +688,60 @@ pub fn problem_message(kind: ProblemKind) -> &'static str {
             "Steam is limiting requests right now. Try again in a few minutes."
         }
         ProblemKind::Network => "Could not reach Steam. Check your connection and try again.",
-        ProblemKind::Unavailable => {
+        ProblemKind::Unavailable | ProblemKind::UnknownUser | ProblemKind::Disabled => {
             "Steam could not provide achievements for this game right now. Try again later."
         }
+        ProblemKind::MissingUser => {
+            "No SteamID64 is saved, so your progress can't be loaded. Add it in Settings, API keys."
+        }
+    }
+}
+
+pub fn retro_problem_message(kind: ProblemKind) -> &'static str {
+    match kind {
+        ProblemKind::MissingKey => {
+            "No RetroAchievements Web API key is saved. Add it in Settings, API keys, to load achievements."
+        }
+        ProblemKind::MissingUser | ProblemKind::MissingSteamId | ProblemKind::MissingSignIn => {
+            "No RetroAchievements username is saved. Add it in Settings, API keys, to load your progress."
+        }
+        ProblemKind::Rejected => {
+            "RetroAchievements did not accept the saved Web API key. Check it and save it again in Settings, API keys."
+        }
+        ProblemKind::UnknownUser => {
+            "RetroAchievements does not know the saved username. Check it in Settings, API keys."
+        }
+        ProblemKind::RateLimited => {
+            "RetroAchievements is limiting requests right now. Try again in a few minutes."
+        }
+        ProblemKind::Network => {
+            "Could not reach RetroAchievements. Check your connection and try again."
+        }
+        ProblemKind::Private | ProblemKind::Unavailable => {
+            "RetroAchievements could not provide achievements for this game right now. Try again later."
+        }
+        ProblemKind::Disabled => {
+            "RetroAchievements is turned off. Turn it on in Settings, API keys, to load progress."
+        }
+    }
+}
+
+/// The message of `kind` in the words of `provider`.
+pub fn message_for(provider: Provider, kind: ProblemKind) -> &'static str {
+    match provider {
+        Provider::Steam => problem_message(kind),
+        Provider::Gog => gog_problem_message(kind),
+        Provider::RetroAchievements => retro_problem_message(kind),
     }
 }
 
 /// [`problem_message`] for GOG.
 fn gog_problem_message(kind: ProblemKind) -> &'static str {
     match kind {
-        ProblemKind::MissingKey | ProblemKind::MissingSteamId | ProblemKind::MissingSignIn => {
+        ProblemKind::MissingKey
+        | ProblemKind::MissingSteamId
+        | ProblemKind::MissingSignIn
+        | ProblemKind::MissingUser => {
             "GOG achievements need your GOG account. Sign in or set it to Account under Settings, Accounts, and keep GOG turned on under Libraries."
         }
         ProblemKind::Rejected => {
@@ -672,7 +751,10 @@ fn gog_problem_message(kind: ProblemKind) -> &'static str {
             "GOG is limiting requests right now. Try again in a few minutes."
         }
         ProblemKind::Network => "Could not reach GOG. Check your connection and try again.",
-        ProblemKind::Private | ProblemKind::Unavailable => {
+        ProblemKind::Private
+        | ProblemKind::Unavailable
+        | ProblemKind::UnknownUser
+        | ProblemKind::Disabled => {
             "GOG could not provide achievements for this game right now. Try again later."
         }
     }
@@ -706,17 +788,28 @@ impl Throttle {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Unlocks a store refresh found that may be announced, held until the caller knows the game.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendingNotices {
+    pub external_id: String,
+    pub account: String,
+    pub candidates: Vec<notices::Candidate>,
+}
+
 /// In-memory bookkeeping: remembered failures, the manual refresh throttle, which apps have a
-/// fetch running, and the account generation.
+/// fetch running, the account generation and unlocks waiting to be announced. RetroAchievements
+/// keeps its own in `retro` (only the one in `AppState::achievements` is used).
 #[derive(Default)]
 pub struct AchievementsState {
     throttle: Mutex<Throttle>,
     slots: Mutex<HashMap<AppKey, Arc<tokio::sync::Mutex<()>>>>,
     generation: AtomicU64,
+    pending: Mutex<Vec<PendingNotices>>,
+    pub retro: retro_sync::RetroState,
 }
 
 /// `at` is still inside a pause of `ms` (a clock that went backwards ends it).
@@ -728,6 +821,25 @@ impl AchievementsState {
     /// Changes whenever the Steam account changes.
     pub fn generation(&self) -> u64 {
         self.generation.load(Ordering::SeqCst)
+    }
+
+    /// Takes the unlocks waiting to be announced for this app.
+    pub fn take_pending(&self, external_id: &str) -> Vec<PendingNotices> {
+        let mut pending = lock(&self.pending);
+        let (taken, kept): (Vec<_>, Vec<_>) = pending
+            .drain(..)
+            .partition(|p| p.external_id == external_id);
+        *pending = kept;
+        taken
+    }
+
+    #[cfg(test)]
+    pub fn lock_pending_for_test(&self, list: Vec<PendingNotices>) {
+        *lock(&self.pending) = list;
+    }
+
+    pub(crate) fn push_pending(&self, pending: PendingNotices) {
+        lock(&self.pending).push(pending);
     }
 
     /// Waits for the fetch running for this app (if any). Dropping the guard, also when the
@@ -1056,7 +1168,7 @@ pub async fn refresh(
             Ok(unlocks) => {
                 let unlocks = unlocks.unwrap_or_default();
                 let conn = ctx.db.lock();
-                store_progress(
+                let stored = store_progress(
                     &conn,
                     ctx.state,
                     generation,
@@ -1065,6 +1177,25 @@ pub async fn refresh(
                     (origin, &unlocks),
                     (ctx.clock)(),
                 )?;
+                if stored {
+                    let definitions = load_cache(&conn, source.provider, ext)?
+                        .definitions
+                        .unwrap_or_default();
+                    let candidates = notices::steam_candidates(
+                        cache.progress.as_ref(),
+                        cache.origin,
+                        origin,
+                        &unlocks,
+                        &definitions,
+                    );
+                    if let (false, Some(steam_id)) = (candidates.is_empty(), &creds.steam_id) {
+                        lock(&ctx.state.pending).push(PendingNotices {
+                            external_id: ext.to_string(),
+                            account: retro_db::account_tag(Provider::Steam, steam_id),
+                            candidates,
+                        });
+                    }
+                }
                 keyed_ok = true;
             }
             Err(e) => {
@@ -1111,6 +1242,9 @@ pub struct Achievement {
     /// ms
     pub unlocked_at: Option<i64>,
     pub global_percent: Option<f64>,
+    pub points: Option<u32>,
+    pub hardcore: bool,
+    pub hardcore_at: Option<i64>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -1131,16 +1265,36 @@ pub struct Problem {
 }
 
 impl Problem {
-    fn of(provider: Provider, kind: ProblemKind) -> Self {
-        let message = match provider {
-            Provider::Steam => problem_message(kind),
-            Provider::Gog => gog_problem_message(kind),
-        };
+    pub fn for_provider(provider: Provider, kind: ProblemKind) -> Self {
         Self {
             kind,
-            message: message.to_string(),
+            message: message_for(provider, kind).to_string(),
         }
     }
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Points {
+    pub earned: u32,
+    pub earned_hardcore: u32,
+    pub total: u32,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Hardcore {
+    pub unlocked: usize,
+    pub percent: u32,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RetroMatch {
+    pub status: retro_db::MatchStatus,
+    pub by: Option<retro_db::MatchBy>,
+    pub reason: Option<String>,
+    pub candidates: Vec<retro_db::RetroGame>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -1161,6 +1315,15 @@ pub struct AchievementsView {
     pub progress_origin: Option<Origin>,
     pub updated_at: Option<i64>,
     pub problem: Option<Problem>,
+    pub provider: Provider,
+    pub providers: Vec<Provider>,
+    pub game_url: Option<String>,
+    pub title: Option<String>,
+    pub console_name: Option<String>,
+    pub points: Option<Points>,
+    pub hardcore: Option<Hardcore>,
+    #[serde(rename = "match")]
+    pub retro_match: Option<RetroMatch>,
 }
 
 /// The unlocked count and the whole number percentage (rounded down; 0 when there is nothing).
@@ -1171,22 +1334,42 @@ pub fn completion(unlocked: usize, total: usize) -> u32 {
     ((unlocked.min(total) as u64 * 100) / total as u64) as u32
 }
 
-/// The view of a game from the cache alone. A store's problem is not an error here. `state` is
-/// the one of the game's provider; for GOG both flags say whether its account is in use.
-pub fn build_view(
-    conn: &Connection,
-    state: &AchievementsState,
-    game_id: &str,
-    key_set: bool,
-    steam_id_set: bool,
-    now: i64,
-) -> Result<AchievementsView> {
-    let game = require_game(conn, game_id)?;
-    let mut view = AchievementsView {
+/// RetroAchievements is offered for a game with a ROM, and for any game the user chose (or
+/// removed) a RetroAchievements game for.
+pub fn offers_retro(conn: &Connection, game: &Game) -> Result<bool> {
+    Ok(matching::rom_route(game).is_some()
+        || retro_db::load_match(conn, &game.id)?.is_some_and(|m| m.by_user()))
+}
+
+/// The providers a game offers, the one shown first first: Steam (the user's app, else the
+/// game's own), GOG (its GOG route), RetroAchievements. A game that offers none shows Steam's
+/// empty view, where an app can be chosen.
+pub fn providers_for(conn: &Connection, game: &Game) -> Result<Vec<Provider>> {
+    let mut out = Vec::new();
+    for provider in [Provider::Steam, Provider::Gog] {
+        if source_for(conn, game, provider)?.is_some() {
+            out.push(provider);
+        }
+    }
+    if offers_retro(conn, game)? {
+        out.push(Provider::RetroAchievements);
+    }
+    if out.is_empty() {
+        out.push(Provider::Steam);
+    }
+    Ok(out)
+}
+
+pub fn primary_provider(conn: &Connection, game: &Game) -> Result<Provider> {
+    Ok(providers_for(conn, game)?[0])
+}
+
+fn empty_view(game_id: &str, provider: Provider, providers: Vec<Provider>) -> AchievementsView {
+    AchievementsView {
         game_id: game_id.to_string(),
         source: None,
-        key_set,
-        steam_id_set,
+        key_set: false,
+        steam_id_set: false,
         checked: false,
         achievements: Vec::new(),
         total: 0,
@@ -1196,16 +1379,57 @@ pub fn build_view(
         progress_origin: None,
         updated_at: None,
         problem: None,
-    };
-    let Some(source) = resolve_source(conn, &game)? else {
+        provider,
+        providers,
+        game_url: None,
+        title: None,
+        console_name: None,
+        points: None,
+        hardcore: None,
+        retro_match: None,
+    }
+}
+
+/// The view of a game's first store provider (Steam or GOG) from the cache alone; see
+/// [`build_store_view`]. (The commands pick the provider; tests use this.)
+#[cfg(test)]
+pub fn build_view(
+    conn: &Connection,
+    state: &AchievementsState,
+    game_id: &str,
+    key_set: bool,
+    steam_id_set: bool,
+    now: i64,
+) -> Result<AchievementsView> {
+    let game = require_game(conn, game_id)?;
+    let provider = resolve_source(conn, &game)?.map_or(Provider::Steam, |s| s.provider);
+    build_store_view(conn, state, &game, provider, key_set, steam_id_set, now)
+}
+
+/// The view of a game's Steam or GOG achievements from the cache alone. A store's problem is not
+/// an error here. `state` is the one of `provider`; for GOG both flags say whether its account
+/// is in use.
+pub fn build_store_view(
+    conn: &Connection,
+    state: &AchievementsState,
+    game: &Game,
+    provider: Provider,
+    key_set: bool,
+    steam_id_set: bool,
+    now: i64,
+) -> Result<AchievementsView> {
+    let mut view = empty_view(&game.id, provider, providers_for(conn, game)?);
+    view.key_set = key_set;
+    view.steam_id_set = steam_id_set;
+    let Some(source) = source_for(conn, game, provider)? else {
         return Ok(view);
     };
     let cache = load_cache(conn, source.provider, &source.external_id)?;
     let key = AppKey::of(&source);
     let kind = if !key_set {
         Some(match source.provider {
-            Provider::Steam => ProblemKind::MissingKey,
             Provider::Gog => ProblemKind::MissingSignIn,
+            Provider::Steam | Provider::RetroAchievements => ProblemKind::MissingKey,
         })
     } else if let Some(kind) = state.problem_for(&key, now) {
         Some(kind)
@@ -1214,7 +1438,7 @@ pub fn build_view(
     } else {
         None
     };
-    view.problem = kind.map(|kind| Problem::of(source.provider, kind));
+    view.problem = kind.map(|kind| Problem::for_provider(source.provider, kind));
     view.source = Some(source);
     view.checked = cache.definitions.is_some();
     let unlocks: HashMap<&str, Option<i64>> = cache
@@ -1236,6 +1460,9 @@ pub fn build_view(
             unlocked: unlock.is_some(),
             unlocked_at: unlock.copied().flatten(),
             global_percent: percents.and_then(|p| p.get(&d.id)).copied(),
+            points: None,
+            hardcore: false,
+            hardcore_at: None,
         });
     }
     view.total = view.achievements.len();
@@ -1248,6 +1475,183 @@ pub fn build_view(
     };
     view.progress_origin = cache.origin;
     view.updated_at = if cache.progress.is_some() && cache.progress_at > 0 {
+        Some(cache.progress_at)
+    } else if cache.definitions.is_some() && cache.definitions_at > 0 {
+        Some(cache.definitions_at)
+    } else {
+        None
+    };
+    Ok(view)
+}
+
+/// What is set up for RetroAchievements, for its views.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RetroFlags {
+    pub key_set: bool,
+    pub user_set: bool,
+    pub enabled: bool,
+}
+
+pub fn retro_game_of(conn: &Connection, id: u32) -> Result<retro_db::RetroGame> {
+    Ok(retro_db::listed_game(conn, id)?.unwrap_or_else(|| {
+        let meta = retro_db::load_cache(conn, id).ok().and_then(|c| c.meta);
+        retro_db::RetroGame {
+            id,
+            title: meta
+                .as_ref()
+                .map_or_else(|| format!("Game {id}"), |m| m.title.clone()),
+            console_name: meta
+                .as_ref()
+                .and_then(|m| m.console_name.clone())
+                .unwrap_or_default(),
+            icon: meta
+                .as_ref()
+                .and_then(|m| m.icon.as_deref())
+                .and_then(retro::image_url),
+            achievements: 0,
+            points: 0,
+        }
+    }))
+}
+
+pub fn build_retro_view(
+    conn: &Connection,
+    state: &AchievementsState,
+    game_id: &str,
+    flags: RetroFlags,
+    now: i64,
+) -> Result<AchievementsView> {
+    let game = require_game(conn, game_id)?;
+    let mut view = empty_view(
+        game_id,
+        Provider::RetroAchievements,
+        providers_for(conn, &game)?,
+    );
+    view.key_set = flags.key_set;
+    view.steam_id_set = flags.user_set;
+    let row = retro_db::load_match(conn, game_id)?;
+    let retro_id = row.as_ref().and_then(retro_db::MatchRow::matched_id);
+    view.retro_match = Some(match &row {
+        Some(r) => RetroMatch {
+            status: r.status,
+            by: r.by,
+            reason: r.reason.clone(),
+            candidates: if r.status == retro_db::MatchStatus::Ambiguous {
+                r.candidates
+                    .iter()
+                    .map(|id| retro_game_of(conn, *id))
+                    .collect::<Result<_>>()?
+            } else {
+                Vec::new()
+            },
+        },
+        None if matching::rom_route(&game).is_some() => RetroMatch {
+            status: retro_db::MatchStatus::Pending,
+            by: None,
+            reason: None,
+            candidates: Vec::new(),
+        },
+        None => RetroMatch {
+            status: retro_db::MatchStatus::Unmatched,
+            by: None,
+            reason: Some("This game has no ROM to identify. Choose the game manually.".into()),
+            candidates: Vec::new(),
+        },
+    });
+    let scope = retro_id.map(retro_sync::game_scope).unwrap_or_default();
+    let kind = if !flags.enabled {
+        Some(ProblemKind::Disabled)
+    } else if !flags.key_set {
+        Some(ProblemKind::MissingKey)
+    } else if !flags.user_set {
+        Some(ProblemKind::MissingUser)
+    } else {
+        state.retro.problem(&scope, now)
+    };
+    view.problem = kind.map(|k| Problem::for_provider(Provider::RetroAchievements, k));
+    let Some(retro_id) = retro_id else {
+        return Ok(view);
+    };
+    view.source = Some(Source {
+        provider: Provider::RetroAchievements,
+        external_id: retro_id.to_string(),
+        manual: row.as_ref().is_some_and(retro_db::MatchRow::by_user),
+    });
+    view.game_url = Some(retro::game_url(retro_id));
+    let cache = retro_db::load_cache(conn, retro_id)?;
+    let listed = retro_db::listed_game(conn, retro_id)?;
+    view.title = cache
+        .meta
+        .as_ref()
+        .map(|m| m.title.clone())
+        .or_else(|| listed.as_ref().map(|g| g.title.clone()));
+    view.console_name = cache
+        .meta
+        .as_ref()
+        .and_then(|m| m.console_name.clone())
+        .or_else(|| {
+            listed
+                .as_ref()
+                .map(|g| g.console_name.clone())
+                .filter(|c| !c.is_empty())
+        });
+    let account = retro_db::account(conn)?;
+    let progress = cache.progress_for(account.as_deref());
+    view.checked = cache.definitions.is_some();
+    let unlocks: HashMap<&str, &retro::RetroUnlock> = progress
+        .into_iter()
+        .flatten()
+        .map(|u| (u.id.as_str(), u))
+        .collect();
+    let percents = cache.percents.as_ref();
+    let mut points = Points {
+        earned: 0,
+        earned_hardcore: 0,
+        total: 0,
+    };
+    for d in cache.definitions.iter().flatten() {
+        let unlock = unlocks.get(d.id.as_str()).copied();
+        points.total = points.total.saturating_add(d.points);
+        if unlock.is_some() {
+            points.earned = points.earned.saturating_add(d.points);
+        }
+        if unlock.is_some_and(|u| u.hardcore) {
+            points.earned_hardcore = points.earned_hardcore.saturating_add(d.points);
+        }
+        let badge = d.badge.as_deref();
+        view.achievements.push(Achievement {
+            id: d.id.clone(),
+            name: d.name.clone(),
+            description: d.description.clone(),
+            hidden: false,
+            icon: badge.and_then(|b| retro::badge_url(b, false)),
+            icon_locked: badge.and_then(|b| retro::badge_url(b, true)),
+            unlocked: unlock.is_some(),
+            unlocked_at: unlock.and_then(|u| u.at),
+            global_percent: percents.and_then(|p| p.get(&d.id)).copied(),
+            points: Some(d.points),
+            hardcore: unlock.is_some_and(|u| u.hardcore),
+            hardcore_at: unlock.and_then(|u| u.hardcore_at),
+        });
+    }
+    view.total = view.achievements.len();
+    view.unlocked = view.achievements.iter().filter(|a| a.unlocked).count();
+    view.percent = completion(view.unlocked, view.total);
+    if view.checked {
+        let hard = view.achievements.iter().filter(|a| a.hardcore).count();
+        view.hardcore = Some(Hardcore {
+            unlocked: hard,
+            percent: completion(hard, view.total),
+        });
+        view.points = Some(points);
+    }
+    view.progress = match (progress, view.unlocked) {
+        (None, _) => ProgressState::Unknown,
+        (Some(_), 0) => ProgressState::None,
+        (Some(_), _) => ProgressState::Recorded,
+    };
+    view.progress_origin = progress.map(|_| Origin::Account);
+    view.updated_at = if progress.is_some() && cache.progress_at > 0 {
         Some(cache.progress_at)
     } else if cache.definitions.is_some() && cache.definitions_at > 0 {
         Some(cache.definitions_at)
@@ -1278,122 +1682,435 @@ fn read_credentials(state: &AppState) -> Credentials {
     Credentials { key, steam_id }
 }
 
-fn view_for(state: &AppState, game_id: &str) -> Result<AchievementsView> {
-    let key_set = crate::secrets::has_steam_owned_key(state)?;
-    let steam_id_set = crate::secrets::has_steam_owned_steam_id(state)?;
-    let conn = state.db.lock();
-    let source = resolve_source(&conn, &require_game(&conn, game_id)?)?;
-    let (bookkeeping, key_set, steam_id_set) = match source.map(|s| s.provider) {
-        Some(Provider::Gog) => {
-            let ready = crate::accounts::stores::gog_ready(&conn)?;
-            (&state.gog_achievements, ready, ready)
-        }
-        _ => (&state.achievements, key_set, steam_id_set),
-    };
-    build_view(&conn, bookkeeping, game_id, key_set, steam_id_set, now_ms())
+pub fn retro_flags(conn: &Connection) -> Result<RetroFlags> {
+    let flags = crate::secrets::stored_flags(conn)?;
+    Ok(RetroFlags {
+        key_set: flags.retro_key,
+        user_set: flags.retro_username,
+        enabled: retro_db::enabled(conn)?,
+    })
 }
 
-/// Refreshes the game's app as `mode` allows. `Ok(false)`: no request was made (no app, no key,
-/// nothing due, or a pause holds).
-pub async fn refresh_game(state: &AppState, game_id: &str, mode: Mode) -> Result<bool> {
-    let source = {
+/// The provider a command is about: the one asked for, else the game's first.
+fn chosen_provider(
+    conn: &Connection,
+    game_id: &str,
+    provider: Option<Provider>,
+) -> Result<Provider> {
+    match provider {
+        Some(p) => Ok(p),
+        None => primary_provider(conn, &require_game(conn, game_id)?),
+    }
+}
+
+/// The view of a game for `provider` (`None`: its first one).
+pub fn view_for(
+    state: &AppState,
+    game_id: &str,
+    provider: Option<Provider>,
+) -> Result<AchievementsView> {
+    let provider = chosen_provider(&state.db.lock(), game_id, provider)?;
+    match provider {
+        Provider::Steam => {
+            let key_set = crate::secrets::has_steam_owned_key(state)?;
+            let steam_id_set = crate::secrets::has_steam_owned_steam_id(state)?;
+            let conn = state.db.lock();
+            let game = require_game(&conn, game_id)?;
+            build_store_view(
+                &conn,
+                &state.achievements,
+                &game,
+                Provider::Steam,
+                key_set,
+                steam_id_set,
+                now_ms(),
+            )
+        }
+        Provider::Gog => {
+            let conn = state.db.lock();
+            let game = require_game(&conn, game_id)?;
+            let ready = crate::accounts::stores::gog_ready(&conn)?;
+            build_store_view(
+                &conn,
+                &state.gog_achievements,
+                &game,
+                Provider::Gog,
+                ready,
+                ready,
+                now_ms(),
+            )
+        }
+        Provider::RetroAchievements => {
+            let conn = state.db.lock();
+            build_retro_view(
+                &conn,
+                &state.achievements,
+                game_id,
+                retro_flags(&conn)?,
+                now_ms(),
+            )
+        }
+    }
+}
+
+/// Announces the unlocks a refresh of a store app (Steam or GOG, whose bookkeeping `state` is)
+/// left waiting, at most [`notices::MAX_PER_REFRESH`].
+pub fn flush_notices(
+    conn: &Connection,
+    state: &AchievementsState,
+    provider: Provider,
+    game: &Game,
+    external_id: &str,
+    now: i64,
+) -> Result<Vec<notices::UnlockNotice>> {
+    let mut out = Vec::new();
+    for pending in state.take_pending(external_id) {
+        out.extend(notices::announce(
+            conn,
+            provider,
+            &pending.account,
+            external_id,
+            Some(&game.id),
+            &game.title,
+            pending.candidates,
+            now,
+        )?);
+    }
+    out.truncate(notices::MAX_PER_REFRESH);
+    Ok(out)
+}
+
+/// [`flush_notices`] for Steam.
+pub fn flush_steam_notices(
+    conn: &Connection,
+    state: &AchievementsState,
+    game: &Game,
+    external_id: &str,
+    now: i64,
+) -> Result<Vec<notices::UnlockNotice>> {
+    flush_notices(conn, state, Provider::Steam, game, external_id, now)
+}
+
+/// What refreshing one provider of a game did.
+#[derive(Debug, Default)]
+pub struct GameRefresh {
+    /// A request was made.
+    pub changed: bool,
+    pub notices: Vec<notices::UnlockNotice>,
+    /// RetroAchievements: the game is not matched yet and has a ROM to identify.
+    pub needs_match: bool,
+}
+
+/// Refreshes the game's Steam app as `mode` allows (nothing when it has none).
+pub async fn refresh_steam_game(
+    state: &AppState,
+    remote: &Remote,
+    game_id: &str,
+    mode: Mode,
+) -> Result<GameRefresh> {
+    let (game, source) = {
         let conn = state.db.lock();
         let game = require_game(&conn, game_id)?;
-        resolve_source(&conn, &game)?
+        let source = source_for(&conn, &game, Provider::Steam)?;
+        (game, source)
     };
     let Some(source) = source else {
-        return Ok(false);
+        return Ok(GameRefresh::default());
     };
-    if source.provider == Provider::Gog {
-        let ctx = gog::Ctx {
-            db: &state.db,
-            state: &state.gog_achievements,
-            endpoints: &crate::accounts::gog::Endpoints::production(),
-            clock: &now_ms,
-        };
-        let connect = || crate::accounts::stores::gog_client(state);
-        return gog::refresh(&ctx, &source, connect, mode).await;
-    }
-    let remote = Remote::production().map_err(|_| anyhow!("Could not start the Steam client."))?;
     let ctx = Ctx {
         db: &state.db,
         state: &state.achievements,
-        remote: &remote,
+        remote,
         clock: &now_ms,
     };
-    refresh(&ctx, &source, &|| read_credentials(state), mode).await
+    let changed = refresh(&ctx, &source, &|| read_credentials(state), mode).await?;
+    let notices = flush_steam_notices(
+        &state.db.lock(),
+        &state.achievements,
+        &game,
+        &source.external_id,
+        now_ms(),
+    )?;
+    Ok(GameRefresh {
+        changed,
+        notices,
+        needs_match: false,
+    })
+}
+
+/// Refreshes the game's GOG product as `mode` allows (nothing when it has none, or without a
+/// usable GOG sign-in).
+pub async fn refresh_gog_game(state: &AppState, game_id: &str, mode: Mode) -> Result<GameRefresh> {
+    let (game, source) = {
+        let conn = state.db.lock();
+        let game = require_game(&conn, game_id)?;
+        let source = source_for(&conn, &game, Provider::Gog)?;
+        (game, source)
+    };
+    let Some(source) = source else {
+        return Ok(GameRefresh::default());
+    };
+    let ctx = gog::Ctx {
+        db: &state.db,
+        state: &state.gog_achievements,
+        endpoints: &crate::accounts::gog::Endpoints::production(),
+        clock: &now_ms,
+    };
+    let connect = || crate::accounts::stores::gog_client(state);
+    let changed = gog::refresh(&ctx, &source, connect, mode).await?;
+    let notices = flush_notices(
+        &state.db.lock(),
+        &state.gog_achievements,
+        Provider::Gog,
+        &game,
+        &source.external_id,
+        now_ms(),
+    )?;
+    Ok(GameRefresh {
+        changed,
+        notices,
+        needs_match: false,
+    })
+}
+
+/// Refreshes the game's RetroAchievements game as `mode` allows (nothing when it is not matched).
+pub async fn refresh_retro_game(
+    state: &AppState,
+    api: &retro::Api,
+    game_id: &str,
+    mode: Mode,
+) -> Result<GameRefresh> {
+    let (game, row) = {
+        let conn = state.db.lock();
+        let game = require_game(&conn, game_id)?;
+        let row = retro_db::load_match(&conn, game_id)?;
+        (game, row)
+    };
+    let Some(retro_id) = row.as_ref().and_then(retro_db::MatchRow::matched_id) else {
+        let needs_match = row.is_none_or(|r| !r.by_user()) && matching::rom_route(&game).is_some();
+        return Ok(GameRefresh {
+            needs_match,
+            ..Default::default()
+        });
+    };
+    let creds = || retro_commands::read_creds(&state.db);
+    let ctx = retro_sync::RetroCtx {
+        db: &state.db,
+        state: &state.achievements.retro,
+        api,
+        clock: &now_ms,
+        creds: &creds,
+    };
+    let outcome = retro_sync::refresh_game(&ctx, retro_id, mode).await?;
+    let notices = match (&outcome.account, outcome.notices.is_empty()) {
+        (Some(account), false) => retro_sync::announce_retro(
+            &state.db.lock(),
+            account,
+            retro_id,
+            Some(&game.id),
+            &game.title,
+            outcome.notices,
+            now_ms(),
+        )?,
+        _ => Vec::new(),
+    };
+    Ok(GameRefresh {
+        changed: outcome.changed,
+        notices,
+        needs_match: false,
+    })
+}
+
+/// Refreshes one provider of a game.
+async fn refresh_provider(
+    state: &AppState,
+    game_id: &str,
+    provider: Provider,
+    mode: Mode,
+) -> CmdResult<GameRefresh> {
+    match provider {
+        Provider::Steam => {
+            let remote = Remote::production()
+                .map_err(|_| "Could not start the Steam client.".to_string())?;
+            refresh_steam_game(state, &remote, game_id, mode)
+                .await
+                .map_err(err)
+        }
+        Provider::Gog => refresh_gog_game(state, game_id, mode).await.map_err(err),
+        Provider::RetroAchievements => {
+            let api = retro::Api::production()
+                .map_err(|_| "Could not start the RetroAchievements client.".to_string())?;
+            refresh_retro_game(state, &api, game_id, mode)
+                .await
+                .map_err(err)
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-struct Changed<'a> {
-    game_id: &'a str,
+pub(crate) struct Changed<'a> {
+    pub(crate) game_id: &'a str,
 }
 
-/// Cached achievements of a game. Never asks the store.
+/// Tells the renderer about new unlocks (`achievements:unlocked`, a list of notices).
+pub(crate) fn emit_notices(app: &AppHandle, notices: &[notices::UnlockNotice]) {
+    if !notices.is_empty() {
+        let _ = app.emit("achievements:unlocked", notices);
+    }
+}
+
+/// Cached achievements of a game for `provider` (`None`: its first). Never asks the store; an
+/// unmatched RetroAchievements game may start matching in the background.
 #[tauri::command]
 pub async fn achievements_get(
+    app: AppHandle,
     state: State<'_, AppState>,
     game_id: String,
+    provider: Option<Provider>,
 ) -> CmdResult<AchievementsView> {
-    view_for(&state, &game_id).map_err(err)
+    let view = view_for(&state, &game_id, provider).map_err(err)?;
+    if view.provider == Provider::RetroAchievements
+        && view
+            .retro_match
+            .as_ref()
+            .is_some_and(|m| m.by != Some(retro_db::MatchBy::User))
+    {
+        retro_commands::kick_for_page(&app, &game_id);
+    }
+    Ok(view)
 }
 
 /// Refreshes what is stale (`force`: the refresh button, which ignores freshness) and returns
 /// the view. A store's problems are in the view, not errors.
 #[tauri::command]
 pub async fn achievements_refresh(
+    app: AppHandle,
     state: State<'_, AppState>,
     game_id: String,
     force: bool,
+    provider: Option<Provider>,
 ) -> CmdResult<AchievementsView> {
     let mode = if force { Mode::Manual } else { Mode::Auto };
-    refresh_game(&state, &game_id, mode).await.map_err(err)?;
-    view_for(&state, &game_id).map_err(err)
+    let provider = chosen_provider(&state.db.lock(), &game_id, provider).map_err(err)?;
+    let outcome = refresh_provider(&state, &game_id, provider, mode).await?;
+    if outcome.needs_match {
+        retro_commands::kick_for_page(&app, &game_id);
+    }
+    emit_notices(&app, &outcome.notices);
+    view_for(&state, &game_id, Some(provider)).map_err(err)
 }
 
-/// Uses another Steam app for this game's achievements (an app id, or a Steam store or
-/// community link). Returns the cached view; the renderer then refreshes.
+/// Saves the user's RetroAchievements game for this game (an id or a game link).
+pub fn set_retro_source(conn: &Connection, game_id: &str, input: &str) -> Result<()> {
+    let id = retro::parse_game_input(input)?;
+    require_game(conn, game_id)?;
+    retro_db::set_user_match(conn, game_id, Some(id))
+}
+
+/// The user says this game has no RetroAchievements game (kept until they choose one).
+pub fn clear_retro_source(conn: &Connection, game_id: &str) -> Result<()> {
+    require_game(conn, game_id)?;
+    retro_db::set_user_match(conn, game_id, None)
+}
+
+/// Uses another Steam app (`provider` Steam or GOG: only Steam apps can be chosen) or
+/// RetroAchievements game for this game's achievements. Returns the cached view of what was
+/// chosen; the renderer then refreshes.
 #[tauri::command]
 pub async fn achievements_set_source(
     state: State<'_, AppState>,
     game_id: String,
     app_id: String,
+    provider: Option<Provider>,
 ) -> CmdResult<AchievementsView> {
-    set_source(&state.db.lock(), &game_id, &app_id).map_err(err)?;
-    view_for(&state, &game_id).map_err(err)
+    let provider = chosen_provider(&state.db.lock(), &game_id, provider).map_err(err)?;
+    let shown = match provider {
+        Provider::Steam | Provider::Gog => {
+            set_source(&state.db.lock(), &game_id, &app_id).map_err(err)?;
+            Provider::Steam
+        }
+        Provider::RetroAchievements => {
+            set_retro_source(&state.db.lock(), &game_id, &app_id).map_err(err)?;
+            Provider::RetroAchievements
+        }
+    };
+    view_for(&state, &game_id, Some(shown)).map_err(err)
 }
 
-/// Goes back to the game's own Steam app or GOG product (if it has one).
+/// Goes back to the game's own Steam app or GOG product (if it has one), or for
+/// RetroAchievements says the game has none. Returns the view of `provider` while the game
+/// still offers it, else of its first provider.
 #[tauri::command]
 pub async fn achievements_clear_source(
     state: State<'_, AppState>,
     game_id: String,
+    provider: Option<Provider>,
 ) -> CmdResult<AchievementsView> {
-    clear_source(&state.db.lock(), &game_id).map_err(err)?;
-    view_for(&state, &game_id).map_err(err)
+    let provider = chosen_provider(&state.db.lock(), &game_id, provider).map_err(err)?;
+    let still = {
+        let conn = state.db.lock();
+        match provider {
+            Provider::Steam | Provider::Gog => clear_source(&conn, &game_id).map_err(err)?,
+            Provider::RetroAchievements => clear_retro_source(&conn, &game_id).map_err(err)?,
+        }
+        providers_for(&conn, &require_game(&conn, &game_id).map_err(err)?)
+            .map_err(err)?
+            .contains(&provider)
+    };
+    view_for(&state, &game_id, still.then_some(provider)).map_err(err)
 }
 
 /// Play sessions of these games ended: a moment later (Steam needs time to sync), refreshes
-/// their progress and tells the renderer (`achievements:changed`, `{ gameId }`). Never blocks
-/// the caller; games without an app or without a key are skipped, and the usual pauses after a
-/// failure, a rejected key or a rate limit apply.
+/// the progress of every provider they offer, tells the renderer (`achievements:changed`,
+/// `{ gameId }`) and announces new unlocks. Never blocks the caller; games without an app or
+/// without credentials are skipped, and the usual pauses after a failure, a rejected key or a
+/// rate limit apply.
 pub fn after_sessions(app: &AppHandle, game_ids: Vec<String>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(SESSION_DELAY).await;
+        let remote = Remote::production().ok();
+        let api = retro::Api::production().ok();
         let mut seen = HashSet::new();
         for game_id in game_ids {
             if !seen.insert(game_id.clone()) {
                 continue;
             }
             let state = app.state::<AppState>();
-            match refresh_game(&state, &game_id, Mode::Session).await {
-                Ok(true) => {
-                    let _ = app.emit("achievements:changed", Changed { game_id: &game_id });
+            let providers = {
+                let conn = state.db.lock();
+                match db::get_game(&conn, &game_id) {
+                    Ok(Some(game)) => providers_for(&conn, &game).unwrap_or_default(),
+                    _ => Vec::new(),
                 }
-                Ok(false) => {}
-                Err(e) => log::warn!("Could not refresh achievements after a session: {e:#}"),
+            };
+            let mut changed = false;
+            for provider in providers {
+                let result = match (provider, &remote, &api) {
+                    (Provider::Steam, Some(remote), _) => {
+                        refresh_steam_game(&state, remote, &game_id, Mode::Session).await
+                    }
+                    (Provider::Gog, _, _) => {
+                        refresh_gog_game(&state, &game_id, Mode::Session).await
+                    }
+                    (Provider::RetroAchievements, _, Some(api)) => {
+                        refresh_retro_game(&state, api, &game_id, Mode::Session).await
+                    }
+                    _ => continue,
+                };
+                match result {
+                    Ok(outcome) => {
+                        changed |= outcome.changed;
+                        emit_notices(&app, &outcome.notices);
+                    }
+                    Err(e) => {
+                        log::warn!("Could not refresh achievements after a session: {e:#}")
+                    }
+                }
+            }
+            if changed {
+                let _ = app.emit("achievements:changed", Changed { game_id: &game_id });
             }
         }
     });

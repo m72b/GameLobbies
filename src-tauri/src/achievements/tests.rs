@@ -1392,6 +1392,7 @@ fn choices_survive_a_backup_and_old_backups_still_import() {
         launchers: None,
         game_links: None,
         game_achievement_sources: Some(exported.clone()),
+        retro_matches: None,
     };
     let json = serde_json::to_value(&backup).unwrap();
     assert_eq!(json["gameAchievementSources"][0]["gameId"], "steam:570");
@@ -1454,4 +1455,157 @@ fn a_backups_choices_are_checked_strictly() {
         let doc = backup_json(&["steam:570"], bad);
         assert!(crate::validation::backup(&doc).is_err());
     }
+}
+
+#[test]
+fn steam_views_carry_the_provider_fields_with_steam_values() {
+    let fx = Fx::new();
+    let json = serde_json::to_value(fx.view("steam:570")).unwrap();
+    assert_eq!(json["provider"], "steam");
+    assert_eq!(json["providers"], serde_json::json!(["steam"]));
+    for key in [
+        "gameUrl",
+        "title",
+        "consoleName",
+        "points",
+        "hardcore",
+        "match",
+    ] {
+        assert!(
+            json.get(key).is_some_and(serde_json::Value::is_null),
+            "{key}"
+        );
+    }
+    let json = serde_json::to_value(fx.view("local:x")).unwrap();
+    assert_eq!(json["providers"], serde_json::json!(["steam"]));
+}
+
+#[tokio::test]
+async fn steam_achievements_keep_their_values_and_gain_neutral_fields() {
+    let fx = Fx::new();
+    let (base, _) = good("570").await;
+    fx.run(&base, "570", Mode::Auto).await;
+    let json = serde_json::to_value(fx.view("steam:570")).unwrap();
+    let a = &json["achievements"][0];
+    assert_eq!(a["id"], "A1");
+    assert_eq!(a["unlocked"], true);
+    assert_eq!(a["unlockedAt"], 1_700_000_000_000i64);
+    assert_eq!(a["globalPercent"], 50.5);
+    assert!(a["points"].is_null() && a["hardcoreAt"].is_null());
+    assert_eq!(a["hardcore"], false);
+    assert_eq!(json["percent"], 33);
+}
+
+#[test]
+fn rom_games_offer_retroachievements_first_unless_they_have_a_steam_app() {
+    let fx = Fx::new();
+    let conn = fx.db.lock();
+    let mut rom = game("rom:x", None, true, false);
+    rom.routes[0].source_id = "rom".into();
+    rom.routes[0].launch_target = r"C:\Roms\x.md".into();
+    rom.routes[0].system = Some("genesis".into());
+    put(&conn, &rom);
+    assert_eq!(
+        providers_for(&conn, &rom).unwrap(),
+        [Provider::RetroAchievements]
+    );
+    set_source(&conn, "rom:x", "570").unwrap();
+    assert_eq!(
+        providers_for(&conn, &rom).unwrap(),
+        [Provider::Steam, Provider::RetroAchievements]
+    );
+    let steam = db::get_game(&conn, "steam:570").unwrap().unwrap();
+    assert_eq!(providers_for(&conn, &steam).unwrap(), [Provider::Steam]);
+    set_retro_source(&conn, "steam:570", "https://retroachievements.org/game/9").unwrap();
+    assert_eq!(
+        providers_for(&conn, &steam).unwrap(),
+        [Provider::Steam, Provider::RetroAchievements]
+    );
+    let v = build_retro_view(&conn, &fx.state, "steam:570", RetroFlags::default(), T0).unwrap();
+    assert!(v.source.as_ref().unwrap().manual);
+    assert_eq!(problem(&v), Some(ProblemKind::Disabled));
+    clear_retro_source(&conn, "steam:570").unwrap();
+    let v = build_retro_view(
+        &conn,
+        &fx.state,
+        "steam:570",
+        RetroFlags {
+            key_set: true,
+            user_set: true,
+            enabled: true,
+        },
+        T0,
+    )
+    .unwrap();
+    assert_eq!(
+        v.retro_match.unwrap().status,
+        retro_db::MatchStatus::Removed
+    );
+    assert!(v.source.is_none() && v.game_url.is_none());
+}
+
+#[tokio::test]
+async fn steam_unlock_notices_skip_the_first_load_and_other_accounts() {
+    let fx = Fx::new();
+    let (first, _) = good("570").await;
+    fx.run(&first, "570", Mode::Auto).await;
+    assert!(
+        fx.state.take_pending("570").is_empty(),
+        "the first load is silent"
+    );
+    let (second, _) = server(
+        "570",
+        ok(&schema_body(3), ""),
+        ok(
+            &player_body(&[("A1", 1_700_000_000), ("A3", 1_799_999_000)]),
+            "",
+        ),
+        ok(PERCENTS, ""),
+    )
+    .await;
+    fx.advance(16 * MIN);
+    fx.run(&second, "570", Mode::Auto).await;
+    let pending = fx.state.take_pending("570");
+    assert_eq!(pending.len(), 1);
+    let ids: Vec<&str> = pending[0]
+        .candidates
+        .iter()
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(ids, ["A3"]);
+    assert_eq!(
+        pending[0].account,
+        retro_db::account_tag(Provider::Steam, STEAM_ID)
+    );
+    assert!(!pending[0].account.contains(STEAM_ID));
+    let game = db::get_game(&fx.db.lock(), "steam:570").unwrap().unwrap();
+    fx.state.lock_pending_for_test(pending);
+    let notices = flush_steam_notices(&fx.db.lock(), &fx.state, &game, "570", T0).unwrap();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(
+        (notices[0].provider, notices[0].game_id.as_deref()),
+        (Provider::Steam, Some("steam:570"))
+    );
+    fx.state.lock_pending_for_test(Vec::new());
+    credentials_changed(&fx.state, &fx.db.lock(), true).unwrap();
+    let (third, _) = server(
+        "570",
+        ok(&schema_body(3), ""),
+        ok(
+            &player_body(&[
+                ("A1", 1_700_000_000),
+                ("A2", 1_799_999_000),
+                ("A3", 1_799_999_000),
+            ]),
+            "",
+        ),
+        ok(PERCENTS, ""),
+    )
+    .await;
+    fx.advance(16 * MIN);
+    fx.run(&third, "570", Mode::Auto).await;
+    assert!(
+        fx.state.take_pending("570").is_empty(),
+        "nothing after an account change"
+    );
 }

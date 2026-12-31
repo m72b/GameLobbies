@@ -14,8 +14,9 @@
 //!   its own, so a GOG problem never holds back Steam and the other way round.
 
 use super::{
-    load_cache, store_definitions, store_percents, store_progress, AchievementsState, AppKey,
-    Definition, Mode, Origin, Percents, Plan, Source, Unlock,
+    load_cache, notices, retro_db, store_definitions, store_percents, store_progress,
+    AchievementsState, AppKey, Definition, Mode, Origin, PendingNotices, Percents, Plan, Provider,
+    Source, Unlock,
 };
 use crate::accounts::gog::Endpoints;
 use crate::accounts::http::{clean_name, FetchError, StoreHttp};
@@ -293,9 +294,13 @@ where
     if plan == Plan::default() {
         return Ok(false);
     }
+    let mut user_id = None;
     let answer = match connect().await {
         Ok(None) => return Ok(false),
-        Ok(Some(client)) => fetch(&client, ctx.endpoints, ext, (ctx.clock)()).await,
+        Ok(Some(client)) => {
+            user_id = Some(client.user_id.clone());
+            fetch(&client, ctx.endpoints, ext, (ctx.clock)()).await
+        }
         Err(e) => Err(e),
     };
     let had_list = cache.definitions.as_ref().is_some_and(|d| !d.is_empty());
@@ -324,6 +329,21 @@ where
                 store_percents(&tx, source.provider, ext, &answer.percents, now)?;
             }
             tx.commit()?;
+            // Unlocks that are new since the last answer for this account (none on the first).
+            let candidates = notices::steam_candidates(
+                cache.progress.as_ref(),
+                cache.origin,
+                Origin::Account,
+                &answer.unlocks,
+                &answer.definitions,
+            );
+            if let (true, false, Some(user_id)) = (stored, candidates.is_empty(), user_id) {
+                ctx.state.push_pending(PendingNotices {
+                    external_id: ext.to_string(),
+                    account: retro_db::account_tag(Provider::Gog, &user_id),
+                    candidates,
+                });
+            }
             ctx.state.record_success(epoch, &app);
         }
         Err(e) => ctx.state.record_failure(epoch, &app, &e, (ctx.clock)()),
@@ -627,6 +647,158 @@ mod tests {
         let problem = view.problem.unwrap();
         assert_eq!(problem.kind, ProblemKind::MissingSignIn);
         assert!(problem.message.contains("GOG") && !problem.message.contains("Steam"));
+    }
+
+    fn put(conn: &rusqlite::Connection, id: &str, routes: Vec<GameRoute>) -> Game {
+        let game = Game {
+            id: id.into(),
+            title: "The Witcher".into(),
+            store: "GOG".into(),
+            routes,
+            ..Default::default()
+        };
+        crate::db::save_game(conn, &crate::types::GamePatch::from(&game)).unwrap();
+        game
+    }
+
+    #[tokio::test]
+    async fn new_gog_unlocks_are_announced_but_not_the_first_load_or_after_an_account_change() {
+        let db = Db::memory().unwrap();
+        let state = AchievementsState::default();
+        let ext = "1207658924";
+        let (first, _) = store_server(vec![(PATH, ok(LIST, ""))]).await;
+        assert!(run(&db, &state, &first, Mode::Auto, T0).await);
+        assert!(
+            state.take_pending(ext).is_empty(),
+            "the first load is silent"
+        );
+        let more = LIST.replace(
+            r#""date_unlocked":null,"rarity":1.2"#,
+            r#""date_unlocked":"2027-01-15T07:00:00+0000","rarity":1.2"#,
+        );
+        assert_ne!(more, LIST);
+        let (second, _) = store_server(vec![(PATH, ok(&more, ""))]).await;
+        assert!(run(&db, &state, &second, Mode::Manual, T0 + 60_000).await);
+        let pending = state.take_pending(ext);
+        assert_eq!(pending.len(), 1);
+        let ids: Vec<&str> = pending[0]
+            .candidates
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(ids, ["SECRET"]);
+        assert_eq!(
+            pending[0].account,
+            retro_db::account_tag(Provider::Gog, "42")
+        );
+        let game = put(&db.lock(), "gog:1207658924", vec![route("gog-galaxy", ext)]);
+        state.lock_pending_for_test(pending);
+        let notices =
+            super::super::flush_notices(&db.lock(), &state, Provider::Gog, &game, ext, T0 + 60_000)
+                .unwrap();
+        assert_eq!(notices.len(), 1);
+        assert_eq!(
+            (notices[0].provider, notices[0].game_id.as_deref()),
+            (Provider::Gog, Some("gog:1207658924"))
+        );
+        // Announced once: the same unlock found again is not announced again.
+        state.lock_pending_for_test(Vec::new());
+        account_changed(&state, &db.lock(), Provider::Gog).unwrap();
+        let (third, _) = store_server(vec![(PATH, ok(&more, ""))]).await;
+        assert!(run(&db, &state, &third, Mode::Manual, T0 + 120_000).await);
+        assert!(
+            state.take_pending(ext).is_empty(),
+            "nothing after an account change"
+        );
+    }
+
+    #[test]
+    fn a_game_with_steam_and_gog_offers_both_and_each_view_shows_its_own() {
+        use super::super::{build_store_view, providers_for, set_source, source_for};
+        let db = Db::memory().unwrap();
+        let state = AchievementsState::default();
+        let conn = db.lock();
+        let gog = put(&conn, "gog:5", vec![route("gog-galaxy", "5")]);
+        assert_eq!(providers_for(&conn, &gog).unwrap(), [Provider::Gog]);
+        assert!(source_for(&conn, &gog, Provider::Steam).unwrap().is_none());
+        // A Steam app chosen for a GOG game comes first; GOG stays on offer.
+        set_source(&conn, "gog:5", "570").unwrap();
+        assert_eq!(
+            providers_for(&conn, &gog).unwrap(),
+            [Provider::Steam, Provider::Gog]
+        );
+        let both = put(
+            &conn,
+            "both",
+            vec![route("gog-galaxy", "5"), route("steam", "570")],
+        );
+        assert_eq!(
+            providers_for(&conn, &both).unwrap(),
+            [Provider::Steam, Provider::Gog]
+        );
+        let view = build_store_view(&conn, &state, &both, Provider::Gog, true, true, T0).unwrap();
+        assert_eq!(view.provider, Provider::Gog);
+        let source = view.source.unwrap();
+        assert_eq!(
+            (source.provider, source.external_id.as_str()),
+            (Provider::Gog, "5")
+        );
+        assert_eq!(view.providers, [Provider::Steam, Provider::Gog]);
+        let view = build_store_view(&conn, &state, &both, Provider::Steam, true, true, T0).unwrap();
+        assert_eq!(view.source.unwrap().external_id, "570");
+    }
+
+    #[test]
+    fn the_overview_lists_gog_games_with_their_progress_and_last_unlock() {
+        use super::super::{dashboard, RetroFlags};
+        let db = Db::memory().unwrap();
+        let state = AchievementsState::default();
+        let conn = db.lock();
+        let empty =
+            dashboard::build(&conn, &state, (true, true), RetroFlags::default(), T0).unwrap();
+        assert!(
+            empty.providers.iter().all(|p| p.provider != Provider::Gog),
+            "no GOG note without GOG"
+        );
+        put(&conn, "gog:5", vec![route("gog-galaxy", "5")]);
+        let answer = parse_page(LIST.as_bytes(), T0).unwrap().answer;
+        store_definitions(&conn, Provider::Gog, "5", &answer.definitions, T0).unwrap();
+        store_progress(
+            &conn,
+            &state,
+            0,
+            Provider::Gog,
+            "5",
+            (Origin::Account, &answer.unlocks),
+            T0,
+        )
+        .unwrap();
+        let board =
+            dashboard::build(&conn, &state, (true, true), RetroFlags::default(), T0).unwrap();
+        let game = board
+            .games
+            .iter()
+            .find(|g| g.provider == Provider::Gog)
+            .expect("the GOG game is listed");
+        assert_eq!(
+            (game.external_id.as_str(), game.game_id.as_deref()),
+            ("5", Some("gog:5"))
+        );
+        assert_eq!((game.unlocked, game.total, game.percent), (1, 2, 50));
+        assert_eq!(game.last_unlock_at, Some(1_557_684_202_000));
+        assert_eq!(game.state, dashboard::GameState::InProgress);
+        let gog = board
+            .providers
+            .iter()
+            .find(|p| p.provider == Provider::Gog)
+            .unwrap();
+        assert_eq!(gog.updated_at, Some(T0));
+        assert!(!gog.ready, "no GOG sign-in in this library");
+        assert_eq!(
+            gog.problem.as_ref().map(|p| p.kind),
+            Some(ProblemKind::MissingSignIn)
+        );
+        assert_eq!(board.providers[1].provider, Provider::RetroAchievements);
     }
 
     #[test]

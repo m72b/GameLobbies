@@ -530,6 +530,7 @@ pub async fn library_add_local_game(
     };
     let added = store_local_game(&state, game)?;
     notify_library(&app, &state);
+    crate::achievements::retro_commands::after_library_change(&app);
     Ok(Some(added))
 }
 

@@ -2,7 +2,7 @@
 // the screenshots taken, grouped by local calendar day (newest day first). Achievements and
 // screenshots are derived from existing data on every render and are never saved as memories.
 // Tested by memories.test.mjs.
-import type { Achievement, Screenshot } from './types'
+import type { Achievement, AchievementProvider, Screenshot } from './types'
 import type { GameMemory } from './notes-types'
 
 export const DAY_LIMIT = 5
@@ -33,15 +33,50 @@ export function shotCaption(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): stri
 }
 
 export interface WrittenEntry { memory: GameMemory; /** The linked screenshot, when its file is still there. */ shot: Screenshot | null }
-export interface AchievementEntry { achievement: Achievement; at: number }
+/** An achievement with the provider it is from (and whether its progress is another account's). */
+export interface TimelineAchievement extends Achievement { provider?: AchievementProvider; otherAccount?: boolean }
+export interface AchievementEntry { achievement: TimelineAchievement; at: number }
+export interface AchievementSet { provider: AchievementProvider; achievements: Achievement[]; otherAccount: boolean }
 export interface ShotEntry { shot: Screenshot; at: number; taken: boolean }
 export interface TimelineDay { day: string; written: WrittenEntry[]; achievements: AchievementEntry[]; screenshots: ShotEntry[] }
 
 /** An achievement belongs on the timeline only when it is unlocked and has an unlock time. */
-const hasUnlockDate = (item: Achievement) => item.unlocked && typeof item.unlockedAt === 'number' && Number.isFinite(item.unlockedAt) && item.unlockedAt > 0
+const hasUnlockDate = (item: TimelineAchievement) => item.unlocked && typeof item.unlockedAt === 'number' && Number.isFinite(item.unlockedAt) && item.unlockedAt > 0
+
+/** One list from every provider's achievements; per provider one row per id (an unlocked copy wins). */
+export function mergeAchievementSets(sets: AchievementSet[]): TimelineAchievement[] {
+  const index = new Map<string, number>()
+  const out: TimelineAchievement[] = []
+  for (const set of sets) {
+    for (const item of set.achievements) {
+      const key = set.provider + '|' + item.id
+      const at = index.get(key)
+      const next: TimelineAchievement = { ...item, provider: set.provider, otherAccount: set.otherAccount }
+      if (at === undefined) { index.set(key, out.length); out.push(next) }
+      else if (item.unlocked && !out[at].unlocked) out[at] = next
+    }
+  }
+  return out
+}
+
+/** Kept here so the timeline needs no other module at run time (see `PROVIDERS` in achievements.ts). */
+const PROVIDER_NAMES: Record<AchievementProvider, string> = { steam: 'Steam', gog: 'GOG', retroachievements: 'RetroAchievements' }
+
+export function unlockLine(item: Pick<TimelineAchievement, 'provider' | 'otherAccount'>, time: string, named: boolean): string {
+  if (item.otherAccount) return 'Unlocked on another Steam account at ' + time
+  if (named && item.provider) return 'Unlocked on ' + PROVIDER_NAMES[item.provider] + ' at ' + time
+  return 'Achievement unlocked at ' + time
+}
+
+export function unlockDetail(item: Pick<TimelineAchievement, 'points' | 'hardcore'>): string {
+  const parts: string[] = []
+  if (typeof item.points === 'number' && item.points > 0) parts.push(item.points + (item.points === 1 ? ' point' : ' points'))
+  if (item.hardcore) parts.push('Hardcore')
+  return parts.join(' · ')
+}
 
 /** Newest day first. A screenshot linked to a written memory shows with that memory only. */
-export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achievements: Achievement[]): TimelineDay[] {
+export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achievements: TimelineAchievement[]): TimelineDay[] {
   const days = new Map<string, TimelineDay>()
   const day = (key: string) => {
     let entry = days.get(key)
@@ -57,8 +92,9 @@ export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achie
   }
   const seen = new Set<string>()
   for (const item of achievements) {
-    if (seen.has(item.id)) continue
-    seen.add(item.id)
+    const key = (item.provider ?? '') + '|' + item.id
+    if (seen.has(key)) continue
+    seen.add(key)
     if (hasUnlockDate(item)) day(dayKey(item.unlockedAt as number)).achievements.push({ achievement: item, at: item.unlockedAt as number })
   }
   const seenShots = new Set<string>()

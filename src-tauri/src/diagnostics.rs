@@ -202,6 +202,13 @@ pub fn render(
         yes_no(flags.steam_owned_key),
         yes_no(flags.steam_owned_steam_id)
     ));
+    line(format!(
+        "RetroAchievements: {} (username set: {}; Web API key set: {}; turned on: {})",
+        yes_no(flags.retro_username && flags.retro_key),
+        yes_no(flags.retro_username),
+        yes_no(flags.retro_key),
+        yes_no(crate::achievements::retro_db::enabled(conn).unwrap_or(true))
+    ));
     // Store sign-ins: yes/no only, never a cookie.
     for store in crate::accounts::stores::SYNCED_STORES {
         line(format!(
@@ -381,5 +388,31 @@ mod tests {
         assert!(report.contains("Steam owned games import: no (API key set: no; SteamID set: no)"));
         assert!(report.contains("Games: 0"));
         assert!(report.contains("Stores: none"));
+    }
+
+    #[test]
+    fn retroachievements_shows_only_whether_things_are_set() {
+        let database = db::Db::memory().unwrap();
+        let key = "RaKeyValue9876543210zyxw";
+        {
+            let conn = database.lock();
+            db::write_secret(&conn, crate::secrets::RETRO_API_KEY, key.as_bytes()).unwrap();
+            db::write_secret(&conn, crate::secrets::RETRO_USERNAME, b"Player1").unwrap();
+            crate::achievements::retro_db::set_state(&conn, "enabled", Some("0")).unwrap();
+        }
+        let lines = vec![format!(
+            "WARN GET https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?g=1&u=Player1&y={key}"
+        )];
+        let report = render(&environment(), &database.lock(), &lines, None).unwrap();
+        assert!(report.contains(
+            "RetroAchievements: yes (username set: yes; Web API key set: yes; turned on: no)"
+        ));
+        assert!(!report.contains(key), "{report}");
+        assert!(report.contains("y=[redacted]"));
+        let empty = db::Db::memory().unwrap();
+        let report = render(&environment(), &empty.lock(), &[], None).unwrap();
+        assert!(report.contains(
+            "RetroAchievements: no (username set: no; Web API key set: no; turned on: yes)"
+        ));
     }
 }

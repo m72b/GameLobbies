@@ -36,7 +36,9 @@ pub fn forbidden_response() -> tauri::http::Response<std::borrow::Cow<'static, [
         .unwrap()
 }
 const PAGES: [&str; 2] = ["/", "/index.html"];
-const EXTERNAL_HOSTS: [&str; 15] = [
+const EXTERNAL_HOSTS: [&str; 17] = [
+    "retroachievements.org",
+    "api-docs.retroachievements.org",
     "playnite.link",
     // Steam Web API key page, privacy settings and account page (owned-games setup).
     "steamcommunity.com",
@@ -363,6 +365,23 @@ mod tests {
             "https://github.com:444/m72b/GameLobby/blob/main/docs/USER-GUIDE.md",
             "https://github.com.evil.example/m72b/GameLobby/blob/main/docs/USER-GUIDE.md",
             "https://raw.githubusercontent.com/m72b/GameLobby/main/docs/USER-GUIDE.md",
+        ] {
+            assert!(!ok(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn retroachievements_pages_open_in_the_browser() {
+        let ok = |u: &str| is_allowed_external(&Url::parse(u).unwrap());
+        assert!(ok("https://retroachievements.org/game/1"));
+        assert!(ok("https://retroachievements.org/controlpanel.php"));
+        assert!(ok(
+            "https://api-docs.retroachievements.org/getting-started.html"
+        ));
+        for bad in [
+            "http://retroachievements.org/game/1",
+            "https://media.retroachievements.org/Badge/1.png",
+            "https://retroachievements.org.evil.example/game/1",
         ] {
             assert!(!ok(bad), "{bad}");
         }

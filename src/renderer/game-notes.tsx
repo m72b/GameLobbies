@@ -3,8 +3,8 @@ import { Pencil, Star, Trash2 } from 'lucide-react'
 import { coverUrl } from './lobby-api'
 import { MAX_MEMORY_CHARS, MAX_NOTES_CHARS } from '../shared/notes-types'
 import type { GameMemory, GameNotes } from '../shared/notes-types'
-import type { Achievement, Screenshot } from '../shared/types'
-import { ACHIEVEMENT_LIMIT, SHOT_LIMIT, buildTimeline, filterTimeline, kindsPresent, limitDays, limitItems, shotCaption, shotMoment, takenDay, timelineCounts, timelinePictures, type TimelineFilter } from '../shared/memories'
+import type { Screenshot } from '../shared/types'
+import { ACHIEVEMENT_LIMIT, SHOT_LIMIT, buildTimeline, filterTimeline, kindsPresent, limitDays, limitItems, mergeAchievementSets, shotCaption, shotMoment, takenDay, timelineCounts, timelinePictures, unlockDetail, unlockLine, type AchievementSet, type TimelineFilter } from '../shared/memories'
 import { Icon as AchievementIcon } from './achievements'
 import { Lightbox, type LightboxImage } from './igdb-details'
 import { formatTime } from './format'
@@ -76,8 +76,8 @@ export function YourScore({ gameId }: { gameId: string }) {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-/** `otherAccount`: the achievements were unlocked on another Steam account on this PC, and say so. */
-export function GameNotesSection({ gameId, shots, achievements, otherAccount }: { gameId: string; shots: Screenshot[]; achievements: Achievement[]; otherAccount: boolean }) {
+/** `sets`: the achievements of each provider; one of another Steam account on this PC says so. */
+export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[] }) {
   const { data, setData, loaded } = useGameNotes(gameId)
   const [text, setText] = useState('')
   const [state, setState] = useState<SaveState>('idle')
@@ -121,13 +121,13 @@ export function GameNotesSection({ gameId, shots, achievements, otherAccount }: 
       <span>{text.length} / {MAX_NOTES_CHARS}</span>
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
-    <Memories gameId={gameId} memories={data.memories} shots={shots} achievements={achievements} otherAccount={otherAccount} onData={setData} />
+    <Memories gameId={gameId} memories={data.memories} shots={shots} sets={sets} onData={setData} />
   </section>
 }
 
 const FILTERS: Array<[TimelineFilter, string]> = [['all', 'All'], ['written', 'Written'], ['achievements', 'Achievements'], ['screenshots', 'Screenshots']]
 
-function Memories({ gameId, memories, shots, achievements, otherAccount, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; achievements: Achievement[]; otherAccount: boolean; onData(next: GameNotes): void }) {
+function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; sets: AchievementSet[]; onData(next: GameNotes): void }) {
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const [date, setDate] = useState(todayIso())
   const [dateTouched, setDateTouched] = useState(false)
@@ -141,7 +141,9 @@ function Memories({ gameId, memories, shots, achievements, otherAccount, onData 
   useEffect(() => { setEditing(null); setError(''); setFilter('all'); setAllDays(false); setOpenParts(new Set()); setViewer(null) }, [gameId])
 
   // Written memories plus achievements and screenshots, worked out again whenever any of them changes.
-  const timeline = useMemo(() => buildTimeline(memories, shots, achievements), [memories, shots, achievements])
+  const merged = useMemo(() => mergeAchievementSets(sets), [sets])
+  const named = useMemo(() => sets.some(set => set.provider !== 'steam' && set.achievements.some(item => item.unlocked)) || sets.filter(set => set.achievements.some(item => item.unlocked)).length > 1, [sets])
+  const timeline = useMemo(() => buildTimeline(memories, shots, merged), [memories, shots, merged])
   const counts = useMemo(() => timelineCounts(timeline), [timeline])
   const showFilter = kindsPresent(counts) > 1
   const active: TimelineFilter = showFilter ? filter : 'all'
@@ -216,12 +218,13 @@ function Memories({ gameId, memories, shots, achievements, otherAccount, onData 
                 <button className="gp-icon" title="Delete memory" aria-label="Delete memory" onClick={() => remove(memory)}><Trash2 size={16} /></button>
               </div>
             </li>)}
-            {ach.shown.map(({ achievement, at }) => <li key={'a' + achievement.id} className="yn-ach">
+            {ach.shown.map(({ achievement, at }) => <li key={'a' + (achievement.provider ?? '') + '|' + achievement.id} className="yn-ach">
               <AchievementIcon key={achievement.icon ?? ''} src={achievement.icon} locked={false} masked={false} />
               <div className="yn-body">
-                <b>{otherAccount ? 'Unlocked on another Steam account at ' : 'Achievement unlocked at '}{formatTime(at)}</b>
+                <b>{unlockLine(achievement, formatTime(at), named)}</b>
                 <p className="yn-ach-name">{achievement.name}</p>
                 {achievement.description && <small className="yn-caption">{achievement.description}</small>}
+                {unlockDetail(achievement) && <small className="yn-caption">{unlockDetail(achievement)}</small>}
               </div>
             </li>)}
             {ach.more > 0 && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>Show {ach.more} more achievements</button></li>}

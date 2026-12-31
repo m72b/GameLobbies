@@ -605,6 +605,8 @@ pub async fn backup_export(
                 crate::achievements::export_sources(&conn).map_err(err)?,
             )
             .filter(|sources| !sources.is_empty()),
+            retro_matches: Some(crate::achievements::retro_db::export_backup(&conn).map_err(err)?)
+                .filter(|matches| !matches.is_empty()),
         }
     };
     std::fs::write(&path, serde_json::to_string_pretty(&backup).map_err(err)?).map_err(err)?;

@@ -72,7 +72,9 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   /** Stores that library scans skip (distinct `StoreId`s). Default []. */
   disabledStores: StoreId[]
   /** The built-in Wikipedia / Wikidata / Commons provider (no key needed). Default true. */
-  wikimediaEnabled: boolean }
+  wikimediaEnabled: boolean
+  /** Show a notice when an achievement is newly unlocked (Steam, GOG, RetroAchievements). Default true. */
+  achievementNotifications: boolean }
 /** `Settings.motion`: "full" always animates (whatever Windows prefers), "system" follows the Windows setting, "reduced" keeps only short fades, "off" turns every animation off. */
 export type MotionPreference = 'system' | 'full' | 'reduced' | 'off'
 /** Grid styles accepted by `Settings.steamGridDbStyles` (the backend rejects anything else). */
@@ -813,9 +815,9 @@ export interface StatsSummary {
   library: Array<{ name: string; count: number; percent: number }>
   storeSources: string[]
 }
-/** Where a game's achievements come from. Grows with RetroAchievements and manual tracking. */
-export type AchievementProvider = 'steam' | 'gog'
-export interface AchievementSource { provider: AchievementProvider; externalId: string; /** Linked by the user instead of found from the game's own store entry. */ manual: boolean }
+/** Where a game's achievements come from. */
+export type AchievementProvider = 'steam' | 'gog' | 'retroachievements'
+export interface AchievementSource { provider: AchievementProvider; externalId: string; /** Linked by the user instead of found from the game's own store entry (or ROM). */ manual: boolean }
 export interface Achievement {
   id: string
   name: string
@@ -828,15 +830,29 @@ export interface Achievement {
   unlockedAt: number | null
   /** 0..100, when the provider reports it. */
   globalPercent: number | null
+  points: number | null
+  hardcore: boolean
+  hardcoreAt: number | null
 }
-export type AchievementProblemKind = 'missingKey' | 'missingSteamId' | /** GOG: not signed in, or its account is not in use. */ 'missingSignIn' | 'rejected' | 'private' | 'rateLimited' | 'network' | 'unavailable'
+export type AchievementProblemKind = 'missingKey' | 'missingSteamId' | /** GOG: not signed in, or its account is not in use. */ 'missingSignIn' | 'rejected' | 'private' | 'rateLimited' | 'network' | 'unavailable' | /** RetroAchievements: no username saved / an unknown username / turned off. */ 'missingUser' | 'unknownUser' | 'disabled'
 export interface AchievementProblem { kind: AchievementProblemKind; message: string }
 /** unknown: never fetched; none: the provider answered and nothing is unlocked; recorded: there is progress. */
 export type AchievementProgress = 'unknown' | 'none' | 'recorded'
 /** account: the store's online service; thisPc: the Steam app's files on this PC (borrowed games); otherAccount: the same files, for another Steam account that played here. */
 export type AchievementProgressOrigin = 'account' | 'thisPc' | 'otherAccount'
+export type RetroMatchStatus = 'matched' | 'ambiguous' | 'unmatched' | 'unsupported' | 'pending' | 'removed'
+export interface RetroGame { id: number; title: string; consoleName: string; icon: string | null; achievements: number; points: number }
+export interface RetroMatch { status: RetroMatchStatus; by: 'hash' | 'user' | null; reason: string | null; candidates: RetroGame[] }
 export interface AchievementsView {
   gameId: string
+  provider: AchievementProvider
+  providers: AchievementProvider[]
+  gameUrl: string | null
+  title: string | null
+  consoleName: string | null
+  points: { earned: number; earnedHardcore: number; total: number } | null
+  hardcore: { unlocked: number; percent: number } | null
+  match: RetroMatch | null
   source: AchievementSource | null
   keySet: boolean
   steamIdSet: boolean
@@ -854,16 +870,38 @@ export interface AchievementsView {
   updatedAt: number | null
   problem: AchievementProblem | null
 }
+export type AchievementState = 'notStarted' | 'inProgress' | 'completed' | 'unknown'
+export interface DashboardGame { provider: AchievementProvider; externalId: string; gameId: string | null; title: string; consoleName: string | null; icon: string | null; cover: string | null; unlocked: number; hardcore: number | null; total: number; percent: number; points: { earned: number; total: number } | null; lastUnlockAt: number | null; state: AchievementState; url: string | null; otherAccount: boolean }
+export interface DashboardUnlock { provider: AchievementProvider; externalId: string; gameId: string | null; gameTitle: string; id: string; name: string; description: string | null; icon: string | null; points: number | null; hardcore: boolean; unlockedAt: number }
+export interface DashboardProvider { provider: AchievementProvider; ready: boolean; problem: AchievementProblem | null; updatedAt: number | null }
+export interface AchievementsDashboard { games: DashboardGame[]; recent: DashboardUnlock[]; providers: DashboardProvider[]; refreshing: boolean }
+export interface UnlockNotice { provider: AchievementProvider; gameId: string | null; gameTitle: string; id: string; name: string; icon: string | null; points: number | null; hardcore: boolean; unlockedAt: number | null }
 export interface AchievementsAPI {
-  /** The cached view only (no network). */
-  get(gameId: string): Promise<AchievementsView>
+  /** The cached view only (no network) of `provider` (default: the game's first). */
+  get(gameId: string, provider?: AchievementProvider): Promise<AchievementsView>
   /** Asks the provider (cached for a while unless `force`). */
-  refresh(gameId: string, force?: boolean): Promise<AchievementsView>
-  /** `appId` is digits or a Steam store page address. Rejects with a readable message. */
-  setSource(gameId: string, appId: string): Promise<AchievementsView>
-  clearSource(gameId: string): Promise<AchievementsView>
+  refresh(gameId: string, force?: boolean, provider?: AchievementProvider): Promise<AchievementsView>
+  /** `appId` is digits or a Steam store page address (a RetroAchievements game id or page for that provider). Rejects with a readable message. */
+  setSource(gameId: string, appId: string, provider?: AchievementProvider): Promise<AchievementsView>
+  clearSource(gameId: string, provider?: AchievementProvider): Promise<AchievementsView>
+  /** The Achievements overview from the caches (`refresh`: also ask RetroAchievements for the account overview). */
+  dashboard(refresh: boolean): Promise<AchievementsDashboard>
   /** Fires after a play session ended and the progress was refreshed. */
   onChanged(callback: (event: { gameId: string }) => void): () => void
+  onUnlocked(callback: (notices: UnlockNotice[]) => void): () => void
+  onDashboard(callback: () => void): () => void
+}
+export interface RetroStatus { keySet: boolean; username: string | null; enabled: boolean; last: { ok: boolean; message: string; checkedAt: number } | null; matching: { done: number; total: number } | null }
+export interface RetroAPI {
+  status(): Promise<RetroStatus>
+  save(username: string, key: string): Promise<RetroStatus>
+  test(): Promise<RetroStatus>
+  remove(): Promise<RetroStatus>
+  setEnabled(enabled: boolean): Promise<RetroStatus>
+  refreshProgress(): Promise<RetroStatus>
+  search(gameId: string, query: string): Promise<RetroGame[]>
+  rematch(gameId: string): Promise<AchievementsView>
+  onChanged(callback: (status: RetroStatus) => void): () => void
 }
 export interface LobbyAPI {
   window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void>; isMaximized(): Promise<boolean> }
@@ -906,6 +944,7 @@ export interface LobbyAPI {
   screenshots: ScreenshotsAPI
   notes: NotesAPI
   achievements: AchievementsAPI
+  retro: RetroAPI
   updates: UpdatesAPI
   app: { quit(): Promise<void>; /** Fires the first time GameLobbies is brought back from the tray (one-time hint). */ onTrayHint(callback: () => void): () => void }
   /** Support tools. `report` is a redacted plain-text diagnostics report (no keys or tokens, user folder replaced); `openLogs` opens the fixed logs folder (the renderer passes no path). */

@@ -2,7 +2,7 @@
 // Replaces the Electron preload script; the API shape is unchanged.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RunningGame, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UpdateProgress } from '../shared/types'
+import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress } from '../shared/types'
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -220,11 +220,25 @@ const api: LobbyAPI = {
     refreshInput: gameId => call('input_refresh', { gameId })
   },
   achievements: {
-    get: gameId => call('achievements_get', { gameId }),
-    refresh: (gameId, force) => call('achievements_refresh', { gameId, force: force ?? false }),
-    setSource: (gameId, appId) => call('achievements_set_source', { gameId, appId }),
-    clearSource: gameId => call('achievements_clear_source', { gameId }),
-    onChanged: callback => subscribe<{ gameId: string }>('achievements:changed', callback)
+    get: (gameId, provider) => call('achievements_get', { gameId, provider: provider ?? null }),
+    refresh: (gameId, force, provider) => call('achievements_refresh', { gameId, force: force ?? false, provider: provider ?? null }),
+    setSource: (gameId, appId, provider) => call('achievements_set_source', { gameId, appId, provider: provider ?? null }),
+    clearSource: (gameId, provider) => call('achievements_clear_source', { gameId, provider: provider ?? null }),
+    dashboard: refresh => call('achievements_dashboard', { refresh }),
+    onChanged: callback => subscribe<{ gameId: string }>('achievements:changed', callback),
+    onUnlocked: callback => subscribe<UnlockNotice[]>('achievements:unlocked', callback),
+    onDashboard: callback => subscribe('achievements:dashboard', () => callback())
+  },
+  retro: {
+    status: () => call('retro_status'),
+    save: (username, key) => call('retro_save', { username, key }),
+    test: () => call('retro_test'),
+    remove: () => call('retro_remove'),
+    setEnabled: enabled => call('retro_set_enabled', { enabled }),
+    refreshProgress: () => call('retro_refresh_progress'),
+    search: (gameId, query) => call('retro_search', { gameId, query }),
+    rematch: gameId => call('retro_rematch', { gameId }),
+    onChanged: callback => subscribe<RetroStatus>('retro:changed', callback)
   },
   igdb: {
     status: () => call('igdb_status'),

@@ -192,6 +192,11 @@ const CACHE_TABLES: &[&str] = &[
     "game_metadata",
     "wikimedia_match",
     "achievement_cache",
+    "retro_game_list",
+    "retro_game",
+    "retro_game_hash",
+    "retro_rom_hash",
+    "retro_overview",
 ];
 
 #[derive(Debug, Clone)]
@@ -330,7 +335,7 @@ fn plausible(table: &str, names: &[String], row: &Row, game_ids: &HashSet<String
         // Cached Steam answers: every JSON column must parse (an unreadable one is only a
         // cache miss at runtime, but a damaged row is not worth keeping).
         "achievement_cache" => {
-            ["definitions", "percents", "progress"]
+            ["definitions", "percents", "progress", "meta"]
                 .iter()
                 .all(|column| match get(column) {
                     Some(Value::Text(j)) => serde_json::from_str::<serde_json::Value>(j).is_ok(),
@@ -346,6 +351,24 @@ fn plausible(table: &str, names: &[String], row: &Row, game_ids: &HashSet<String
             crate::screenshots::valid_relative(file).is_some_and(|(dir, name)| {
                 dir == crate::screenshots::dir_for(game) && name.starts_with(hash)
             }) && hash.len() == 32
+        }
+        "retro_match" => {
+            text("gameId").is_some_and(|g| game_ids.contains(g))
+                && text("status").is_some_and(|s| {
+                    matches!(
+                        s,
+                        "matched"
+                            | "ambiguous"
+                            | "unmatched"
+                            | "unsupported"
+                            | "pending"
+                            | "removed"
+                    )
+                })
+                && match get("candidates") {
+                    Some(Value::Text(j)) => serde_json::from_str::<Vec<u32>>(j).is_ok(),
+                    _ => false,
+                }
         }
         _ => true,
     }
@@ -584,9 +607,10 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
         }
     }
     let src_names: HashSet<&String> = src_tables.iter().map(|(n, _)| n).collect();
-    // games first: other tables' checks look game ids up.
-    order.sort_by_key(|t| t != "games");
+    // games first, then game_links: other tables' checks look game ids (and linked entries) up.
+    order.sort_by_key(|t| (t != "games", t != "game_links"));
     let mut game_ids: HashSet<String> = HashSet::new();
+    let mut known: HashSet<String> = HashSet::new();
     for table in &order {
         let mut t = TableReport {
             name: table.clone(),
@@ -627,7 +651,14 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
         } else {
             read.rows
                 .into_iter()
-                .filter(|r| plausible(table, &names, r, &game_ids))
+                .filter(|r| {
+                    let ids = if table == "retro_match" {
+                        &known
+                    } else {
+                        &game_ids
+                    };
+                    plausible(table, &names, r, ids)
+                })
                 .collect()
         };
         t.rejected += total - rows.len();
@@ -637,6 +668,12 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
         if table == "games" {
             game_ids = tx
                 .prepare("SELECT id FROM games")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+        }
+        if table == "games" || table == "game_links" {
+            known = tx
+                .prepare("SELECT id FROM games UNION SELECT memberId FROM game_links")?
                 .query_map([], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
         }
@@ -1460,5 +1497,63 @@ mod tests {
             println!("{t:?}");
         }
         println!("integrity: {:?}", report.integrity);
+    }
+
+    #[test]
+    fn a_salvaged_retroachievements_choice_needs_a_known_game_or_linked_entry() {
+        use rusqlite::types::Value as V;
+        let names: Vec<String> = ["gameId", "status", "candidates"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let row = |game: &str, status: &str, candidates: &str| {
+            vec![
+                V::Text(game.into()),
+                V::Text(status.into()),
+                V::Text(candidates.into()),
+            ]
+        };
+        let known: HashSet<String> = ["a".to_string(), "parked".to_string()].into();
+        assert!(plausible(
+            "retro_match",
+            &names,
+            &row("a", "matched", "[]"),
+            &known
+        ));
+        assert!(plausible(
+            "retro_match",
+            &names,
+            &row("parked", "removed", "[]"),
+            &known
+        ));
+        assert!(!plausible(
+            "retro_match",
+            &names,
+            &row("ghost", "matched", "[]"),
+            &known
+        ));
+        assert!(!plausible(
+            "retro_match",
+            &names,
+            &row("a", "weird", "[]"),
+            &known
+        ));
+        assert!(!plausible(
+            "retro_match",
+            &names,
+            &row("a", "ambiguous", "x"),
+            &known
+        ));
+        for cache in [
+            "retro_game_list",
+            "retro_game",
+            "retro_game_hash",
+            "retro_rom_hash",
+            "retro_overview",
+        ] {
+            assert!(CACHE_TABLES.contains(&cache), "{cache}");
+        }
+        assert!(!CACHE_TABLES.contains(&"retro_match"));
+        assert!(!CACHE_TABLES.contains(&"achievement_announced"));
     }
 }

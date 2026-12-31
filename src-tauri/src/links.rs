@@ -462,15 +462,17 @@ pub enum Part {
     /// `game_achievement_source`: the Steam app the user chose for achievements (follows the
     /// default rule, no choice).
     Achievements,
+    Retro,
 }
 
 impl Part {
-    pub const ALL: [Part; 5] = [
+    pub const ALL: [Part; 6] = [
         Part::Hero,
         Part::Igdb,
         Part::Notes,
         Part::Input,
         Part::Achievements,
+        Part::Retro,
     ];
 
     fn table(self) -> &'static str {
@@ -480,6 +482,7 @@ impl Part {
             Part::Notes => "game_notes",
             Part::Input => "game_input",
             Part::Achievements => "game_achievement_source",
+            Part::Retro => "retro_match",
         }
     }
 
@@ -490,6 +493,7 @@ impl Part {
             Part::Notes => "notes",
             Part::Input => "input",
             Part::Achievements => "achievements",
+            Part::Retro => "retroachievements",
         }
     }
 
@@ -1375,7 +1379,7 @@ fn winner(
         Part::Hero => resolved.hero.as_deref(),
         Part::Igdb => resolved.igdb.as_deref(),
         Part::Notes => resolved.notes.as_deref(),
-        Part::Input | Part::Achievements => None,
+        Part::Input | Part::Achievements | Part::Retro => None,
     };
     let source_wins = match choice {
         Some(id) => id == source,
@@ -1505,6 +1509,8 @@ pub fn link(
         for route in &source.routes {
             crate::game_shortcuts::hand_over(&tx, sid, &keep_id, route, false)?;
         }
+        crate::achievements::retro_db::forget_automatic(&tx, sid)?;
+        crate::achievements::retro_db::forget_automatic(&tx, &keep_id)?;
         for part in Part::ALL {
             if winner(&tx, part, &keep_id, sid, &resolved)? {
                 swap(&tx, part, &keep_id, sid)?;
@@ -2098,6 +2104,8 @@ pub fn unlink(conn: &mut Connection, game_id: &str, route: &RouteRef) -> Result<
         "DELETE FROM wikimedia_match WHERE gameId=? AND source<>'user'",
         [game_id],
     )?;
+    crate::achievements::retro_db::forget_automatic(&tx, game_id)?;
+    crate::achievements::retro_db::forget_automatic(&tx, &p.new_id)?;
     crate::health::remember_separate(&tx, game_id, &p.new_id)?;
     tx.commit()?;
     Ok(p.new_id)
@@ -3021,6 +3029,7 @@ mod tests {
             launchers: None,
             game_links: Some(backup_records(&conn).unwrap()),
             game_achievement_sources: Some(crate::achievements::export_sources(&conn).unwrap()),
+            retro_matches: None,
         };
         let json = serde_json::to_value(&backup).unwrap();
         let parsed = validation::backup(&json).unwrap();
@@ -3337,6 +3346,7 @@ mod tests {
             launchers: None,
             game_links: Some(backup_records(conn).unwrap()),
             game_achievement_sources: Some(crate::achievements::export_sources(conn).unwrap()),
+            retro_matches: None,
         };
         serde_json::to_value(&backup).unwrap()
     }
@@ -4437,5 +4447,64 @@ mod tests {
         };
         let value = serde_json::to_value(&record).unwrap();
         assert_eq!(sorted(value), known(&RECORD_FIELDS));
+    }
+
+    fn retro_of(conn: &Connection, id: &str) -> Option<(String, Option<String>)> {
+        conn.query_row(
+            "SELECT status,chosenBy FROM retro_match WHERE gameId=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .unwrap()
+    }
+
+    #[test]
+    fn a_retroachievements_choice_follows_linking_and_automatic_matches_are_recomputed() {
+        use crate::achievements::retro_db;
+        let db = db::Db::memory().unwrap();
+        let mut conn = db.lock();
+        rich(&mut conn);
+        let epic = "com.epicgames.launcher://apps/x?action=launch";
+        retro_db::set_user_match(&conn, "b", Some(14402)).unwrap();
+        retro_db::save_auto_match(
+            &conn,
+            "a",
+            &crate::achievements::retro_sync::tests::matched(1),
+        )
+        .unwrap();
+        link(&mut conn, &ids(&["a", "b"]), Some(&choices("a"))).unwrap();
+        assert_eq!(
+            retro_of(&conn, "a"),
+            Some(("matched".into(), Some("user".into())))
+        );
+        assert_eq!(
+            retro_db::load_match(&conn, "a").unwrap().unwrap().retro_id,
+            Some(14402)
+        );
+        assert_eq!(retro_of(&conn, "b"), None);
+        assert!(records_of(&conn, "a").unwrap()[0]
+            .snapshot
+            .took
+            .contains(&"retroachievements".to_string()));
+        assert_eq!(unlink_to(&mut conn, "a", epic), "b");
+        assert_eq!(retro_of(&conn, "a"), None);
+        assert_eq!(
+            retro_of(&conn, "b"),
+            Some(("matched".into(), Some("user".into())))
+        );
+        retro_db::set_user_match(&conn, "a", None).unwrap();
+        link(&mut conn, &ids(&["a", "b"]), Some(&choices("a"))).unwrap();
+        assert_eq!(
+            retro_of(&conn, "a"),
+            Some(("removed".into(), Some("user".into())))
+        );
+        assert_eq!(unlink_to(&mut conn, "a", epic), "b");
+        assert_eq!(
+            retro_of(&conn, "a"),
+            Some(("removed".into(), Some("user".into())))
+        );
+        db::remove_game(&conn, "a").unwrap();
+        assert_eq!(retro_of(&conn, "a"), None);
     }
 }

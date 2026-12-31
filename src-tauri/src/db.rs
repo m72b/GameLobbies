@@ -53,6 +53,21 @@ impl Db {
         })
     }
 
+    #[cfg(test)]
+    pub fn lock_within(&self, wait: std::time::Duration) -> MutexGuard<'_, Connection> {
+        let until = std::time::Instant::now() + wait;
+        loop {
+            match self.conn.try_lock() {
+                Ok(guard) => return guard,
+                Err(std::sync::TryLockError::Poisoned(p)) => return p.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < until => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(_) => panic!("deadlock: the library database is already locked"),
+            }
+        }
+    }
+
     pub fn lock(&self) -> MutexGuard<'_, Connection> {
         self.conn
             .lock()
@@ -726,7 +741,7 @@ const LOCAL_ONLY_SOURCES: [&str; 6] = [
 /// Ids of games with a page customization (loaded once per reconcile).
 fn customized_game_ids(db: &Connection) -> Result<HashSet<String>> {
     let mut stmt = db
-        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source")?;
+        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source UNION SELECT gameId FROM retro_match WHERE chosenBy='user'")?;
     let ids = stmt
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -989,6 +1004,7 @@ pub(crate) fn delete_game_rows(db: &Connection, id: &str) -> Result<()> {
         "DELETE FROM game_memories WHERE gameId=?",
         "DELETE FROM game_input WHERE gameId=?",
         "DELETE FROM game_achievement_source WHERE gameId=?",
+        "DELETE FROM retro_match WHERE gameId=?",
         "DELETE FROM game_shortcuts WHERE gameId=?",
         "DELETE FROM games WHERE id=?",
     ] {
@@ -1833,6 +1849,9 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     }
     if let Some(sources) = &backup.game_achievement_sources {
         crate::achievements::restore_sources(&tx, sources, &parked)?;
+    }
+    if let Some(matches) = &backup.retro_matches {
+        crate::achievements::retro_db::restore_backup(&tx, matches, &parked)?;
     }
     let ids: Vec<&str> = backup.games.iter().map(|g| g.id.as_str()).collect();
     crate::storage::restore_added(&tx, &ids, backup.game_added.as_deref())?;
@@ -2904,6 +2923,7 @@ mod tests {
             play_sessions: None,
             game_links: None,
             game_achievement_sources: None,
+            retro_matches: None,
             launchers: None,
         };
         let text = serde_json::to_string(&backup).unwrap();
@@ -3039,6 +3059,7 @@ mod tests {
             play_sessions: None,
             game_links: None,
             game_achievement_sources: None,
+            retro_matches: None,
             launchers: None,
         })
         .unwrap();

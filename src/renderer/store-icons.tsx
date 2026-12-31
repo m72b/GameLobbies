@@ -1,5 +1,7 @@
 import { siBattledotnet, siEa, siEpicgames, siGogdotcom, siItchdotio, siSteam, siUbisoft } from 'simple-icons'
-import { FolderOpen, Gamepad2 } from 'lucide-react'
+import { FolderOpen, Gamepad2, Joystick } from 'lucide-react'
+import type { AchievementProvider } from '../shared/types'
+import { PROVIDERS } from '../shared/achievements'
 
 // Brand icons come from simple-icons (CC0). Stores without a brand icon in the
 // installed version (Xbox, Amazon Games) fall back to a short text mark.
@@ -38,4 +40,10 @@ export function StoreIcon({ store, size = 12, className }: { store: string; size
   if (name === 'Custom') return <FolderOpen className={'store-icon ' + (className ?? '')} size={size} aria-hidden="true" />
   const text = textMarks[name] ?? (name ? name[0].toUpperCase() : '•')
   return <span className={'store-icon store-icon-text ' + (className ?? '')} style={{ fontSize: Math.round(size * 0.9) }} aria-hidden="true">{text}</span>
+}
+
+export function ProviderIcon({ provider, size = 16, className }: { provider: AchievementProvider; size?: number; className?: string }) {
+  if (PROVIDERS[provider]?.icon === 'steam') return <StoreIcon store="Steam" size={size} className={className} />
+  if (PROVIDERS[provider]?.icon === 'gog') return <StoreIcon store="GOG" size={size} className={className} />
+  return <Joystick className={'store-icon ' + (className ?? '')} size={size} strokeWidth={1.5} aria-hidden="true" />
 }

@@ -53,6 +53,7 @@ mod picks;
 mod platform;
 mod redact;
 mod review;
+mod romhash;
 mod roots;
 mod scan;
 mod screenshots;
@@ -388,6 +389,15 @@ pub fn run() {
             achievements::achievements_refresh,
             achievements::achievements_set_source,
             achievements::achievements_clear_source,
+            achievements::retro_commands::retro_status,
+            achievements::retro_commands::retro_save,
+            achievements::retro_commands::retro_test,
+            achievements::retro_commands::retro_remove,
+            achievements::retro_commands::retro_set_enabled,
+            achievements::retro_commands::retro_refresh_progress,
+            achievements::retro_commands::retro_search,
+            achievements::retro_commands::retro_rematch,
+            achievements::retro_commands::achievements_dashboard,
             steam_owned::steam_owned_status,
             steam_owned::steam_owned_save,
             steam_owned::steam_owned_remove,

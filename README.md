@@ -50,6 +50,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 - Descriptions, genres, developers, ratings, screenshots and time to beat from IGDB.
 - Built in, with no key: release dates, platforms, developers, publishers and genres from Wikidata, a short description from Wikipedia, and free logos (and covers where a free one exists) from Wikimedia Commons, each credited.
 - A screenshot wall, your own score, notes and memories, and controller details.
+- Achievements: official Steam and GOG achievements, and RetroAchievements for your ROM games (with your own free key), with progress, points, hardcore marks and an overview of all your games.
 
 **Playtime and statistics**
 
@@ -112,19 +113,22 @@ GOG and Battle.net have no official sign-in for other apps, so GameLobbies signs
 
 ## Optional API keys
 
-Three optional features use free keys that **you** create. They are stored on your PC, encrypted for your Windows user, and are never shared or included in backups. GameLobbies never ships a shared key.
+Four optional features use free keys that **you** create. They are stored on your PC, encrypted for your Windows user, and are never shared or included in backups. GameLobbies never ships a shared key.
 
 | Feature | What you need | Where to enter it |
 | --- | --- | --- |
 | Cover art, heroes and logos | A free [SteamGridDB API key](https://www.steamgriddb.com/profile/preferences/api) | **Settings → API keys** |
 | Game details, screenshots and time to beat | Your own [Twitch developer application](https://dev.twitch.tv/console) (Client ID and Client Secret) for IGDB | **Settings → API keys** |
 | Steam games you own but haven't installed, Steam playtime, and Steam achievements | A free [Steam Web API key](https://steamcommunity.com/dev/apikey), with your Steam profile's game details set to Public | **Settings → API keys** |
+| Achievements and progress for ROM games (RetroAchievements) | Your RetroAchievements username and its [Web API key](https://retroachievements.org/controlpanel.php) | **Settings → API keys** |
 
-Settings opens inside the main window (the gear in the side menu, or **Ctrl+,**; **Esc** goes back). **Settings → API keys** lists all three keys with what each unlocks and whether it is set; **Add keys** opens a side sheet with every key at once, with links and short steps. Keys you have set can be changed or removed there.
+Settings opens inside the main window (the gear in the side menu, or **Ctrl+,**; **Esc** goes back). **Settings → API keys** lists all four keys with what each unlocks and whether it is set; **Add keys** opens a side sheet with every key at once, with links and short steps. Keys you have set can be changed or removed there.
 
 Without any key, GameLobbies still fills in game details from **Wikidata** (facts, CC0), **Wikipedia** (the first paragraph of the article, CC BY-SA 4.0, credited with a link, only when IGDB has none) and **Wikimedia Commons** (free logos and covers with their author and licence; never fair-use images). It only fills what is missing, IGDB's details come first, and it can be turned off with **Use Wikipedia & Wikidata (no key needed)** in **Settings → API keys** or **Settings → Playtime and stats**. See the [user guide](docs/USER-GUIDE.md#game-details-from-wikipedia-and-wikidata-no-key).
 
 Keep your keys private: don't paste them into issues, screenshots or logs. **Copy diagnostics** in **Settings → About and updates** leaves them out.
+
+RetroAchievements only receives your username, your key and game numbers. GameLobbies identifies a ROM by reading the file on this PC and comparing its checksum with a game list it downloads; ROM files, names, paths and checksums are never uploaded. See the [user guide](docs/USER-GUIDE.md#retroachievements).
 
 ## Supported stores
 
@@ -143,8 +147,8 @@ Each store can be turned off in **Settings → Libraries**.
 ## Privacy and data
 
 - Everything is stored locally in `%APPDATA%\app.gamelobby.desktop`: the library database, cached artwork, screenshots and logs.
-- GameLobbies only goes online for the features you use: store accounts you sign in to, Backloggd if you connect it, the Steam Web API (your owned games, playtime and achievements, with your own key), SteamGridDB, IGDB, Wikidata, Wikipedia and Wikimedia Commons (unless turned off), the Steam artwork CDN, themes you add, and update checks on GitHub.
-- JSON backups include your games, settings, emulators, custom launchers, play history and the Steam App IDs you linked for achievements, but never API keys or store sign-ins.
+- GameLobbies only goes online for the features you use: store accounts you sign in to, Backloggd if you connect it, the Steam Web API (your owned games, playtime and achievements, with your own key), the RetroAchievements Web API (your achievements and progress, with your own key; only your username, key and game numbers are sent), SteamGridDB, IGDB, Wikidata, Wikipedia and Wikimedia Commons (unless turned off), the Steam artwork CDN, themes you add, and update checks on GitHub.
+- JSON backups include your games, settings, emulators, custom launchers, play history and the Steam App IDs and RetroAchievements games you chose for achievements, but never API keys or store sign-ins.
 
 ### Data sources and terms
 
@@ -153,6 +157,7 @@ Each service is used under its own terms:
 - **Wikidata** facts are CC0; **Wikipedia** text is CC BY-SA 4.0 and shown with *From Wikipedia*, a link to the article and the licence; **Wikimedia Commons** images are used only under public domain, CC0, CC BY or CC BY-SA and are shown with their author, licence and file page. Requests identify GameLobbies with a descriptive User-Agent and follow Wikimedia's API etiquette (one request at a time, `maxlag`, caching).
 - **IGDB** data is requested with your own Twitch application under the [Twitch Developer Services Agreement](https://www.twitch.tv/p/legal/developer-agreement/) and IGDB's terms, and is shown with an "IGDB.com" attribution.
 - **Steam** store artwork belongs to Valve and the games' publishers.
+- **RetroAchievements** data and badge images belong to RetroAchievements and its community. They are requested with your own key under RetroAchievements' terms and are cached only on your PC.
 
 GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser. It contacts Backloggd only if you connect your account, to log your own play sessions; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
 

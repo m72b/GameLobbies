@@ -33,7 +33,7 @@ fn named_secret() -> &'static Regex {
 /// the value is removed.
 fn query_key() -> &'static Regex {
     static CELL: OnceLock<Regex> = OnceLock::new();
-    regex(&CELL, r#"(?i)([?&;](?:key|steamid)=)[^\s&#"'<>]+"#)
+    regex(&CELL, r#"(?i)([?&;](?:key|steamid|y)=)[^\s&#"'<>]+"#)
 }
 
 /// Sign-in values in a URL query: an OAuth `code` / `authorization_code`, Humble `gamekeys`,
@@ -315,5 +315,24 @@ mod tests {
             redact_with(r"x C:\USERS\carol\a", Some("c:/Users/Carol/")),
             r"x %USERPROFILE%\a"
         );
+    }
+
+    #[test]
+    fn retroachievements_keys_in_the_y_parameter_are_removed() {
+        for line in [
+            "GET https://retroachievements.org/API/API_GetUserProfile.php?u=Player1&y=shortKey1"
+                .to_string(),
+            "https://retroachievements.org/API/API_GetGameList.php?i=1&h=1&f=1&y=abc&next=1"
+                .to_string(),
+            format!("?y={TOKEN}"),
+        ] {
+            let out = clean(&line);
+            assert!(
+                !out.contains("shortKey1") && !out.contains("y=abc") && !out.contains(TOKEN),
+                "{out}"
+            );
+            assert!(out.contains("y=[redacted]"), "{out}");
+        }
+        assert_eq!(clean("way=home"), "way=home");
     }
 }

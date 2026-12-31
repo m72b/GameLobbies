@@ -16,6 +16,8 @@ pub(crate) const STEAM_OWNED_API_KEY: &str = "steam-owned-games-api-key-dpapi";
 /// The SteamID64 for the owned-games import. Not a secret, but sealed and stored next to the
 /// key so it stays out of settings, backups and the diagnostics report, and "Remove" clears both.
 pub(crate) const STEAM_OWNED_STEAM_ID: &str = "steam-owned-games-steamid-dpapi";
+pub(crate) const RETRO_USERNAME: &str = "retroachievements-username-dpapi";
+pub(crate) const RETRO_API_KEY: &str = "retroachievements-api-key-dpapi";
 const STEAMGRIDDB_API_KEY: &str = "steamgriddb-api-key-dpapi";
 const IGDB_CLIENT_ID: &str = "igdb-client-id-dpapi";
 const IGDB_CLIENT_SECRET: &str = "igdb-client-secret-dpapi";
@@ -50,6 +52,8 @@ pub struct StoredFlags {
     pub igdb_client_secret: bool,
     pub steam_owned_key: bool,
     pub steam_owned_steam_id: bool,
+    pub retro_username: bool,
+    pub retro_key: bool,
 }
 
 pub fn stored_flags(conn: &rusqlite::Connection) -> Result<StoredFlags> {
@@ -60,6 +64,8 @@ pub fn stored_flags(conn: &rusqlite::Connection) -> Result<StoredFlags> {
         igdb_client_secret: has(IGDB_CLIENT_SECRET)?,
         steam_owned_key: has(STEAM_OWNED_API_KEY)?,
         steam_owned_steam_id: has(STEAM_OWNED_STEAM_ID)?,
+        retro_username: has(RETRO_USERNAME)?,
+        retro_key: has(RETRO_API_KEY)?,
     })
 }
 
@@ -268,6 +274,126 @@ pub fn set_steam_owned_credentials(state: &AppState, key: &str, steam_id: &str) 
     Ok(())
 }
 
+pub fn validate_retro_username(raw: &str) -> Result<Option<String>> {
+    if raw.len() > 1024 {
+        bail!("The RetroAchievements username is too long.");
+    }
+    let name = raw.trim();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    if name.len() > 64
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        bail!("The RetroAchievements username may only use letters, digits, _ and -, up to 64.");
+    }
+    Ok(Some(name.to_string()))
+}
+
+pub fn validate_retro_key(raw: &str) -> Result<Option<String>> {
+    if raw.len() > 1024 {
+        bail!("The RetroAchievements Web API key is too long.");
+    }
+    let key = raw.trim();
+    if key.is_empty() {
+        return Ok(None);
+    }
+    if key.len() > 128 || !key.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
+        bail!("The RetroAchievements Web API key must be up to 128 letters, digits or symbols without spaces.");
+    }
+    Ok(Some(key.to_string()))
+}
+
+fn unseal(conn: &rusqlite::Connection, name: &str) -> Result<Option<String>> {
+    let Some(sealed) = db::read_secret(conn, name)? else {
+        return Ok(None);
+    };
+    let plain = crate::platform::unprotect(&sealed).map_err(|_| {
+        anyhow!("Windows secure storage is unavailable; RetroAchievements credentials cannot be decrypted.")
+    })?;
+    String::from_utf8(plain).map(Some).map_err(|_| {
+        anyhow!("The stored RetroAchievements credentials are unreadable; enter them again.")
+    })
+}
+
+fn seal(value: &str) -> Result<Vec<u8>> {
+    crate::platform::protect(value.as_bytes()).map_err(|_| {
+        anyhow!("Windows secure storage is unavailable; the RetroAchievements credentials were not saved.")
+    })
+}
+
+pub fn has_retro_key(conn: &rusqlite::Connection) -> Result<bool> {
+    Ok(db::read_secret(conn, RETRO_API_KEY)?.is_some())
+}
+
+pub fn retro_username(conn: &rusqlite::Connection) -> Result<Option<String>> {
+    unseal(conn, RETRO_USERNAME)
+}
+
+pub fn retro_credentials(
+    conn: &rusqlite::Connection,
+) -> Result<crate::achievements::retro_sync::RetroCredentials> {
+    Ok(crate::achievements::retro_sync::RetroCredentials {
+        username: unseal(conn, RETRO_USERNAME)?,
+        key: unseal(conn, RETRO_API_KEY)?,
+    })
+}
+
+pub fn save_retro_credentials(
+    conn: &rusqlite::Connection,
+    state: &crate::achievements::retro_sync::RetroState,
+    username: &str,
+    key: &str,
+) -> Result<bool> {
+    let name = validate_retro_username(username)?
+        .ok_or_else(|| anyhow!("Enter your RetroAchievements username."))?;
+    let key = validate_retro_key(key)?;
+    if key.is_none() && !has_retro_key(conn)? {
+        bail!("Enter your RetroAchievements Web API key.");
+    }
+    let sealed_name = seal(&name)?;
+    let sealed_key = key.as_deref().map(seal).transpose()?;
+    let previous = retro_username(conn).ok().flatten();
+    let changed = previous.map(|p| p.to_ascii_lowercase()) != Some(name.to_ascii_lowercase());
+    let tx = conn.unchecked_transaction()?;
+    if changed {
+        crate::achievements::retro_db::clear_account_data(&tx)?;
+    }
+    db::write_secret(&tx, RETRO_USERNAME, &sealed_name)?;
+    if let Some(sealed) = sealed_key {
+        db::write_secret(&tx, RETRO_API_KEY, &sealed)?;
+    }
+    let tag = crate::achievements::retro_db::account_tag(
+        crate::achievements::Provider::RetroAchievements,
+        &name,
+    );
+    crate::achievements::retro_db::set_state(&tx, "account", Some(&tag))?;
+    tx.commit()?;
+    if changed {
+        state.account_changed();
+    } else {
+        state.forget_failures();
+    }
+    Ok(changed)
+}
+
+pub fn clear_retro_credentials(
+    conn: &rusqlite::Connection,
+    state: &crate::achievements::retro_sync::RetroState,
+) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    crate::achievements::retro_db::clear_account_data(&tx)?;
+    db::delete_secret(&tx, RETRO_USERNAME)?;
+    db::delete_secret(&tx, RETRO_API_KEY)?;
+    crate::achievements::retro_db::set_state(&tx, "account", None)?;
+    crate::achievements::retro_db::set_last_check(&tx, None)?;
+    tx.commit()?;
+    state.account_changed();
+    Ok(())
+}
+
 pub fn clear_steam_owned_credentials(state: &AppState) -> Result<()> {
     let conn = state.db.lock();
     crate::achievements::credentials_changed(&state.achievements, &conn, true)?;
@@ -377,5 +503,83 @@ mod tests {
             assert!(!e.contains(bad), "error must not echo the secret");
             assert!(e.contains("Client Secret"));
         }
+    }
+
+    #[test]
+    fn retroachievements_names_and_keys_are_checked_without_echoing_them() {
+        assert_eq!(
+            validate_retro_username(" Player_1-x ").unwrap(),
+            Some("Player_1-x".into())
+        );
+        assert_eq!(
+            validate_retro_username("00003EMFWR7XB8SDPEHB3K56ZQ").unwrap(),
+            Some("00003EMFWR7XB8SDPEHB3K56ZQ".into())
+        );
+        assert_eq!(validate_retro_username("").unwrap(), None);
+        let long_name = "n".repeat(65);
+        for bad in ["a b", "name@x", long_name.as_str(), "na\u{e9}me", "x/y"] {
+            let e = validate_retro_username(bad).unwrap_err().to_string();
+            assert!(!e.contains(bad), "{e}");
+        }
+        assert_eq!(
+            validate_retro_key(" k3y!#$%&'()*+,-./ ").unwrap(),
+            Some("k3y!#$%&'()*+,-./".into())
+        );
+        assert_eq!(validate_retro_key("  ").unwrap(), None);
+        let long_key = "k".repeat(129);
+        for bad in ["has space", long_key.as_str(), "tab\tkey", "\u{e9}t\u{e9}"] {
+            let e = validate_retro_key(bad).unwrap_err().to_string();
+            assert!(!e.contains(bad), "{e}");
+        }
+        assert!(validate_retro_key(&"x".repeat(2000)).is_err());
+        for name in [RETRO_USERNAME, RETRO_API_KEY] {
+            assert!(!RETIRED_SECRETS.contains(&name));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn retroachievements_credentials_are_sealed_and_a_new_name_is_a_new_account() {
+        use crate::achievements::retro_db;
+        let db = crate::db::Db::memory().unwrap();
+        let state = crate::achievements::retro_sync::RetroState::default();
+        let conn = db.lock();
+        let key = "S3cretKeyValue0123456789";
+        assert!(save_retro_credentials(&conn, &state, "Player1", "").is_err());
+        assert!(save_retro_credentials(&conn, &state, "", key).is_err());
+        assert!(save_retro_credentials(&conn, &state, "Player1", key).unwrap());
+        let sealed = db::read_secret(&conn, RETRO_API_KEY).unwrap().unwrap();
+        assert!(
+            !String::from_utf8_lossy(&sealed).contains(key),
+            "sealed with DPAPI"
+        );
+        let creds = retro_credentials(&conn).unwrap();
+        assert_eq!(
+            (creds.username.as_deref(), creds.key.as_deref()),
+            (Some("Player1"), Some(key))
+        );
+        assert!(!format!("{creds:?}").contains(key));
+        let tag = retro_db::account(&conn).unwrap().unwrap();
+        conn.execute(
+            "INSERT INTO achievement_cache(provider,externalId,progress,progressAt,progressAccount) VALUES('retroachievements','1','[]',5,?1)",
+            [&tag],
+        )
+        .unwrap();
+        let generation = state.generation();
+        assert!(!save_retro_credentials(&conn, &state, "player1", "").unwrap());
+        assert_eq!(retro_credentials(&conn).unwrap().key.as_deref(), Some(key));
+        assert_eq!(state.generation(), generation, "same account, key kept");
+        assert!(retro_db::load_cache(&conn, 1).unwrap().progress.is_some());
+        assert!(save_retro_credentials(&conn, &state, "Someone2", "").unwrap());
+        assert_ne!(state.generation(), generation);
+        assert!(retro_db::load_cache(&conn, 1).unwrap().progress.is_none());
+        assert_ne!(retro_db::account(&conn).unwrap().unwrap(), tag);
+        let flags = stored_flags(&conn).unwrap();
+        assert!(flags.retro_key && flags.retro_username);
+        clear_retro_credentials(&conn, &state).unwrap();
+        let flags = stored_flags(&conn).unwrap();
+        assert!(!flags.retro_key && !flags.retro_username);
+        assert!(retro_db::account(&conn).unwrap().is_none());
+        assert!(!has_retro_key(&conn).unwrap());
     }
 }

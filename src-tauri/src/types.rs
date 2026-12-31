@@ -290,6 +290,8 @@ pub struct Settings {
     /// settings without it default to on.
     #[serde(default = "default_true")]
     pub wikimedia_enabled: bool,
+    #[serde(default = "default_true")]
+    pub achievement_notifications: bool,
 }
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
@@ -333,6 +335,7 @@ impl Default for Settings {
             close_to_tray: false,
             motion: default_motion(),
             wikimedia_enabled: true,
+            achievement_notifications: true,
         }
     }
 }
@@ -498,6 +501,12 @@ pub struct Backup {
         skip_serializing_if = "Option::is_none"
     )]
     pub game_achievement_sources: Option<Vec<crate::achievements::SourceBackup>>,
+    #[serde(
+        default,
+        rename = "retroMatches",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub retro_matches: Option<Vec<crate::achievements::retro_db::MatchBackup>>,
 }
 
 /// One stored play session (`tracking_sessions`). `ended_at` is absent while it is in progress.

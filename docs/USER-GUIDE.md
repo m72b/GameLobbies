@@ -13,6 +13,7 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Play session history](#play-session-history)
 - [Backloggd logging](#backloggd-logging)
 - [Steam achievements](#steam-achievements)
+- [RetroAchievements](#retroachievements)
 - [Memories timeline](#memories-timeline)
 - [Statistics](#statistics)
 - [Themes](#themes)
@@ -84,7 +85,7 @@ All stores are detected automatically; no store accounts or keys are needed. **S
 
 ### API keys
 
-Every optional key lives in **Settings → API keys**: the SteamGridDB key (cover art, heroes, logos), the IGDB Client ID and Client Secret from a free Twitch application (game details), and the Steam Web API key with your SteamID64 (owned games). Each row shows what it unlocks and whether it is **Set**, **Incomplete** or **Not set**, with the last error if a test or import failed, and has **Add** or **Change** and **Remove**. **Add keys** opens a sheet that slides in from the right and shows all three at once, with links to where to get each and the steps; **Esc** or a click outside closes it. Places that need a missing key (finding a cover, searching IGDB) offer **Add API key**, which opens the same sheet. Keys are encrypted for your Windows user and never shown again after saving.
+Every optional key lives in **Settings → API keys**: the SteamGridDB key (cover art, heroes, logos), the IGDB Client ID and Client Secret from a free Twitch application (game details), the Steam Web API key with your SteamID64 (owned games), and your RetroAchievements username with its Web API key (achievements for ROM games, see [RetroAchievements](#retroachievements)). Each row shows what it unlocks and whether it is **Set**, **Incomplete** or **Not set**, with the last error if a test or import failed, and has **Add** or **Change** and **Remove**. **Add keys** opens a sheet that slides in from the right and shows all four at once, with links to where to get each and the steps; **Esc** or a click outside closes it. Places that need a missing key (finding a cover, searching IGDB) offer **Add API key**, which opens the same sheet. Keys are encrypted for your Windows user and never shown again after saving.
 
 ### Game details from Wikipedia and Wikidata (no key)
 
@@ -323,7 +324,7 @@ The **Achievements** section on a game's page shows the game's official Steam ac
 - **When it refreshes.** The last result is kept on your PC and shown at once. It is checked with Steam when the page opens (at most every 15 minutes per game) and after a play session ends. **Refresh** checks right away. If Steam can't be reached, the key is rejected or Steam asks you to wait, the last saved data stays on screen with the reason and its date.
 - **Borrowed games.** Steam's online service does not share progress for some games you play through family sharing, even with a public profile. Whenever Steam has no progress for you online, GameLobbies looks at what the Steam app saved on this PC (read only). If your account never ran the game here but another Steam account did, that account's progress is shown, and both the section and **Memories** say it is from another account.
 - **Games from Steam** use their Steam App ID automatically.
-- **Games from outside Steam.** For a game you own elsewhere, or a copy installed from somewhere else, choose **Link to Steam** and enter its Steam App ID or the address of its Steam store page. The App ID is the number after `/app/` in that address, for example `620` in `store.steampowered.com/app/620`. **Change Steam App ID** at the bottom of the section changes it, and **Remove link** removes a link you made.
+- **Games from outside Steam.** For a game you own elsewhere, or a copy installed from somewhere else, choose **Link to Steam** and enter its Steam App ID or the address of its Steam store page. The App ID is the number after `/app/` in that address, for example `620` in `store.steampowered.com/app/620`. For a ROM game, use **Show Steam achievements for this game** at the bottom of the section. **Change Steam App ID** changes it, and **Remove link** removes a link you made.
 - **What linking does not do.** It only shows the achievements Steam defines for that game. It doesn't change how the game launches, and it doesn't unlock anything. Progress always comes from Steam: a copy played outside Steam doesn't record achievements on Steam, so they stay locked, and the section says Steam has no recorded progress.
 
 The key stays in the backend, encrypted for your Windows user; the page never sees it.
@@ -337,17 +338,47 @@ A game with a GOG entry shows its GOG achievements in the same section, with the
 - **What you need.** A GOG sign-in under **Settings → Accounts**, set to **Account**, with GOG turned on under **Libraries**. No key is needed.
 - **When GOG records them.** Only when you play while signed in to GOG Galaxy (or another program that reports to GOG). A game from an offline installer that you play without it doesn't send anything to GOG, so its achievements stay locked.
 - **A copy you added from a folder.** Link it to the game's GOG entry with **⋯ → Link other games…** and it shows that entry's achievements.
-- **Steam comes first.** A game with both a Steam and a GOG entry shows Steam's list. **Use Steam's list instead** at the bottom of a GOG list links a Steam App ID; **Remove link** goes back to GOG.
+- **Steam comes first.** A game with both a Steam and a GOG entry shows Steam's list first, with a switch to GOG's. **Show Steam achievements for this game** at the bottom of a GOG list links a Steam App ID; **Remove link** goes back to GOG alone.
 - **Unofficial.** GOG has no public service for this, so GOG could change or stop it at any time. GameLobbies only reads achievements and never changes them. If GOG doesn't share one game's list, only that game says so.
 
 Signing in to GOG again, signing out, or choosing installed files only removes the saved GOG progress; it loads again while your GOG account is in use.
+
+## RetroAchievements
+
+[RetroAchievements](https://retroachievements.org) adds official achievements to retro games. GameLobbies shows them in the same **Achievements** section as Steam and GOG, for the ROM games in your library, together with the progress recorded on your RetroAchievements account. Steam and GOG achievements are not affected.
+
+**Setup.** Open **Settings → API keys** and choose **Add** on **RetroAchievements username and Web API key**. Enter your username and your Web API key, then **Save**. The form links to your RetroAchievements [settings page](https://retroachievements.org/controlpanel.php), where the key is shown, and to the [official API instructions](https://api-docs.retroachievements.org/getting-started.html). Saving tests the connection; **Test connection** repeats it. **Use RetroAchievements** turns the whole feature off without removing the key, **Refresh progress** updates your overview now, and **Remove** deletes the key from this PC. The key is encrypted for your Windows user and never shown again, and it is left out of backups, exports and **Copy diagnostics**. After saving, the form shows progress such as "Checking ROMs 3 of 40" while your ROM games are identified.
+
+**Which games are identified automatically.** GameLobbies reads each ROM file on this PC, works out its RetroAchievements checksum and looks it up in lists it keeps locally. A file is only read, once, and the result is remembered, so large files are not read again.
+
+- **Cartridge systems:** NES, SNES, Nintendo 64, Game Boy and Game Boy Color, Game Boy Advance, Nintendo DS and Mega Drive (Genesis). Files inside a `.zip` work.
+- **Disc systems:** PlayStation, PlayStation 2, PSP, Saturn, Dreamcast and GameCube, from `.iso`, `.bin` with its `.cue`, or `.gdi` images.
+- **Arcade:** matched by the ROM set's file name.
+- **Not identified automatically:** `.7z`, `.chd`, `.cso`, `.rvz` and similar compressed formats, and systems RetroAchievements does not cover. Choose the game by hand instead.
+
+**What is sent, and what is not.** Only your username, your Web API key and game numbers are sent to retroachievements.org. ROM files, their names, their paths and their checksums are never uploaded; checksums are compared on this PC against a downloaded game list. Nothing is ever matched by a similar title alone: when a file could be more than one game, the section lists the candidates and you choose.
+
+**On the game page.** The section shows the game's title and system, a link **View on RetroAchievements**, how many achievements you unlocked and the points you earned, with a progress bar. Each achievement has its badge (grey while locked), name, description, points and, when unlocked, the date.
+
+- **Softcore and hardcore.** RetroAchievements records unlocks in two modes. The summary counts both, for example "12 of 40 unlocked, 8 hardcore", the bar has a second, solid part for hardcore, and each hardcore unlock is marked **Hardcore** in words. A hardcore unlock counts as unlocked in both.
+- **When there is no match.** The section says why (not identified, a system or file type that cannot be identified automatically, or you removed the match). **Search RetroAchievements** (or **Change match**) opens a dialog where you search by name, enter a game number or the address of its RetroAchievements page, choose **Identify again**, or **Remove match**. A removed match stays removed until you identify the game again. If more than one game fits, you pick from the list.
+- **Games without a set.** A matched game that has no achievements on RetroAchievements says so. This is different from having unlocked nothing.
+- **Problems.** A wrong key, an unknown username, a turned-off feature or a missing key each say what to fix and open **Settings → API keys**. If RetroAchievements cannot be reached or asks you to wait, the last saved data stays on screen with its date. When progress is not available, no percentage is shown; it is never shown as 0%.
+- **Refresh.** The last result is kept on your PC and shown at once. It is checked when the page opens (at most every 15 minutes per game) and after a play session ends. **Refresh** checks right away. Achievements are never requested for every game at startup, and requests are paced to respect RetroAchievements' limits.
+- **Games with more than one provider.** A game that has Steam, GOG or RetroAchievements together shows a switch with their names; each keeps its own progress and its own link.
+
+**Achievements overview.** **Achievements** in the side menu opens an overview of every game with achievements, in place of the library: **Back** or **Esc** returns, and **Refresh** asks for the latest progress. The tiles total your games, unlocks, completed games and RetroAchievements points, for Steam, GOG and RetroAchievements together; games whose progress was never loaded say "Progress not loaded" and are left out of every total and percentage. Filter by provider (**All providers**, **Steam**, **GOG**, **RetroAchievements**) and by **All**, **Recently unlocked**, **In progress** or **Completed**. Each row shows the provider, the system, a progress bar, how many are unlocked (and how many in hardcore), the points and the last unlock; opening it goes to the game in your library, or to its RetroAchievements page when it is not in the library. **Recently unlocked** lists the newest unlocks first. A problem with one provider shows as a note and never hides the others. The Steam and GOG lists only have games whose achievements were already loaded on their game page.
+
+**Unlock notices.** When a new unlock is confirmed by Steam, GOG or RetroAchievements, a small card appears in the bottom right corner with the achievement, the game, its points and the provider, plus **Hardcore** when it applies. At most three show at once, the rest wait their turn, and each closes after a few seconds (not while the pointer or keyboard focus is on it) or with its close button. Choosing a card opens the game. The same unlock is never announced twice, and the achievements already unlocked when a game's achievements are first loaded (or after you change accounts) are not announced. Turn them off with **Show a notice when an achievement is unlocked** under **Settings → Playtime and stats**.
+
+Your RetroAchievements unlocks also appear in the game's [Memories](#memories-timeline), with their points; a game with more than one provider names the provider on each entry.
 
 ## Memories timeline
 
 **Memories** on a game's page is one timeline, newest day first, with a heading for each day in your local time. A day can hold three kinds of entries:
 
 - **Written memories** that you add with **Add memory**. You can edit or delete these, and link one of the game's screenshots to it.
-- **Achievements** you unlocked that day, with icon, name, description and time. They come from Steam (see [Steam achievements](#steam-achievements)) and only appear with an unlock date.
+- **Achievements** you unlocked that day, with icon, name, description and time. They come from Steam (see [Steam achievements](#steam-achievements)), GOG (see [GOG achievements](#gog-achievements)) or RetroAchievements (see [RetroAchievements](#retroachievements), shown with their points and a **Hardcore** mark) and only appear with an unlock date. A game with more than one provider names the provider on each entry.
 - **Screenshots** of the game, as thumbnails with when they were taken. Click one to open it in the picture viewer, which also shows when it was taken.
 
 Achievements and screenshots are shown from data GameLobbies already has. They are never saved as memories, can't be edited or deleted there, and update by themselves when you refresh achievements or remove a screenshot. A screenshot that is linked to a written memory shows with that memory and isn't listed again. Pictures whose file is missing are left out.

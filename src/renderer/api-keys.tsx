@@ -1,15 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Check, KeyRound, X } from 'lucide-react'
-import type { IgdbCredentialStatus, SteamOwnedStatus } from '../shared/types'
-import { igdbSummary, keyInfo, keyOrder, pillWord, sgdbSummary, steamSummary, type KeyId, type KeySummary } from '../shared/api-keys'
+import type { IgdbCredentialStatus, RetroStatus, SteamOwnedStatus } from '../shared/types'
+import { igdbSummary, keyInfo, keyOrder, pillWord, retroSummary, sgdbSummary, steamSummary, type KeyId, type KeySummary } from '../shared/api-keys'
 import { IgdbSetup, cleanPaste } from './igdb-setup'
 import { SteamOwnedSetup } from './steam-owned-setup'
+import { RetroSetup } from './retro-setup'
 import { Sheet } from './sheet'
 
 const SGDB_URL = 'https://www.steamgriddb.com/profile/preferences/api'
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
 
 type TestResult = { ok: boolean; message: string }
+const noRetro: RetroStatus = { keySet: false, username: null, enabled: true, last: null, matching: null }
 
 /**
  * The state of all optional API keys, with the calls that change them. There is one copy for the
@@ -28,18 +30,26 @@ export function useApiKeys(say: (text: string) => void) {
   const [steamStatus, setSteamStatus] = useState<SteamOwnedStatus>({ keySet: false, steamIdSet: false, last: null })
   const [steamBusy, setSteamBusy] = useState(false)
   const [steamError, setSteamError] = useState('')
+  const [retroStatus, setRetroStatus] = useState<RetroStatus>(noRetro)
+  const [retroBusy, setRetroBusy] = useState(false)
+  const [retroTesting, setRetroTesting] = useState(false)
+  const [retroRefreshing, setRetroRefreshing] = useState(false)
+  const [retroError, setRetroError] = useState('')
   const sayRef = useRef(say)
   sayRef.current = say
 
   const reload = useCallback(() => Promise.all([
     window.lobby.steamGridDb.status().then(result => setSgdbSet(result.keySet)).catch(() => undefined),
     window.lobby.igdb.status().then(setIgdbStatus).catch(() => undefined),
-    window.lobby.steamOwned.status().then(setSteamStatus).catch(() => undefined)
+    window.lobby.steamOwned.status().then(setSteamStatus).catch(() => undefined),
+    window.lobby.retro.status().then(setRetroStatus).catch(() => undefined)
   ]).then(() => undefined), [])
   useEffect(() => {
     void reload()
     // A scan can change the Steam import's last result.
-    return window.lobby.library.onChanged(() => { void window.lobby.steamOwned.status().then(setSteamStatus).catch(() => undefined) })
+    const offLibrary = window.lobby.library.onChanged(() => { void window.lobby.steamOwned.status().then(setSteamStatus).catch(() => undefined) })
+    const offRetro = window.lobby.retro.onChanged(setRetroStatus)
+    return () => { offLibrary(); offRetro() }
   }, [reload])
 
   const saveSgdb = async (key: string) => {
@@ -97,18 +107,55 @@ export function useApiKeys(say: (text: string) => void) {
     finally { setSteamBusy(false) }
   }
 
-  const summary: Record<KeyId, KeySummary> = { steamgriddb: sgdbSummary(sgdbSet), igdb: igdbSummary(igdbStatus), steam: steamSummary(steamStatus) }
+  const saveRetro = async (username: string, key: string) => {
+    setRetroBusy(true); setRetroError('')
+    try {
+      const next = await window.lobby.retro.save(username, key)
+      setRetroStatus(next)
+      sayRef.current(next.keySet && next.username ? (next.last?.message ?? 'RetroAchievements saved') : 'Saved. Enter both the username and the Web API key.')
+      return true
+    } catch (caught) { setRetroError(errorText(caught, 'Could not save the RetroAchievements key')); return false }
+    finally { setRetroBusy(false) }
+  }
+  const testRetro = async () => {
+    setRetroTesting(true); setRetroError('')
+    try { const next = await window.lobby.retro.test(); setRetroStatus(next); sayRef.current(next.last?.message ?? 'Connection tested') }
+    catch (caught) { setRetroError(errorText(caught, 'Could not test the RetroAchievements connection')) }
+    finally { setRetroTesting(false) }
+  }
+  const removeRetro = async () => {
+    setRetroBusy(true); setRetroError('')
+    try { setRetroStatus(await window.lobby.retro.remove()); sayRef.current('RetroAchievements key removed') }
+    catch (caught) { setRetroError(errorText(caught, 'Could not remove the RetroAchievements key')) }
+    finally { setRetroBusy(false) }
+  }
+  const enableRetro = async (enabled: boolean) => {
+    setRetroBusy(true); setRetroError('')
+    try { setRetroStatus(await window.lobby.retro.setEnabled(enabled)); sayRef.current(enabled ? 'RetroAchievements turned on' : 'RetroAchievements turned off') }
+    catch (caught) { setRetroError(errorText(caught, 'Could not change RetroAchievements')) }
+    finally { setRetroBusy(false) }
+  }
+  const refreshRetro = async () => {
+    setRetroRefreshing(true); setRetroError('')
+    try { setRetroStatus(await window.lobby.retro.refreshProgress()); sayRef.current('RetroAchievements progress refreshed') }
+    catch (caught) { setRetroError(errorText(caught, 'Could not refresh RetroAchievements progress')) }
+    finally { setRetroRefreshing(false) }
+  }
+
+  const summary: Record<KeyId, KeySummary> = { steamgriddb: sgdbSummary(sgdbSet), igdb: igdbSummary(igdbStatus), steam: steamSummary(steamStatus), retroachievements: retroSummary(retroStatus) }
   const problem: Record<KeyId, string> = {
     steamgriddb: sgdbTest && !sgdbTest.ok ? sgdbTest.message : '',
     igdb: igdbTest && !igdbTest.ok ? igdbTest.message : '',
-    steam: steamError || (steamStatus.last && !steamStatus.last.ok ? steamStatus.last.message : '')
+    steam: steamError || (steamStatus.last && !steamStatus.last.ok ? steamStatus.last.message : ''),
+    retroachievements: retroError || (retroStatus.last && !retroStatus.last.ok ? retroStatus.last.message : '')
   }
   return {
     reload, summary, problem,
     sgdb: { keySet: sgdbSet, busy: sgdbBusy, testing: sgdbTesting, test: sgdbTest, save: saveSgdb, runTest: testSgdb },
     igdb: { status: igdbStatus, configured: igdbStatus.clientIdSet && igdbStatus.clientSecretSet, busy: igdbBusy, testing: igdbTesting, test: igdbTest, save: saveIgdb, clear: clearIgdb, runTest: testIgdb },
     steam: { status: steamStatus, busy: steamBusy, error: steamError, save: saveSteam, remove: removeSteam },
-    remove: async (id: KeyId) => { if (id === 'steamgriddb') await saveSgdb(''); else if (id === 'igdb') await clearIgdb(); else await removeSteam() }
+    retro: { status: retroStatus, busy: retroBusy, testing: retroTesting, refreshing: retroRefreshing, error: retroError, save: saveRetro, test: testRetro, remove: removeRetro, setEnabled: enableRetro, refresh: refreshRetro },
+    remove: async (id: KeyId) => { if (id === 'steamgriddb') await saveSgdb(''); else if (id === 'igdb') await clearIgdb(); else if (id === 'steam') await removeSteam(); else await removeRetro() }
   }
 }
 export type ApiKeys = ReturnType<typeof useApiKeys>
@@ -210,6 +257,7 @@ export function ApiKeysSheet({ open, focus, keys, onClose }: { open: boolean; fo
           {id === 'steamgriddb' && <SgdbForm keys={keys} />}
           {id === 'igdb' && <IgdbForm keys={keys} />}
           {id === 'steam' && <SteamOwnedSetup status={keys.steam.status} busy={keys.steam.busy} error={keys.steam.error} onSave={keys.steam.save} onRemove={keys.steam.remove} />}
+          {id === 'retroachievements' && <RetroSetup status={keys.retro.status} busy={keys.retro.busy} testing={keys.retro.testing} refreshing={keys.retro.refreshing} error={keys.retro.error} onSave={keys.retro.save} onTest={keys.retro.test} onRemove={keys.retro.remove} onEnabled={keys.retro.setEnabled} onRefresh={keys.retro.refresh} />}
         </section>
       })}
     </div>

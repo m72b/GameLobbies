@@ -2824,6 +2824,7 @@ mod tests {
                 play_sessions: None,
                 game_links: None,
                 game_achievement_sources: None,
+                retro_matches: None,
                 launchers: Some(list(&conn).unwrap()),
             }
         };
@@ -3512,6 +3513,7 @@ mod tests {
                 play_sessions: None,
                 game_links: None,
                 game_achievement_sources: None,
+                retro_matches: None,
                 launchers: Some(list(&conn).unwrap()),
             }
         };
@@ -3944,6 +3946,7 @@ mod tests {
             play_sessions: None,
             game_links: None,
             game_achievement_sources: None,
+            retro_matches: None,
             launchers: Some(list(&db.lock()).unwrap()),
         };
         let json = serde_json::to_value(&backup).unwrap();

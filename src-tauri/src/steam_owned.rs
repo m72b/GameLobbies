@@ -1319,6 +1319,7 @@ mod tests {
             launchers: None,
             game_links: None,
             game_achievement_sources: None,
+            retro_matches: None,
         };
         let value = serde_json::to_value(&backup).unwrap();
         assert!(value

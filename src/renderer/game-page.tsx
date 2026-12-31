@@ -18,7 +18,7 @@ import { LauncherBlock } from './launcher-assign'
 import { ImageWall, useScreenshots } from './image-wall'
 import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
-import { AchievementsSection, useAchievements } from './achievements'
+import { AchievementsSection, timelineSets, useAchievements } from './achievements'
 import { SessionHistory } from './session-history'
 import { BackloggdGameRow } from './backloggd'
 import { formatRange } from '../shared/sessions'
@@ -26,7 +26,7 @@ import { addedTooltip, additionOf, mergeActivity } from '../shared/store-time'
 import { SteamAddedText, SteamTag } from './steam-added'
 import { elapsedSeconds, formatClock, formatDate, formatSession, formatTime, formatTotal, useNow } from './format'
 import { LaunchOptionsDialog, RouteToolPanel, type RouteTool } from './route-tools'
-import type { Achievement, ArgsPreview, BackloggdStatus, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
+import type { ArgsPreview, BackloggdStatus, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
 
 export interface GamePageActions {
   back(): void
@@ -53,7 +53,6 @@ export interface GamePageActions {
   unlink(game: Game, routeIndex: number): Promise<void>
 }
 
-const noAchievements: Achievement[] = []
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
 export function GamePage({ game, index, settings, launchers, running, libraryVersion, actions, origin, backloggdConnected, onBackloggdAdded }: { origin?: ZoomOrigin | null; /** Past sessions were queued for Backloggd. */ onBackloggdAdded(status: BackloggdStatus, days: number): void; /** Backloggd logging is set up: show its row. */ backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
@@ -86,6 +85,11 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
   const { shots, setShots } = useScreenshots(game.id)
   const inputState = useGameInput(game.id)
   const achievementsState = useAchievements(game.id, game.routes.filter(item => ['steam', 'gog-galaxy', 'gog-account'].includes(item.sourceId)).map(item => item.sourceId + ':' + (item.appId ?? '')).join(','))
+  const steamView = achievementsState.states.steam?.view
+  const gogView = achievementsState.states.gog?.view
+  const retroView = achievementsState.states.retroachievements?.view
+  // Every provider's unlocks for the Memories timeline, worked out again when one of them changes.
+  const achievementSets = useMemo(() => timelineSets(achievementsState), [steamView, gogView, retroView, achievementsState.providers.join(',')])
   const { layout, change: changeLayout, flush: flushLayout } = useLogoLayout(game.id, art.custom)
   const now = useNow(!!running || sessions.some(session => !session.endedAt))
 
@@ -313,7 +317,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
           <div><span>First played</span><b>{formatDate(stats?.firstPlayed)}</b></div>
         </div>
         <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
-        <GameNotesSection gameId={game.id} shots={shots} achievements={achievementsState.view?.achievements ?? noAchievements} otherAccount={achievementsState.view?.progressOrigin === 'otherAccount'} />
+        <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} />
       </section>
 
       <div className="gp-wall-col">

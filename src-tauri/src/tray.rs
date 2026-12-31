@@ -66,6 +66,10 @@ pub fn allow_exit() {
     QUITTING.store(true, Ordering::SeqCst);
 }
 
+pub fn quitting() -> bool {
+    QUITTING.load(Ordering::SeqCst)
+}
+
 /// Undoes [`allow_exit`] when the exit did not happen (the update installer failed to start).
 pub fn cancel_exit() {
     QUITTING.store(false, Ordering::SeqCst);

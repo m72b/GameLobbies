@@ -293,6 +293,12 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             <IgnoredPrograms say={say} />
             <button className="secondary-button" onClick={() => void resetPlaytime()}>Reset playtime stats</button>
           </div>
+          <div className="settings-card">
+            <h3>Achievements</h3>
+            <div className="toggle-row"><div><b>Show a notice when an achievement is unlocked</b><small>A small card appears in the corner with the achievement, the game and its points. It is shown only for unlocks the service has confirmed, from Steam, GOG or RetroAchievements.</small></div><input type="checkbox" aria-label="Show a notice when an achievement is unlocked" checked={settings.achievementNotifications !== false} onChange={event => void save({ achievementNotifications: event.target.checked })} /></div>
+            <p className="muted-text">Connect RetroAchievements under API keys to see achievements for your ROM games.</p>
+            <KeyStatusLine id="retroachievements" keys={keys} />
+          </div>
           <div className="settings-card" id="settings-metadata">
           <div className="sgdb-card plain">
             <h3>Built-in game details</h3>

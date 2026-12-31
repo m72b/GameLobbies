@@ -91,6 +91,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "closeToTray",
     "motion",
     "wikimediaEnabled",
+    "achievementNotifications",
 ];
 /// Settings keys of older versions that are dropped (not rejected) when a backup is imported.
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
@@ -121,6 +122,7 @@ const BACKUP_KEYS: &[&str] = &[
     "customLaunchers",
     "gameLinks",
     "gameAchievementSources",
+    "retroMatches",
 ];
 const LAUNCHER_KEYS: &[&str] = &[
     "id",
@@ -705,6 +707,7 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         "minimizeToTray",
         "closeToTray",
         "wikimediaEnabled",
+        "achievementNotifications",
     ] {
         bool_field(&map, key)?;
     }
@@ -1047,6 +1050,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("gameAchievementSources")
         .map(crate::achievements::validate_backup)
         .transpose()?;
+    let retro_matches = clean
+        .get("retroMatches")
+        .map(crate::achievements::retro_db::validate_backup)
+        .transpose()?;
     Ok(Backup {
         games,
         settings,
@@ -1058,6 +1065,7 @@ pub fn backup(value: &Value) -> Result<Backup> {
         launchers,
         game_links,
         game_achievement_sources,
+        retro_matches,
     })
 }
 
