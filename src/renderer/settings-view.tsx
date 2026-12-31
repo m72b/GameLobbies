@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Puzzle, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
 import type { IgdbBulkProgress, IgnoredPath, MotionPreference, Settings, SettingsSection, SteamGridDbStyle, StoreId, StoreStatus } from '../shared/types'
 import { steamGridDbStyles } from '../shared/types'
+import { gridDensities, gridDensityLabels, type GridDensity } from '../shared/density'
 import { osPrefersReducedMotion } from './motion'
 import { StoreIcon } from './store-icons'
 import { EmulatorsSection, LibraryFoldersSection, useLocalScan } from './library-settings'
@@ -243,7 +244,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             <div className="toggle-row"><div><b>Animations</b><small>Enable poster hover motion</small></div><input type="checkbox" checked={settings.animations} onChange={event => void save({ animations: event.target.checked })} /></div>
             <label className="setting-row"><span><b>Reduce motion</b><small className="setting-help">Full always animates. Follow Windows uses its animation setting. Reduced keeps only short fades. Off turns all animation off.</small></span><select value={settings.motion} aria-label="Reduce motion" onChange={event => void save({ motion: event.target.value as MotionPreference })}><option value="full">Full (always animate)</option><option value="system">Follow Windows</option><option value="reduced">Reduced</option><option value="off">Off (no animation)</option></select></label>
             {settings.motion === 'system' && osReduced && <p className="setting-note" role="note">Windows animation effects are off, so GameLobbies reduces motion. Choose Full to always animate.</p>}
-            <div className="feature-row"><span>Grid density</span><span className="coming-soon">Coming soon</span></div>
+            <label className="setting-row"><span><b>Grid density</b><small className="setting-help">How much room there is between posters and under their titles. Default follows your theme.</small></span><select value={settings.gridDensity} aria-label="Grid density" onChange={event => void save({ gridDensity: event.target.value as GridDensity })}>{gridDensities.map(item => <option key={item} value={item}>{gridDensityLabels[item]}</option>)}</select></label>
           </div>
           <div className="settings-card" id="settings-cover-art">
           <div className="sgdb-card plain">

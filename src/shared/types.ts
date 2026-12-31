@@ -29,7 +29,8 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   motion: MotionPreference
   disabledStores: StoreId[]
   wikimediaEnabled: boolean
-  achievementNotifications: boolean }
+  achievementNotifications: boolean
+  gridDensity: 'comfortable' | 'default' | 'compact' }
 export type MotionPreference = 'system' | 'full' | 'reduced' | 'off'
 export const steamGridDbStyles = ['alternate', 'blurred', 'white_logo', 'material', 'no_logo'] as const
 export type SteamGridDbStyle = typeof steamGridDbStyles[number]

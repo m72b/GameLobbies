@@ -263,9 +263,16 @@ pub struct Settings {
     pub wikimedia_enabled: bool,
     #[serde(default = "default_true")]
     pub achievement_notifications: bool,
+    #[serde(default = "default_grid_density")]
+    pub grid_density: String,
 }
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
+pub const GRID_DENSITY_CHOICES: &[&str] = &["comfortable", "default", "compact"];
+
+fn default_grid_density() -> String {
+    "default".to_string()
+}
 
 fn default_motion() -> String {
     "system".to_string()
@@ -307,6 +314,7 @@ impl Default for Settings {
             motion: default_motion(),
             wikimedia_enabled: true,
             achievement_notifications: true,
+            grid_density: default_grid_density(),
         }
     }
 }

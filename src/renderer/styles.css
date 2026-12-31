@@ -66,7 +66,7 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .meta-count{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .meta-spacer{flex:1}
 .grid-scroll{overflow:auto;flex:1;min-height:0;position:relative;padding:4px 4px 32px}.virtual-content{position:relative;width:100%}
-.game-row{position:absolute;top:0;left:0;right:0;display:grid;gap:var(--gap);padding:0 0 24px;align-items:start}
+.game-row{position:absolute;top:0;left:0;right:0;display:grid;gap:var(--grid-gap,var(--gap));padding:0 0 var(--row-gap,24px);align-items:start}
 .game-card{min-width:0;cursor:pointer}
 .card-dragging,.card-dragging *{cursor:grabbing!important}
 .card-dragging .game-card{scale:none;transition:transform var(--dur) var(--ease-out)}.game-card.held{opacity:.2}
@@ -84,8 +84,8 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .store-badge{position:absolute;right:8px;bottom:8px;width:24px;height:24px;border:1px solid var(--line);border-radius:6px;background:var(--chrome);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:500;z-index:2}
 .play-overlay{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;height:32px;background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;padding:0 12px;font-size:13px;font-weight:600;opacity:0;transition:opacity var(--dur-fast) var(--ease-out)}.game-card:hover .play-overlay{opacity:1}
 .card-more{position:absolute;z-index:4;right:8px;top:8px;width:28px;height:28px;border:0;border-radius:8px;background:var(--chrome);color:#fff;display:grid;place-items:center;opacity:0;transition:opacity var(--dur-fast) var(--ease-out)}.game-card:hover .card-more,.card-more:focus-visible{opacity:1}
-.card-title{font-weight:500;font-size:14px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card-subtitle{font-size:12px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card-hours{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.card-title{font-weight:500;font-size:14px;margin-top:var(--title-gap,8px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-subtitle{font-size:12px;color:var(--muted);margin-top:var(--subtitle-gap,4px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card-hours{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--muted);text-align:center}.empty svg{color:var(--muted)}
 .empty h3{color:var(--text);font-size:16px;font-weight:500;margin:16px 0 4px}.empty p{margin:0 0 16px;font-size:13px}
 .spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}

@@ -92,6 +92,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "motion",
     "wikimediaEnabled",
     "achievementNotifications",
+    "gridDensity",
 ];
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
 const EMULATOR_KEYS: &[&str] = &[
@@ -639,6 +640,14 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
             .is_some_and(|m| crate::types::MOTION_CHOICES.contains(&m))
         {
             bail!("motion must be \"system\", \"full\", \"reduced\" or \"off\".");
+        }
+    }
+    if let Some(v) = map.get("gridDensity") {
+        if !v
+            .as_str()
+            .is_some_and(|d| crate::types::GRID_DENSITY_CHOICES.contains(&d))
+        {
+            bail!("gridDensity must be \"comfortable\", \"default\" or \"compact\".");
         }
     }
     if let Some(v) = map.get("steamGridDbStyles") {

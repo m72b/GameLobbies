@@ -10,7 +10,7 @@ import { GlMark } from './gl-mark'
 import type { CustomLauncher, Game, LauncherTargetKind, RunningGame, Settings, SetupInfo, Store as StoreName, SteamGridDbCover, StoreTime, UpdateInfo } from '../shared/types'
 import { effectiveLastPlayed, effectiveSeconds } from '../shared/store-time'
 import { defaultSettings } from '../shared/defaults'
-import { applyTheme } from './theme'
+import { applyTheme, effectiveTheme } from './theme'
 import { coverSrc, coverStyle } from './cover'
 import { CoverLayer, useCover } from './poster'
 import { CoverTiles, LoadMore, pickerCovers, useSgdbPages } from './cover-picker'
@@ -32,6 +32,7 @@ import { SetupView } from './setup-view'
 import type { KeyId } from '../shared/api-keys'
 import { applyMotion, currentMotion, durationFor, play } from './motion'
 import { beginClose, captureLibrary, fadeIn, originOf, zoomOut, type ZoomOrigin } from './zoom'
+import { estimateRowHeight, gridColumns, gridMetrics } from '../shared/density'
 import { gridKey, isRectVisible, rectOf, type Rect } from '../shared/motion'
 import { LinkReview } from './link-review'
 import { UnknownGameNotice } from './unknown-game-notice'
@@ -562,10 +563,10 @@ export default function App() {
     return candidates.filter(game =>
       (!onlyInstalled || isInstalled(game)) &&
       (view === 'Hidden' ? game.hidden : !game.hidden) &&
-      gameMatchesFilter(game, store) &&
+      inSource(game) &&
       (view !== 'Favorites' || game.favorite)
     )
-  }, [games, query, store, view, fuzzy, onlyInstalled])
+  }, [games, query, inSource, view, fuzzy, onlyInstalled])
   const railStores = useMemo(() => stores.filter(item => item === store || games.some(game => game.store === item && !game.hidden && (!onlyInstalled || isInstalled(game)))), [games, store, onlyInstalled])
   const counts = useMemo(() => {
     const shown = games.filter(game => !onlyInstalled || isInstalled(game))
@@ -592,12 +593,13 @@ export default function App() {
   const swapping = shownKey !== filterKey
   if (!swapping) shownGames.current = ordered
   const gridGames = swapping ? shownGames.current : ordered
-  const cols = Math.max(2, Math.floor(gridWidth / (settings.posterWidth + Number.parseInt(settings.theme.gap || '16'))))
+  const density = gridMetrics(effectiveTheme(settings.theme).gap, settings.gridDensity)
+  const cols = gridColumns(gridWidth, settings.posterWidth, density.gap)
   filteredRef.current = ordered
   focusedIdRef.current = focusedId
   colsRef.current = cols
   const rows = useMemo(() => Array.from({ length: Math.ceil(gridGames.length / cols) }, (_, index) => gridGames.slice(index * cols, (index + 1) * cols)), [gridGames, cols])
-  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => settings.posterWidth * 1.5 + 72, overscan: 3 })
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => estimateRowHeight(settings.posterWidth, density), overscan: 3 })
   scrollToRowRef.current = row => virtual.scrollToIndex(row, { align: 'auto' })
   // Another sort never overwrites an arrangement the user already made.
   const canArrange = () => {

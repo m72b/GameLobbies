@@ -478,6 +478,38 @@ fn settings_emulator_and_plugin_enforce_bounds_and_known_fields() {
 }
 
 #[test]
+fn grid_density_is_one_of_three_names_and_old_settings_get_default() {
+    for ok in ["comfortable", "default", "compact"] {
+        assert_eq!(
+            settings_patch(&json!({ "gridDensity": ok })).unwrap()["gridDensity"],
+            ok
+        );
+    }
+    for bad in [
+        json!("tight"),
+        json!(""),
+        json!("Compact"),
+        json!(2),
+        json!(true),
+        json!(["compact"]),
+    ] {
+        assert!(
+            settings_patch(&json!({ "gridDensity": bad })).is_err(),
+            "{bad}"
+        );
+    }
+    assert_eq!(crate::types::Settings::default().grid_density, "default");
+    let old: crate::types::Settings = serde_json::from_value(json!({
+        "scanIntervalHours": 0, "posterWidth": 172, "showBadges": true, "animations": true,
+        "tracking": true, "theme": serde_json::to_value(crate::types::ThemeTokens::default()).unwrap()
+    }))
+    .unwrap();
+    assert_eq!(old.grid_density, "default");
+    let saved = backup(&json!({ "games": [], "settings": serde_json::to_value(crate::types::Settings::default()).unwrap() })).unwrap();
+    assert_eq!(saved.settings.unwrap().grid_density, "default");
+}
+
+#[test]
 fn assigned_is_kept_only_on_launcher_routes() {
     let routes = |extra: Value| {
         let mut r = route();
