@@ -1,8 +1,8 @@
-// GameLobbies's reader for Backloggd pages (src-tauri/src/backloggd). Rust runs it with
-// WebView2's ExecuteScript as `(<this file>)(op, arg)`, where `op` and `arg` are JSON values,
-// and treats whatever comes back as untrusted. It returns plain data only: no page text, no
-// form values other than the day dialog's hours and minutes, nothing from the login page.
-// Every selector GameLobbies relies on is in SEL.
+// GameLobbies's reader for Backloggd pages. Rust runs it with WebView2's ExecuteScript as
+// `(<this file>)(op, arg)` and treats whatever comes back as untrusted. It returns plain data only:
+// no page text, no form values other than the day dialog's hours and minutes, nothing from the
+// login page. Every selector GameLobbies relies on is in SEL.
+
 (function (op, arg) {
   'use strict';
 
@@ -28,18 +28,13 @@
     update: '#play-date-update',
     startedOn: '#started-on-datepicker',
     save: '#btn-save-log',
-    // Path part of the request that fills the day dialog.
     dialogRequest: '/open-date-modal/',
-    // The editor's status switches: four checkboxes, each with a label that is clicked.
-    // "Played" stands for every finished status (Completed, Shelved, ...).
     toggles: {
       played: '#play_toggle_checkbox',
       playing: '#playing_toggle_checkbox',
       backlog: '#backlog_toggle_checkbox',
       wishlist: '#wishlist_toggle_checkbox'
     },
-    // Fallback when those change. Places the status control may be; the search below also looks at every control in the
-    // editor whose own label is exactly a status word.
     statusCandidates: [
       '[data-status]',
       '[data-play-type]',
@@ -80,7 +75,6 @@
     return String(text).replace(/\s+/g, ' ').trim();
   }
 
-  // The element a status control is: a label stands for its input.
   function control(el) {
     if (el.tagName === 'LABEL' && el.control) return el.control;
     return el;
@@ -93,7 +87,6 @@
     return /(^|\s)(active|selected|checked)(\s|$)/.test(cls);
   }
 
-  // Status controls of the open editor, by exact status word.
   function statusControls() {
     var editor = one(SEL.editor);
     var found = [];
@@ -108,7 +101,6 @@
       if (STATUS_WORDS.indexOf(word) < 0) return;
       var ctl = control(el);
       if (seen.indexOf(ctl) >= 0) return;
-      // A control inside another control with the same word is the same control.
       for (var i = 0; i < found.length; i++) {
         if (found[i].word === word && (found[i].el.contains(ctl) || ctl.contains(found[i].el))) return;
       }
@@ -118,8 +110,6 @@
     return found;
   }
 
-  // The four status switches of the open editor, or null unless every one is there: only then
-  // does "none is on" prove that the game has no status.
   function toggles() {
     var editor = one(SEL.editor);
     if (!shown(editor)) return null;
@@ -182,7 +172,6 @@
     }
   }
 
-  // An element as structure only (tag, id, classes), for the log. No text.
   function describe(el) {
     var clean = function (s) { return String(s).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); };
     var classes = typeof el.className === 'string' ? el.className.split(/\s+/).filter(Boolean).slice(0, 4).map(clean) : [];
@@ -197,7 +186,6 @@
     var r = el.getBoundingClientRect();
     var x = r.left + r.width / 2;
     var y = r.top + r.height / 2;
-    // The click lands on whatever is on top at that point: it must be the element itself.
     var hit = document.elementFromPoint(x, y);
     if (!hit) return { found: false, why: 'outside' };
     if (hit !== el && !el.contains(hit)) return { found: false, why: 'covered', by: describe(hit) };
@@ -249,9 +237,7 @@
     if (started) value = 'value' in started ? String(started.value || '') : String(started.textContent || '');
     return {
       open: shown(one(SEL.editor)),
-      // The site shows the editor's empty frame first and fills it in afterwards.
       filled: shown(one(SEL.journalTab)) && !!one(SEL.save),
-      // A missing start-date field counts as "not empty".
       startedOnEmpty: !!started && value.trim() === '',
       status: statusRead()
     };
@@ -276,10 +262,8 @@
       }
     });
     return {
-      // The days of the month shown that have an entry.
       entryDays: entries,
       ready: shown(one(SEL.anyDay)),
-      // The month shown: the one month of its own days, or null when that can't be told.
       month: months.length === 1 ? months[0] : null,
       anyEntry: any,
       target: shown(cell),
@@ -288,7 +272,6 @@
     };
   }
 
-  // Counts finished requests that fill the day dialog (installed once per page).
   function watch() {
     var state = window[LOADS];
     if (!state) {
@@ -324,7 +307,6 @@
     };
   }
 
-  // Empties a dialog field and gives it the focus, for the text typed next.
   function clear(a) {
     var el = a && a.field === 'hours' ? one(SEL.hours) : a && a.field === 'minutes' ? one(SEL.minutes) : null;
     if (!el || !shown(one(SEL.dialog))) return { ok: false };
@@ -334,14 +316,11 @@
     return { ok: document.activeElement === el };
   }
 
-  // The editor's controls as structure only (tag, id, classes, attribute names), for the log
-  // when the status control could not be identified. No text, no values.
   function structure() {
     var editor = one(SEL.editor);
     var out = [];
     var form = { method: false, actionId: false, remove: false };
     if (!editor) return { items: out, form: form };
-    // What could later prove a log exists (yes/no only; never the action itself or an id).
     var f = editor.querySelector('form');
     if (f) {
       form.method = !!f.querySelector('input[type="hidden"][name="_method"]');

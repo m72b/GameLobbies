@@ -1,3 +1,5 @@
+// Dialog for choosing the RetroAchievements game of a ROM.
+
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'

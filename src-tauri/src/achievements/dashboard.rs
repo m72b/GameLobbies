@@ -100,7 +100,6 @@ pub fn state_of(known: bool, unlocked: usize, total: usize) -> GameState {
     }
 }
 
-/// The games of a store provider (Steam or GOG) whose list is cached, and their recent unlocks.
 fn store_part(
     conn: &Connection,
     provider: Provider,
@@ -388,8 +387,6 @@ pub fn build(
     let retro_updated = retro_part(conn, now, &mut games, &mut recent)?;
     let gog_updated = store_part(conn, Provider::Gog, now, &mut games, &mut recent)?;
     let gog_ready = crate::accounts::stores::gog_ready(conn)?;
-    // GOG is listed once it is signed in or the library has a GOG game, so a library without GOG
-    // gets no note about it.
     let gog_listed = gog_ready
         || db::all_games(conn)?
             .iter()
@@ -439,7 +436,6 @@ pub fn build(
         },
     ];
     if gog_listed {
-        // Last, after the two the overview was first written for.
         providers.push(ProviderState {
             provider: Provider::Gog,
             ready: gog_ready,

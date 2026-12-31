@@ -1,3 +1,5 @@
+// The API keys screens (SteamGridDB, IGDB, Steam, RetroAchievements). Keys are write-only here.
+
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Check, KeyRound, X } from 'lucide-react'
 import type { IgdbCredentialStatus, RetroStatus, SteamOwnedStatus } from '../shared/types'
@@ -13,11 +15,6 @@ const errorText = (error: unknown, fallback: string) => error instanceof Error ?
 type TestResult = { ok: boolean; message: string }
 const noRetro: RetroStatus = { keySet: false, username: null, enabled: true, last: null, matching: null }
 
-/**
- * The state of all optional API keys, with the calls that change them. There is one copy for the
- * whole window (kept by App), so the API keys tab, the sheet and the status lines never disagree.
- * The renderer only ever learns whether a key is set, never its value.
- */
 export function useApiKeys(say: (text: string) => void) {
   const [sgdbSet, setSgdbSet] = useState(false)
   const [sgdbBusy, setSgdbBusy] = useState(false)
@@ -46,7 +43,6 @@ export function useApiKeys(say: (text: string) => void) {
   ]).then(() => undefined), [])
   useEffect(() => {
     void reload()
-    // A scan can change the Steam import's last result.
     const offLibrary = window.lobby.library.onChanged(() => { void window.lobby.steamOwned.status().then(setSteamStatus).catch(() => undefined) })
     const offRetro = window.lobby.retro.onChanged(setRetroStatus)
     return () => { offLibrary(); offRetro() }
@@ -160,7 +156,7 @@ export function useApiKeys(say: (text: string) => void) {
 }
 export type ApiKeys = ReturnType<typeof useApiKeys>
 
-interface KeysUi { keys: ApiKeys | null; /** Opens the sheet with every key (optionally scrolled to one). */ openSheet(which?: KeyId): void; /** Opens Settings on the API keys tab. */ openTab(): void }
+interface KeysUi { keys: ApiKeys | null;  openSheet(which?: KeyId): void;  openTab(): void }
 export const KeysUiContext = createContext<KeysUi>({ keys: null, openSheet: () => void window.lobby.settings.open('api-keys'), openTab: () => void window.lobby.settings.open('api-keys') })
 export const useKeysUi = () => useContext(KeysUiContext)
 
@@ -174,7 +170,6 @@ export function KeyStatusLine({ id, keys, note }: { id: KeyId; keys: ApiKeys; no
   </div>
 }
 
-/** Settings → API keys: every optional key, what it unlocks, its status, and Add / Change / Remove. */
 export function ApiKeysSection({ keys }: { keys: ApiKeys }) {
   const { openSheet } = useKeysUi()
   const [confirming, setConfirming] = useState<KeyId | null>(null)
@@ -235,7 +230,6 @@ function IgdbForm({ keys }: { keys: ApiKeys }) {
     onClear={() => void igdb.clear()} onTest={() => void igdb.runTest()} />
 }
 
-/** The sheet with every optional key at once. `focus` scrolls to one of them. */
 export function ApiKeysSheet({ open, focus, keys, onClose }: { open: boolean; focus?: KeyId; keys: ApiKeys; onClose(): void }) {
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {

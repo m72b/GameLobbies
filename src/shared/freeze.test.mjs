@@ -13,7 +13,6 @@ test('index.html loads the freeze script before the app module', () => {
   assert.ok(freeze > 0 && app > 0 && freeze < app)
   assert.ok(freeze < html.indexOf('</head>'))
   assert.match(read('../renderer/public/freeze-prototype.js'), /^Object\.freeze\(Object\.prototype\)\r?$/m)
-  // The app warns (and keeps running) when the freeze did not happen.
   assert.match(read('../renderer/main.tsx'), /Object\.isFrozen\(Object\.prototype\)/)
   const config = JSON.parse(read('../../src-tauri/tauri.conf.json'))
   assert.equal(config.app.security.freezePrototype, false)

@@ -1,5 +1,5 @@
-//! Tauri commands — one per channel of the Electron preload API (`window.lobby`).
-//! Every input from the renderer is validated before it reaches the database.
+// Tauri commands — one per channel of the Electron preload API (`window.lobby`).
+// Every input from the renderer is validated before it reaches the database.
 
 use crate::launch::{launch_game, LaunchOutcome, LauncherWait};
 use crate::platform::shell_open;
@@ -49,9 +49,6 @@ pub(crate) async fn pick_file(
     rx.await.ok().flatten().and_then(|p| p.into_path().ok())
 }
 
-// ---------------------------------------------------------------------------
-// Window
-
 #[tauri::command]
 pub fn window_minimize(window: WebviewWindow) -> CmdResult<()> {
     window.minimize().map_err(err)
@@ -81,9 +78,6 @@ pub fn window_is_maximized(window: WebviewWindow) -> CmdResult<bool> {
 pub fn app_quit(app: AppHandle) {
     crate::tray::quit(&app);
 }
-
-// ---------------------------------------------------------------------------
-// Library
 
 #[tauri::command]
 pub async fn library_list(state: State<'_, AppState>) -> CmdResult<Vec<Game>> {
@@ -121,8 +115,6 @@ pub async fn library_launch(
     Ok(outcome)
 }
 
-/// Minimizes the main window after a game started, when the settings ask for it (not while a
-/// launch waits for its launcher: the prompt must stay visible).
 fn after_launch(app: &AppHandle, state: &AppState, outcome: &LaunchOutcome) {
     if *outcome != LaunchOutcome::Started {
         return;
@@ -139,11 +131,6 @@ fn after_launch(app: &AppHandle, state: &AppState, outcome: &LaunchOutcome) {
     }
 }
 
-/// Continues a launch that waited for its "open first" custom launcher (`library_launch`
-/// returned `waiting`). The renderer names only the game and the pending id: the game starts
-/// directly from the route that was checked when Play was pressed, found again in the library
-/// and checked again (it fails when that route, the launcher's program or its start mode changed
-/// meanwhile). Each id works once.
 #[tauri::command]
 pub async fn library_launch_continue(
     app: AppHandle,
@@ -161,9 +148,6 @@ pub async fn library_launch_continue(
         (game, launcher)
     };
     crate::pending_launch::check_launcher(&pending, launcher.as_ref()).map_err(err)?;
-    // What a launcher route runs is its launcher, target and launch options (all checked again
-    // by `launch_game`, options against their confirmation); its install state may change
-    // meanwhile.
     let index = crate::pending_launch::route_index(&game, &pending.route)
         .ok_or("This game's launch settings changed since you pressed Play. Press Play again.")?;
     let outcome = launch_game(&app, &game, index, LauncherWait::Never)
@@ -173,7 +157,6 @@ pub async fn library_launch_continue(
     Ok(outcome)
 }
 
-/// Drops a waiting launch (the prompt's Cancel). The launcher stays open.
 #[tauri::command]
 pub async fn library_launch_cancel(
     state: State<'_, AppState>,
@@ -183,9 +166,6 @@ pub async fn library_launch_cancel(
     Ok(())
 }
 
-/// Whether a waiting launch is still pending and its launcher's program is running now (matched
-/// by its exact executable path), for the prompt to show. The launch itself still waits for
-/// Continue.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingLaunchStatus {
@@ -226,7 +206,6 @@ pub async fn library_save(
     let mut patch = validation::game_patch(&game).map_err(err)?;
     let games = {
         let conn = state.db.lock();
-        // Checked under the same lock as the save, so the stored routes can't change in between.
         if let Some(routes) = &patch.routes {
             let stored = db::get_game(&conn, &patch.id)
                 .map_err(err)?
@@ -234,7 +213,6 @@ pub async fn library_save(
                 .unwrap_or_default();
             validation::check_renderer_routes(&stored, routes).map_err(err)?;
         }
-        // A remote cover that is already downloaded is stored as its local file.
         let covers = state.covers_dir();
         for value in [&mut patch.cover, &mut patch.default_cover] {
             if let Some(v) = value.as_mut() {
@@ -287,9 +265,6 @@ pub async fn library_reset_playtime(
     Ok(games)
 }
 
-/// Adds a game that starts through a store link. Programs, shortcuts and ROM files are added
-/// with `library_add_local_game` (native file picker) so the renderer never names an
-/// executable.
 #[tauri::command]
 pub async fn library_add(
     state: State<'_, AppState>,
@@ -388,8 +363,6 @@ pub async fn library_set_cover(
             std::fs::write(state.covers_dir().join(&name), bytes).map_err(err)?;
             cover_url(&name)
         }
-        // Resetting with no store cover clears the custom one. The default cover may be a
-        // cached file already; otherwise the background pass caches it.
         None => game.default_cover.clone().unwrap_or_default(),
     };
     let remote = covercache::needs_caching(Some(&cover));
@@ -462,9 +435,6 @@ pub async fn library_open_install_folder(state: State<'_, AppState>, id: String)
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Settings and themes
-
 #[tauri::command]
 pub async fn settings_get(state: State<'_, AppState>) -> CmdResult<Settings> {
     db::get_settings(&state.db.lock()).map_err(err)
@@ -483,7 +453,6 @@ pub async fn settings_save(
     Ok(notify_settings(&app, saved))
 }
 
-/// Shows Settings in the main window. `section`: optional page to show (only the ids in `windows::SETTINGS_SECTIONS`).
 #[tauri::command]
 pub async fn settings_open(app: AppHandle, section: Option<String>) -> CmdResult<()> {
     let section = match section.as_deref() {
@@ -527,9 +496,6 @@ pub async fn theme_reset(app: AppHandle, state: State<'_, AppState>) -> CmdResul
     let saved = db::put_settings(&state.db.lock(), patch).map_err(err)?;
     Ok(notify_settings(&app, saved))
 }
-
-// ---------------------------------------------------------------------------
-// Emulators, plugins, backups
 
 #[tauri::command]
 pub async fn plugins_list(state: State<'_, AppState>) -> CmdResult<Vec<Value>> {
@@ -576,7 +542,6 @@ pub async fn backup_export(
     };
     let backup = {
         let conn = state.db.lock();
-        // Cached covers are exported as their original URLs, which work on any machine.
         let mut games = db::all_games(&conn).map_err(err)?;
         for game in &mut games {
             for value in [&mut game.cover, &mut game.default_cover] {
@@ -622,15 +587,6 @@ pub async fn backup_import(
     let Some(path) = pick_file(&window, "JSON", &["json"]).await else {
         return Ok(0);
     };
-    // Trust decision: a backup may restore program and path launch routes (and emulator
-    // profiles) that the renderer could not create through `library_save`. That is accepted
-    // because the file is chosen by the user in a native dialog, so its contents never come
-    // from the renderer. A backup is treated like the user's own library: store links are
-    // checked again at launch, and program routes must still exist, but a store program route
-    // with arguments runs as written (see `launch_game`). Only import backups you trust.
-    // Custom launchers in a backup keep their executable (it came from a native picker when
-    // it was set up) but pass every shape check of a save (`launchers::validate`), and their
-    // games' targets are checked again at launch.
     let raw = read_limited_json(&path, 128 * 1024 * 1024, "Backup file").map_err(err)?;
     let backup = validation::backup(&raw).map_err(err)?;
     let count = db::restore_backup(&mut state.db.lock(), &backup).map_err(err)?;
@@ -656,9 +612,6 @@ pub async fn backup_import(
     Ok(count)
 }
 
-// ---------------------------------------------------------------------------
-// SteamGridDB cover art. The API key is write-only from the renderer's side.
-
 #[tauri::command]
 pub async fn steamgriddb_status(state: State<'_, AppState>) -> CmdResult<KeyStatus> {
     steamgriddb::status(&state).map_err(err)
@@ -670,7 +623,6 @@ pub async fn steamgriddb_save_key(state: State<'_, AppState>, key: String) -> Cm
     steamgriddb::status(&state).map_err(err)
 }
 
-/// Checks the saved key with one authenticated request; never returns the key.
 #[tauri::command]
 pub async fn steamgriddb_test_key(state: State<'_, AppState>) -> CmdResult<KeyTest> {
     Ok(steamgriddb::test_key(&state).await)
@@ -697,7 +649,6 @@ pub async fn steamgriddb_apply(
     let games = steamgriddb::apply(&state, &game_id, &url)
         .await
         .map_err(err)?;
-    // Not downloaded (offline, CDN error): shown from the CDN for now; retried in the background.
     let remote = games
         .iter()
         .find(|g| g.id == game_id)
@@ -714,15 +665,11 @@ pub async fn steamgriddb_fetch_missing(app: AppHandle) -> CmdResult<FetchSummary
     steamgriddb::fetch_missing(&app).await.map_err(err)
 }
 
-// ---------------------------------------------------------------------------
-// Play tracking and game page art
-
 #[tauri::command]
 pub async fn tracking_status(state: State<'_, AppState>) -> CmdResult<Vec<RunningGame>> {
     Ok(state.tracker.status())
 }
 
-/// A game's play sessions, newest first. `limit` defaults to 50 (1 to 1000).
 #[tauri::command]
 pub async fn tracking_sessions(
     state: State<'_, AppState>,
@@ -738,8 +685,6 @@ pub async fn tracking_stats(state: State<'_, AppState>, game_id: String) -> CmdR
     db::play_stats(&state.db.lock(), &game_id, now_ms()).map_err(err)
 }
 
-/// Adds or removes a game from `trackingExcludedGameIds`. A running session of a newly
-/// excluded game is closed on the next poll (triggered right away). Emits `settings:changed`.
 #[tauri::command]
 pub async fn tracking_set_excluded(
     app: AppHandle,
@@ -772,16 +717,10 @@ pub async fn art_get(
     game_id: String,
 ) -> CmdResult<GameArt> {
     let art = art::get(&state, &game_id).await.map_err(err)?;
-    // Commons images without a credit record (from a backup) are looked up in the background;
-    // `art:changed` follows when one is confirmed.
     let missing = art::uncredited(&state.db.lock(), &game_id);
     crate::wikimedia::spawn_restore_credits(&app, &game_id, missing);
     Ok(art)
 }
-
-// ---------------------------------------------------------------------------
-// Game page customization. Every change returns the updated `GamePageCustom` and emits
-// `art:changed` with `{ gameId }`.
 
 #[derive(serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -806,8 +745,6 @@ fn set_page_image(
     Ok(notify_art(app, game_id, custom))
 }
 
-/// Sets the custom hero (SteamGridDB https URL or an existing `lobby-cover://` name);
-/// `null` goes back to the automatic art.
 #[tauri::command]
 pub async fn art_set_hero(
     app: AppHandle,
@@ -846,7 +783,6 @@ async fn choose_page_image(
         art::Slot::Logo => "Logo images (transparent PNG or WebP work best)",
     };
     let Some(source) = pick_file(window, filter, validation::PAGE_IMAGE_EXTENSIONS).await else {
-        // Cancelled: nothing changes.
         return db::page_custom(&state.db.lock(), game_id).map_err(err);
     };
     let covers = state.covers_dir();
@@ -855,7 +791,6 @@ async fn choose_page_image(
     match saved {
         Ok(custom) => Ok(notify_art(app, game_id, custom)),
         Err(e) => {
-            // Nothing references the new copy yet (e.g. the game was removed meanwhile).
             if let Some(name) = validation::lobby_cover_name(&value) {
                 let _ = std::fs::remove_file(covers.join(name));
             }
@@ -864,8 +799,6 @@ async fn choose_page_image(
     }
 }
 
-/// Opens a file dialog and copies the chosen image (PNG/JPEG/WebP/AVIF, at most 20 MB) into
-/// the covers folder as the custom hero. Cancelling returns the current value unchanged.
 #[tauri::command]
 pub async fn art_choose_hero_file(
     app: AppHandle,
@@ -886,8 +819,6 @@ pub async fn art_choose_logo_file(
     choose_page_image(&app, &window, &state, &game_id, art::Slot::Logo).await
 }
 
-/// Logo placement: `position` is bottom-left | top-center | center | bottom-center and
-/// `scale` a finite number from 0.5 to 2.0.
 #[tauri::command]
 pub async fn art_set_logo_layout(
     app: AppHandle,
@@ -922,16 +853,11 @@ pub async fn steamgriddb_search_logos(
         .map_err(err)
 }
 
-// ---------------------------------------------------------------------------
-// IGDB metadata. The Client Secret (and the access token) never reach the renderer; the
-// renderer can only look up its own games by id, or search plain text.
-
 #[tauri::command]
 pub async fn igdb_status(state: State<'_, AppState>) -> CmdResult<igdb::CredentialStatus> {
     igdb::status(&state).map_err(err)
 }
 
-/// Saves the non-empty fields (empty keeps the stored value).
 #[tauri::command]
 pub async fn igdb_save_credentials(
     state: State<'_, AppState>,
@@ -953,7 +879,6 @@ pub async fn igdb_test(state: State<'_, AppState>) -> CmdResult<igdb::TestResult
     Ok(igdb::test(&state).await)
 }
 
-/// Cached metadata at once; a background fetch follows when needed (`igdb:metadata`).
 #[tauri::command]
 pub async fn igdb_get(app: AppHandle, game_id: String) -> CmdResult<igdb::MetadataView> {
     igdb::get(&app, &game_id).map_err(err)
@@ -987,7 +912,6 @@ pub async fn igdb_reset_match(app: AppHandle, game_id: String) -> CmdResult<igdb
     igdb::reset_match(&app, &game_id).map_err(err)
 }
 
-/// Starts the background fetch for every game; returns at once (`igdb:progress`).
 #[tauri::command]
 pub async fn igdb_fetch_all(app: AppHandle) -> CmdResult<igdb::BulkProgress> {
     igdb::fetch_all(&app).map_err(err)
@@ -1003,11 +927,6 @@ pub async fn igdb_cancel_fetch_all(state: State<'_, AppState>) -> CmdResult<()> 
 pub async fn igdb_progress(state: State<'_, AppState>) -> CmdResult<igdb::BulkProgress> {
     Ok(igdb::progress(&state))
 }
-
-// ---------------------------------------------------------------------------
-// Built-in Wikidata / Wikipedia / Commons provider. The renderer passes only game ids, an item
-// id it was offered (checked again), search text, or the URL of an image this game's lookup
-// offered (looked up in the cache; anything else is refused).
 
 #[tauri::command]
 pub async fn wikimedia_get(
@@ -1058,7 +977,6 @@ pub async fn wikimedia_reset_match(
     crate::wikimedia::reset_match(&app, &game_id).map_err(err)
 }
 
-/// Uses one of the game's offered Commons logos as its logo (`art:changed` follows).
 #[tauri::command]
 pub async fn wikimedia_use_logo(
     app: AppHandle,
@@ -1072,7 +990,6 @@ pub async fn wikimedia_use_logo(
     Ok(notify_art(&app, &game_id, custom))
 }
 
-/// Uses one of the game's offered Commons covers as its cover.
 #[tauri::command]
 pub async fn wikimedia_use_cover(
     app: AppHandle,
@@ -1097,34 +1014,5 @@ pub async fn wikimedia_use_cover(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn add_game_accepts_only_store_links() {
-        let game = custom_link_game("  Dota 2 ", " steam://run/570 ").unwrap();
-        assert_eq!(game.title, "Dota 2");
-        assert_eq!(game.routes[0].launch_target, "steam://run/570");
-        assert!(game.routes[0].launch_args.is_none());
-        for bad in [
-            r"C:\Windows\System32\calc.exe",
-            r"C:\Games\game.lnk",
-            r"\\server\share\game.exe",
-            "file:///C:/Windows/System32/calc.exe",
-            "https://evil.example/x.exe",
-            r"shell:AppsFolder\Evil!App",
-            "steam://run/570//-console +exec evil",
-            "steam://run/570/-novid",
-            "steam://uninstall/570",
-            // Opaque links: Windows reads them as relative file paths.
-            r"xbox:x\..\..\Windows\System32\calc.exe",
-            r"xbox:\..\x.exe",
-            "uplay:launch/1",
-            "steam:run/1",
-            "",
-        ] {
-            assert!(custom_link_game("Game", bad).is_err(), "{bad}");
-        }
-        assert!(custom_link_game(" ", "steam://run/570").is_err());
-    }
-}
+#[path = "commands.tests.rs"]
+mod tests;

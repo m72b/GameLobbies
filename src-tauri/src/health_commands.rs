@@ -1,6 +1,6 @@
-//! Tauri commands for the library health review (see `health`). The renderer only names a
-//! review item (and a suggestion by its position); every path that ends up in a launch route
-//! comes from the Rust-side search or from a native picker opened here.
+// Tauri commands for the library health review (see `health`). The renderer only names a
+// review item (and a suggestion by its position); every path that ends up in a launch route
+// comes from the Rust-side search or from a native picker opened here.
 
 use crate::commands::pick_file;
 use crate::health::{self, HealthSummary};
@@ -33,7 +33,6 @@ fn open_items(state: &AppState) -> CmdResult<Vec<ReviewItem>> {
     review::list(&state.db.lock(), false).map_err(err)
 }
 
-/// Runs a check (also after scans, with `search` false): refreshes the health items.
 pub async fn run_check(app: &AppHandle, search: bool) -> CmdResult<HealthSummary> {
     use std::sync::atomic::Ordering::SeqCst;
     if health::RUNNING.swap(true, SeqCst) {
@@ -51,15 +50,11 @@ pub async fn run_check(app: &AppHandle, search: bool) -> CmdResult<HealthSummary
     Ok(summary)
 }
 
-/// "Check library": looks for missing and moved files and for duplicates.
 #[tauri::command]
 pub async fn health_check(app: AppHandle) -> CmdResult<HealthSummary> {
     run_check(&app, true).await
 }
 
-/// "Use this location": the suggestion at `index` of a missing-file item. The renderer only
-/// names the item and the position; the old and new path are shown in a native dialog first,
-/// and the suggestion must still be one of the item's candidates when it is applied.
 #[tauri::command]
 pub async fn health_use_found(
     app: AppHandle,
@@ -99,7 +94,6 @@ Old path:
     let worker = app.clone();
     tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<()> {
         let state = worker.state::<AppState>();
-        // Read again: the item may have changed while the dialog was open.
         let ctx = health::repair_context(&state.db, &id)?;
         health::ensure_still_suggested(&ctx, &path)?;
         let path = health::suggested_path(&ctx, index).and_then(|p| {
@@ -117,7 +111,6 @@ Old path:
     open_items(&state)
 }
 
-/// "Locate…": a native picker for the new file (or folder); `null` result when cancelled.
 #[tauri::command]
 pub async fn health_locate(
     app: AppHandle,
@@ -167,10 +160,6 @@ pub async fn health_locate(
     open_items(&state)
 }
 
-/// "Remove this route": the interface confirms first; `confirmed` must be true. That flag is
-/// a guard against an accidental double click in the interface, not a security control: the
-/// renderer is trusted to send it, and the command can only remove a launch route (never a
-/// file, never a game's last route) of an item the user has open.
 #[tauri::command]
 pub async fn health_remove_route(
     app: AppHandle,
@@ -205,9 +194,6 @@ pub async fn health_dismiss(
     let _ = app.emit("review:changed", ());
     open_items(&state)
 }
-
-// Linking a duplicate pair goes through the review step (`link_commands::library_link` with
-// the item's id), never straight from the item.
 
 #[tauri::command]
 pub async fn health_merge_routes(

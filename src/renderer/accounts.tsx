@@ -1,3 +1,5 @@
+// Store accounts UI: sign-in state, the sign-in notes and the Accounts section of Settings.
+
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, LogIn, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import type { AccountMode, AccountStatus, AccountStore } from '../shared/types'
@@ -10,11 +12,6 @@ const errorText = (error: unknown, fallback: string) => error instanceof Error ?
 
 const iconName: Record<AccountStore, string> = { steam: 'Steam', gog: 'GOG', battlenet: 'Battle.net', xbox: 'Xbox', epic: 'Epic Games' }
 
-/**
- * Store account statuses for the whole window (kept by App), with the calls that change them.
- * The backend sends `accounts:changed` after a sign-in ends; a new notice is also shown as a toast.
- * `onChanged` runs after every change (App reloads the API key flags: a Steam sign-in saves the SteamID).
- */
 export function useAccounts(say: (text: string) => void, onChanged: () => void) {
   const [statuses, setStatuses] = useState<AccountStatus[]>([])
   const [busy, setBusy] = useState<AccountStore | null>(null)
@@ -54,7 +51,6 @@ export function useAccounts(say: (text: string) => void, onChanged: () => void) 
 }
 export type Accounts = ReturnType<typeof useAccounts>
 
-/** The note sign-in places show: where each sign-in happens and where the password goes. */
 const STEAM_NOTE = "Steam sign-in happens in your own web browser, on steamcommunity.com. Your password and Steam Guard approval go only to Steam; GameLobbies only receives your SteamID64 back, after Steam confirms it. You can close the browser tab afterwards."
 const GOG_NOTE = "GOG sign-in happens in your own web browser, on gog.com, with any way GOG offers (e-mail, Google, Discord and others). When GOG shows that you are signed in, copy the address from the browser's address bar (it starts with https://embed.gog.com/on_login_success) and paste it into GameLobbies. Unofficial: GameLobbies signs in with GOG Galaxy's public app id, as other open-source launchers do, and GOG could stop that at any time. GameLobbies keeps GOG's sign-in tokens encrypted by Windows; your password goes only to GOG."
 const WINDOW_NOTE = "Battle.net signs in in GameLobbies's own private window showing Battle.net's real sign-in page. Your password goes only to Battle.net; GameLobbies keeps only its session, encrypted by Windows. The account is read the way Battle.net's own website reads it, not through an official interface, so it can stop working; installed games are found either way."
@@ -64,7 +60,6 @@ export function SignInNote({ store }: { store?: AccountStore }) {
   return <p className="account-note"><ShieldCheck size={16} aria-hidden="true" /><span>{text}</span></p>
 }
 
-/** A store's sign-in with its states (Settings → Accounts and the first-time setup). */
 export function StoreSignIn({ accounts, status }: { accounts: Accounts; status: AccountStatus }) {
   const busy = accounts.busy === status.store
   const steam = status.store === 'steam'
@@ -94,7 +89,6 @@ export function StoreSignIn({ accounts, status }: { accounts: Accounts; status: 
 
 function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Accounts }) {
   const { openSheet } = useKeysUi()
-  // 'out': confirm signing out; 'installed': confirm switching to installed files only (both remove games).
   const [confirming, setConfirming] = useState<'out' | 'installed' | null>(null)
   const line = accountLine(status)
   const busy = accounts.busy === status.store
@@ -127,7 +121,6 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
   </div>
 }
 
-/** Settings → Accounts: every store account, its status, sign in / out, mode and sync. */
 export function AccountsSection({ accounts, backloggd, onRunSetup }: { accounts: Accounts; backloggd: Backloggd; onRunSetup(): void }) {
   return <>
     <div className="settings-card">

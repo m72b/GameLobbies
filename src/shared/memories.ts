@@ -13,37 +13,31 @@ export type TimelineFilter = 'all' | 'written' | 'achievements' | 'screenshots'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
-/** The local calendar day of a time in milliseconds, as YYYY-MM-DD. */
 export function dayKey(ms: number): string {
   const date = new Date(ms)
   return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
 }
 
-/** When a screenshot was taken, or (when that is unknown) added. `taken` says which one `at` is. */
 export function shotMoment(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): { at: number; taken: boolean } {
   const taken = typeof shot.takenAt === 'number' && Number.isFinite(shot.takenAt) && shot.takenAt > 0
   return taken ? { at: shot.takenAt as number, taken: true } : { at: shot.addedAt, taken: false }
 }
 
-/** "Taken Dec 29, 2026, 2:32 PM", or "Added ..." when the taken time is unknown. */
 export function shotCaption(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): string {
   const { at, taken } = shotMoment(shot)
   const date = new Date(at)
   return (taken ? 'Taken ' : 'Added ') + date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
-export interface WrittenEntry { memory: GameMemory; /** The linked screenshot, when its file is still there. */ shot: Screenshot | null }
-/** An achievement with the provider it is from (and whether its progress is another account's). */
+export interface WrittenEntry { memory: GameMemory;  shot: Screenshot | null }
 export interface TimelineAchievement extends Achievement { provider?: AchievementProvider; otherAccount?: boolean }
 export interface AchievementEntry { achievement: TimelineAchievement; at: number }
 export interface AchievementSet { provider: AchievementProvider; achievements: Achievement[]; otherAccount: boolean }
 export interface ShotEntry { shot: Screenshot; at: number; taken: boolean }
 export interface TimelineDay { day: string; written: WrittenEntry[]; achievements: AchievementEntry[]; screenshots: ShotEntry[] }
 
-/** An achievement belongs on the timeline only when it is unlocked and has an unlock time. */
 const hasUnlockDate = (item: TimelineAchievement) => item.unlocked && typeof item.unlockedAt === 'number' && Number.isFinite(item.unlockedAt) && item.unlockedAt > 0
 
-/** One list from every provider's achievements; per provider one row per id (an unlocked copy wins). */
 export function mergeAchievementSets(sets: AchievementSet[]): TimelineAchievement[] {
   const index = new Map<string, number>()
   const out: TimelineAchievement[] = []
@@ -59,7 +53,6 @@ export function mergeAchievementSets(sets: AchievementSet[]): TimelineAchievemen
   return out
 }
 
-/** Kept here so the timeline needs no other module at run time (see `PROVIDERS` in achievements.ts). */
 const PROVIDER_NAMES: Record<AchievementProvider, string> = { steam: 'Steam', gog: 'GOG', retroachievements: 'RetroAchievements' }
 
 export function unlockLine(item: Pick<TimelineAchievement, 'provider' | 'otherAccount'>, time: string, named: boolean): string {
@@ -75,7 +68,6 @@ export function unlockDetail(item: Pick<TimelineAchievement, 'points' | 'hardcor
   return parts.join(' · ')
 }
 
-/** Newest day first. A screenshot linked to a written memory shows with that memory only. */
 export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achievements: TimelineAchievement[]): TimelineDay[] {
   const days = new Map<string, TimelineDay>()
   const day = (key: string) => {
@@ -119,10 +111,8 @@ export function timelineCounts(days: TimelineDay[]): TimelineCounts {
   return counts
 }
 
-/** The filter buttons show only when more than one kind of entry exists. */
 export const kindsPresent = (counts: TimelineCounts) => (counts.written > 0 ? 1 : 0) + (counts.achievements > 0 ? 1 : 0) + (counts.screenshots > 0 ? 1 : 0)
 
-/** Keeps one kind of entry; a day left empty is dropped. */
 export function filterTimeline(days: TimelineDay[], filter: TimelineFilter): TimelineDay[] {
   if (filter === 'all') return days
   return days
@@ -132,13 +122,11 @@ export function filterTimeline(days: TimelineDay[], filter: TimelineFilter): Tim
 
 export const limitDays = (days: TimelineDay[], expanded: boolean, limit = DAY_LIMIT) => expanded ? days : days.slice(0, limit)
 
-/** At most `limit` items until expanded; `more` is how many are held back. */
 export function limitItems<T>(items: T[], expanded: boolean, limit: number): { shown: T[]; more: number } {
   if (expanded || items.length <= limit) return { shown: items, more: 0 }
   return { shown: items.slice(0, limit), more: items.length - limit }
 }
 
-/** Every picture of the timeline in reading order (a day's memories first, then its screenshots), each once. */
 export function timelinePictures(days: TimelineDay[]): Screenshot[] {
   const out: Screenshot[] = []
   const seen = new Set<string>()
@@ -150,7 +138,6 @@ export function timelinePictures(days: TimelineDay[]): Screenshot[] {
   return out
 }
 
-/** The date a new memory should get when a screenshot is picked: its taken day, or null when only the added time is known. */
 export function takenDay(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): string | null {
   const { at, taken } = shotMoment(shot)
   return taken ? dayKey(at) : null

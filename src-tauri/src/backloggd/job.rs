@@ -1,57 +1,33 @@
-//! One job: adds one day's minutes of one game to the user's Backloggd journal through the
-//! site's own log editor. Written against [`Host`] (the window, the clock and the database
-//! write that must come before saving), so the whole flow is tested against a simulated site.
-//!
-//! Order matters:
-//! 1. the home page proves the session (signed in, Backloggd's own page, consent declined);
-//! 2. the game page (following at most two links from an edition to its base game);
-//! 3. the editor: the status is read before anything is clicked, and set to Playing only
-//!    from no status, Backlog or Wishlist, with a control identified with certainty;
-//! 4. the calendar is read as the editor opened it (the month of the last play), then stepped
-//!    to the day; earlier plays are known before the day is clicked, so the unsaved entry a
-//!    click on an empty day creates is never taken for one;
-//! 5. the day dialog is opened by exactly one click, and only once the request that fills it
-//!    has finished are its fields read (a late reply would overwrite them);
-//! 6. the day's time from before and the new total are stored, only then is anything typed,
-//!    and the log is saved with the editor's Save button (nothing reaches Backloggd before
-//!    that click).
+// One job: adds one day's minutes of one game to the user's Backloggd journal through the site's
+// own log editor, written against `Host` so it is tested against a simulated site.
+// The order is load bearing: the session is proven on the home page; the status is read before
+// anything is clicked; earlier plays are known before the day is clicked; the day dialog is read
+// only after the request that fills it finished; the day's time from before and the new total are
+// stored before anything is typed, and nothing reaches Backloggd before the editor's Save click.
 
 use super::plan::{self, FirstEvidence, NeedReason, Resolution, Status, Verdict};
 use super::script::{self, Op, Point};
 use serde_json::{json, Value};
 use std::future::Future;
 
-/// Poll step while waiting for the page.
 pub const POLL_MS: u64 = 250;
-/// How long a control may take to become clickable.
 const CLICK_WAIT_MS: u64 = 8_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DriveError {
     Cancelled,
-    /// The window or its web view failed ("the page did not load", ...).
     Window(&'static str),
 }
 
-/// What a job needs from the outside world.
 pub trait Host: Sync {
-    /// Runs one operation of the page script; its JSON result, unparsed.
     fn script(&self, op: Op, arg: Value)
         -> impl Future<Output = Result<String, DriveError>> + Send;
-    /// A left click at a point of the viewport (ordinary input, as from the mouse).
     fn click(&self, at: Point) -> impl Future<Output = Result<(), DriveError>> + Send;
-    /// Types text into the focused field (ordinary input).
     fn type_text(&self, text: String) -> impl Future<Output = Result<(), DriveError>> + Send;
-    /// Loads a page and waits until it finished loading.
     fn navigate(&self, url: String) -> impl Future<Output = Result<(), DriveError>> + Send;
-    /// The window shows a page on an allowed Backloggd host.
     fn on_allowed_host(&self) -> bool;
     fn sleep(&self, ms: u64) -> impl Future<Output = ()> + Send;
-    /// Stores the attempt (the day's time before, the new total) before it is saved. An error
-    /// stops the job before anything is saved.
     fn persist(&self, day: &str, before: i64, target: i64) -> Result<(), String>;
-    /// Whether a day of the batch still owes what was planned (checked before its dialog is
-    /// opened; a day that changed is left out).
     fn still_owed(&self, day: &str) -> bool;
 }
 
@@ -59,27 +35,18 @@ pub trait Host: Sync {
 pub struct JobInput {
     pub slug: String,
     pub day: String,
-    /// Today, in the same local calendar.
     pub today: String,
-    /// Minutes to add.
     pub add: i64,
-    /// An earlier attempt whose outcome is not known: (before, target).
     pub pending: Option<(i64, i64)>,
-    /// GameLobbies sent a day of this page for this account before.
     pub already_logged: bool,
-    /// That day's status could not be set to Playing; it is tried again now.
     pub status_owed: bool,
-    /// The game was played in the last 30 days, so its status may become Playing.
     pub playing_allowed: bool,
-    /// The connected Backloggd account; any other one stops the job before it writes.
     pub user: String,
-    /// More fresh days of the same page sent with the same save: (day, minutes to add).
     pub more: Vec<(String, i64)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Saved: the day went from `before` to `target` minutes.
     Saved {
         before: i64,
         target: i64,
@@ -87,39 +54,31 @@ pub enum Outcome {
         status_not_set: bool,
         page: String,
     },
-    /// The earlier attempt was saved after all.
     AlreadyLogged {
         before: i64,
         target: i64,
         page: String,
     },
-    /// The earlier attempt was read back as not saved, and nothing is left to send.
     NotSaved {
         before: i64,
         target: i64,
     },
-    /// The day shows neither the time from before nor the new total.
     Check {
         page: String,
         observed: i64,
     },
     Needs(NeedReason),
-    /// Stopped before saving; nothing reached Backloggd.
     Failed {
         message: &'static str,
         step: &'static str,
         page: Option<String>,
     },
-    /// Save was clicked but not confirmed.
     Unknown {
         page: String,
     },
-    /// The page is an edition or a moved page: the game is logged on this base page instead.
-    /// Nothing was changed on Backloggd.
     Redirect {
         slug: String,
     },
-    /// Cancelled before saving.
     Cancelled,
 }
 
@@ -148,7 +107,6 @@ fn failed(message: &'static str, step: &'static str, page: Option<&str>) -> Outc
     }
 }
 
-/// Polls of `ms` milliseconds.
 fn polls(ms: u64) -> u64 {
     (ms / POLL_MS).max(1)
 }
@@ -184,8 +142,6 @@ impl<H: Host> Ctx<'_, H> {
         })
     }
 
-    /// Clicks a named element of the page script; `false` when it is not there. The element
-    /// must be the one on top at its centre, twice in a row (the page may still be moving).
     async fn click(&self, name: &str, day: Option<&str>, step: &'static str) -> Step<bool> {
         let mut arg = json!({ "name": name });
         if let Some(day) = day {
@@ -215,9 +171,6 @@ impl<H: Host> Ctx<'_, H> {
         step: &'static str,
         missing: &'static str,
     ) -> Step<()> {
-        // The page may still be drawing or animating: a click that found no usable target was
-        // not made, so trying again is safe. Not for Update: its fields were checked right
-        // before, and a late reply could overwrite them meanwhile.
         let tries = if name == "update" {
             1
         } else {
@@ -256,9 +209,6 @@ impl<H: Host> Ctx<'_, H> {
         last.ok_or_else(|| failed("Backloggd's page did not finish loading.", step, None))
     }
 
-    /// Loads a page and checks that it is Backloggd's own (declining a consent dialog once).
-    /// On the home page it also checks that the user is signed in, and returns the user.
-    /// Returns the path that was loaded.
     async fn open(
         &self,
         url: &str,
@@ -269,7 +219,6 @@ impl<H: Host> Ctx<'_, H> {
             .navigate(url.to_string())
             .await
             .map_err(|e| stop(e, step, self.page.as_deref()))?;
-        // A consent dialog may appear about a second after the page loaded.
         self.h.sleep(1500).await;
         let mut declined = false;
         loop {
@@ -308,8 +257,6 @@ impl<H: Host> Ctx<'_, H> {
             .await
     }
 
-    /// The calendar once it stopped changing: two identical reads about 300 ms apart (a read
-    /// taken while it renders could, for one, set Started wrongly).
     async fn settled_calendar(&self, day: &str, step: &'static str) -> Step<script::Calendar> {
         let mut last = self.calendar(day, step).await?;
         for _ in 0..12 {
@@ -346,7 +293,6 @@ impl<H: Host> Ctx<'_, H> {
         }
     }
 
-    /// Types `value` into a day dialog field.
     async fn fill(&self, field: &str, value: String, step: &'static str) -> Step<()> {
         let cleared = self
             .read(Op::Clear, json!({ "field": field }), script::cleared, step)
@@ -365,10 +311,6 @@ impl<H: Host> Ctx<'_, H> {
     }
 }
 
-/// Runs a job: one day, or a batch of fresh days of one page saved together. Every day gets
-/// its own outcome. A failure before the game's editor was reached is the lead day's; the
-/// other days are left as they were (`Cancelled`), except for a page move or a need for the
-/// user, which concern all of them.
 pub async fn run<H: Host>(h: &H, job: &JobInput) -> Vec<(String, Outcome)> {
     match run_steps(h, job).await {
         Ok(list) => list,
@@ -389,8 +331,6 @@ pub async fn run<H: Host>(h: &H, job: &JobInput) -> Vec<(String, Outcome)> {
     }
 }
 
-/// A stop inside the batch, before Save: the day where it happened gets the reason, the days
-/// whose attempt was stored stay in flight (each is read back later), the others are left.
 fn stopped(
     reason: Outcome,
     at: &str,
@@ -419,9 +359,7 @@ fn stopped(
 }
 
 enum DayDone {
-    /// A read-back settled the day (no save).
     Resolved(Outcome),
-    /// The day was filled in and applied.
     Filled { before: i64, target: i64 },
 }
 async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)>> {
@@ -433,15 +371,11 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     if !plan::same_page("/", &path) {
         return Err(failed("Backloggd showed another page.", "home page", None));
     }
-    // Signed in to another account: stop before anything is written.
     if user.as_deref() != Some(job.user.as_str()) {
         log::info!("Backloggd: signed in to another account than the connected one.");
         return Err(Outcome::Needs(NeedReason::OtherAccount));
     }
 
-    // The game page; editions and merged games link to their base game (at most twice). A
-    // page that leads elsewhere is not written to: the entry moves to that page first, so one
-    // page and day never has two attempts in flight.
     let mut slug = job.slug.clone();
     let mut hops = 0;
     loop {
@@ -499,7 +433,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     let page = plan::page_url(&slug);
     let at = Some(page.as_str());
 
-    // The editor, and the status before anything is changed.
     ctx.must_click(
         "logButton",
         None,
@@ -507,8 +440,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
         "Backloggd's log button could not be clicked.",
     )
     .await?;
-    // The site shows the editor's empty frame first and loads its contents afterwards: wait for
-    // the contents, then for two identical reads.
     let mut frame = false;
     let mut last: Option<script::Editor> = None;
     let mut settled = None;
@@ -561,7 +492,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
         log::info!("Backloggd: status set to Playing: {}.", !playing_failed);
     }
 
-    // The calendar as the editor opened it (the month of the last play), then the day.
     ctx.must_click(
         "journalTab",
         None,
@@ -591,7 +521,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
         first_view.month.as_deref(),
         first_view.any_entry,
     );
-    // The days, newest first: the calendar is walked back from today in one direction.
     let mut days: Vec<(String, i64)> = std::iter::once((job.day.clone(), job.add))
         .chain(job.more.iter().cloned())
         .collect();
@@ -619,7 +548,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     let mut steps_left = back + 1;
     let mut stored: Vec<(String, i64, i64)> = Vec::new();
     let mut results: Vec<(String, Outcome)> = Vec::new();
-    // The month shown, its entries from before the batch, and the batch days filled in it.
     let mut month: Option<(String, Vec<String>)> = None;
     let mut filled_here: Vec<String> = Vec::new();
     let mut plan = plan::first_plan(evidence, &editor.status);
@@ -665,8 +593,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
             filled_here.clear();
         }
         if *day == earliest {
-            // Started goes on the earliest day only, from what the calendar showed before any
-            // day of the batch was touched (batch days are all later than this one).
             evidence.earlier_play = earlier || view.earlier_entry;
             plan = plan::first_plan(evidence, &editor.status);
             plan.status_not_set |= playing_failed;
@@ -675,8 +601,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
                     .await;
             }
         }
-        // A day that changed since the job started (excluded, moved, sent) is left out
-        // before its dialog is opened.
         if job.pending.is_none() && !h.still_owed(day) {
             log::info!("Backloggd: {day} changed meanwhile and is left out of the batch.");
             results.push((day.clone(), Outcome::Cancelled));
@@ -699,7 +623,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     }
     log::info!("Backloggd: {} day(s) filled in; saving.", stored.len());
 
-    // Adding the days may have changed the status switches: say what is really saved.
     let now = match ctx.editor("save").await {
         Ok(e) => e,
         Err(o) => return Ok(stopped(o, &earliest, &stored, &days, &page)),
@@ -709,7 +632,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     if wanted.set_playing && !now.status.active.iter().any(|w| w == "playing") {
         plan.status_not_set = true;
     }
-    // The status is told on the earliest day that is saved.
     let told = stored
         .iter()
         .map(|(d, _, _)| d.clone())
@@ -722,8 +644,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
         std::mem::take(results)
     };
 
-    // Save. From the click on, the outcome is only known once the editor closed; each day is
-    // read back on its own when it isn't.
     let mut clicked = false;
     for _ in 0..polls(CLICK_WAIT_MS) {
         match ctx.click("save", None, "save").await {
@@ -751,7 +671,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
             );
         }
         let o = failed("Backloggd's save button could not be clicked.", "save", at);
-        // Nothing was saved: every stored day stays in flight and is read back later.
         for (d, _, _) in &stored {
             results.push((d.clone(), o.clone()));
         }
@@ -787,10 +706,6 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     Ok(unknown(&mut results))
 }
 
-/// One day of a job, in the month shown: its dialog is opened by exactly one click, its time
-/// read once the request that fills it has finished, an earlier attempt settled from it, the new
-/// total stored before anything is typed, then filled in, applied, and checked against the
-/// calendar of the month (the entries from before, the batch days so far and this day).
 #[allow(clippy::too_many_arguments)]
 async fn fill_day<H: Host>(
     ctx: &Ctx<'_, H>,
@@ -815,7 +730,6 @@ async fn fill_day<H: Host>(
         ));
     }
     if !view.target_entry {
-        // An empty day: the first click only creates an unsaved entry.
         ctx.must_click("day", Some(day), "day", "The day could not be clicked.")
             .await?;
         let mut created = false;
@@ -833,10 +747,8 @@ async fn fill_day<H: Host>(
                 at,
             ));
         }
-        // The site ignores a second click within about 200 ms.
         h.sleep(450).await;
     }
-    // The baseline is taken right before the opening click.
     let watch = ctx.read(Op::Watch, json!({}), script::watch, "day").await?;
     ctx.must_click("day", Some(day), "day", "The day could not be clicked.")
         .await?;
@@ -850,7 +762,6 @@ async fn fill_day<H: Host>(
         h.sleep(POLL_MS).await;
     }
     if shown.is_none() {
-        // Never a second click: a late reply would overwrite what is typed.
         return Err(failed("Backloggd's day dialog did not open.", "day", at));
     }
     h.sleep(500).await;
@@ -869,7 +780,6 @@ async fn fill_day<H: Host>(
     };
     let page = ctx.page.clone().unwrap_or_default();
 
-    // An earlier attempt with an unknown outcome is settled first.
     if let Some((before, target)) = job.pending {
         match plan::resolve(before, target, observed) {
             Resolution::Done => {
@@ -891,7 +801,6 @@ async fn fill_day<H: Host>(
     }
     if add <= 0 {
         return match job.pending {
-            // Proven not saved, and nothing is owed any more: the attempt is let go.
             Some((before, target)) => Ok(DayDone::Resolved(Outcome::NotSaved { before, target })),
             None => Err(failed("Nothing to send.", "day", at)),
         };
@@ -936,7 +845,6 @@ async fn fill_day<H: Host>(
         let checked = ctx.dialog("day").await?.start.checked;
         log::info!("Backloggd: day marked as started: {checked}.");
     }
-    // No late reply may have arrived since the time was read: it would have overwritten it.
     let last = ctx.dialog("day").await?;
     if last.loads != dialog.loads || last.total != Some(target) || !last.open {
         return Err(failed(
@@ -963,8 +871,6 @@ async fn fill_day<H: Host>(
     if !closed {
         return Err(failed("Backloggd's day dialog did not close.", "day", at));
     }
-    // The dialog says nothing reliable about its day: the month must now show exactly the
-    // entries from before, the batch days filled in so far, and this day.
     let expected = |c: &script::Calendar| {
         c.target_entry && plan::entries_as_expected(entries_before, &c.entry_days, day)
     };
@@ -977,7 +883,6 @@ async fn fill_day<H: Host>(
         after = ctx.calendar(day, "day").await?;
     }
     if !expected(&after) {
-        // Fail only once the calendar settled on something else.
         let settled = ctx.settled_calendar(day, "day").await?;
         if !expected(&settled) {
             let (missing, extra) =

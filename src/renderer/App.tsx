@@ -1,3 +1,6 @@
+// Root component: library, game page and the other views, with the app-wide state.
+// Saves from the UI leave launch routes alone: scans and the native pickers own them.
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Fuse from 'fuse.js'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -40,7 +43,6 @@ type View = 'All Games' | 'Favorites' | 'Hidden'
 type SortBy = 'title' | 'lastPlayed' | 'playtime' | 'library'
 const sortOptions: SortBy[] = ['title', 'lastPlayed', 'playtime', 'library']
 const SORT_KEY = 'gameLobby.sortBy'
-/** The library sort is remembered per viewer (browser storage may be unavailable). */
 function storedSort(): SortBy {
   try {
     const value = window.localStorage.getItem(SORT_KEY)
@@ -48,19 +50,16 @@ function storedSort(): SortBy {
   } catch { return 'title' }
 }
 function rememberSort(value: SortBy) {
-  try { window.localStorage.setItem(SORT_KEY, value) } catch { /* not persisted */ }
+  try { window.localStorage.setItem(SORT_KEY, value) } catch {  }
 }
 type MenuAction = 'Play' | 'Edit metadata' | 'Set custom cover' | 'Find cover on SteamGridDB' | 'Hide' | 'Unhide' | 'Add to collection' | 'Link another game' | 'Link to launcher' | 'Open install folder' | 'Remove'
 
-// Saves from the UI leave launch routes alone: program and file routes can only be changed by
-// scans and the native pickers, and a stale copy would be refused.
 const withoutRoutes = ({ routes: _routes, ...game }: Game): Omit<Game, 'routes'> => game
 const isInstalled = (game: Game) => game.routes.some(route => route.installed === true)
 const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Custom']
 
 export default function App() {
   const [games, setGames] = useState<Game[]>([])
-  // Steam's own playtime per game, computed by the backend (read-only; never written back to games).
   const [storeTimes, setStoreTimes] = useState<Record<string, StoreTime>>({})
   const [settings, setSettings] = useState<Settings>(defaultSettings)
   const [query, setQuery] = useState('')
@@ -86,10 +85,8 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [updateNotice, setUpdateNotice] = useState<UpdateInfo | null>(null)
   const [adding, setAdding] = useState(false)
-  // The add-game dialog's source: '' = a store link, otherwise a custom launcher's id.
   const [addSource, setAddSource] = useState('')
   const [addIdentifier, setAddIdentifier] = useState('')
-  // What the game added to a launcher uses, when the launcher allows several kinds.
   const [addKind, setAddKind] = useState<LauncherTargetKind | ''>('')
   const [addBusy, setAddBusy] = useState(false)
   const launchers = useLaunchers()
@@ -101,7 +98,6 @@ export default function App() {
   const [sgdbGame, setSgdbGame] = useState<Game | null>(null)
   const [sgdbApplying, setSgdbApplying] = useState(false)
   const [manualCollapsed, setManualCollapsed] = useState(false)
-  // Below 1100px the sidebar is always the icon rail (the toggle is hidden there); above it the toggle decides.
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1099px)').matches)
   const collapsed = manualCollapsed || narrow
   useEffect(() => {
@@ -119,10 +115,8 @@ export default function App() {
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(defaultPage)
   const [settingsAnchor, setSettingsAnchor] = useState<string | undefined>()
   const [sheet, setSheet] = useState<{ open: boolean; focus?: KeyId }>({ open: false })
-  // First-time setup: the backend says whether to show it (fresh install) or offer it (banner).
   const [setupInfo, setSetupInfo] = useState<SetupInfo | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
-  // Where the game page zooms from, and what it zooms back to; read once, when the page opens or closes.
   const zoomRef = useRef<ZoomOrigin | null>(null)
   const closingRef = useRef<{ id: string; rect: Rect; src?: string } | null>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -149,7 +143,6 @@ export default function App() {
     try {
       const outcome = await window.lobby.library.launch(game.id, route)
       if (outcome?.status === 'waiting') {
-        // The launcher was started on its own; the game waits for Continue.
         setWaiting({ game, pendingId: outcome.pendingId, launcherName: outcome.launcherName })
         return
       }
@@ -166,7 +159,7 @@ export default function App() {
     void window.lobby.setup.get().then(info => { setSetupInfo(info); if (info.show) setSetupOpen(true) }).catch(() => undefined)
   }, [])
   const openSetup = async () => {
-    try { setSetupInfo(await window.lobby.setup.get()) } catch { /* keep what we have */ }
+    try { setSetupInfo(await window.lobby.setup.get()) } catch {  }
     setOpenId(null); setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setStorageOpen(false)
     setSetupOpen(true)
   }
@@ -179,7 +172,6 @@ export default function App() {
     setSetupInfo(current => current ? { ...current, banner: false } : current)
     try { await window.lobby.setup.save({ skipped: true }) } catch (error) { notice(error instanceof Error ? error.message : 'Could not save') }
   }
-  /** `from`: the clicked card or shelf item; the page zooms out of its poster. */
   const openGame = (game: Game, from?: Element | null) => {
     if (!settingsOpen && !openId) savedScroll.current = scrollRef.current?.scrollTop ?? savedScroll.current
     zoomRef.current = originOf(from, coverSrc(game.cover))
@@ -213,9 +205,7 @@ export default function App() {
   }
   openSettingsRef.current = openSettings
   const closeSettings = () => setSettingsOpen(false)
-  /** Opens Settings → Accounts at the Backloggd card. */
   const openBackloggd = () => { openSettings('accounts'); setSettingsAnchor('settings-backloggd') }
-  /** Shows Statistics in place of the library (like Settings; Back or Escape returns). */
   const openStats = () => {
     if (!settingsOpen && !openId && !statsOpen) savedScroll.current = scrollRef.current?.scrollTop ?? savedScroll.current
     setOpenId(null)
@@ -294,7 +284,6 @@ export default function App() {
     setLinkPicked([])
     setMenu(null)
   }
-  // Linking always goes through the review step (`LinkReview`): nothing merges from this list.
   const toggleLinkPick = (id: string) => setLinkPicked(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id])
   const linked = (nextGames: Game[], keptId: string) => {
     setGames(nextGames)
@@ -424,7 +413,6 @@ export default function App() {
         if (sheet.open) return
         const dialogOpen = !!(menu || addMenu || adding || editingGame || sgdbGame || linkingGame || linkReview || launcherLinkId || document.querySelector('.modal-scrim'))
         if (settingsOpen && !dialogOpen) {
-          // A focused field gives up focus first; a second Escape leaves Settings.
           if (typing) target.blur(); else closeSettings()
           return
         }
@@ -483,7 +471,6 @@ export default function App() {
 
   useEffect(() => { applyTheme(settings.theme, settings); return applyMotion(settings.motion, settings.animations) }, [settings])
   useEffect(() => {
-    // Startup update check (the backend skips it when turned off or done in the last 24 h).
     const timer = window.setTimeout(() => {
       void window.lobby.updates.autoCheck().then(info => { if (info?.available) setUpdateNotice(info) }).catch(() => undefined)
     }, 10_000)
@@ -491,7 +478,6 @@ export default function App() {
   }, [])
   const openGameData = openId ? games.find(game => game.id === openId) : undefined
   const pageOpen = !!openGameData && !settingsOpen
-  // The library is out of view while a game page or Settings is showing.
   const awayFromLibrary = pageOpen || settingsOpen || statsOpen || achOpen || setupOpen
   const libActive = !statsOpen && !achOpen && !storageOpen && !settingsOpen && !setupOpen
   const wasAway = useRef(false)
@@ -500,7 +486,6 @@ export default function App() {
       const top = savedScroll.current
       scrollRef.current.scrollTop = top
       requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = top })
-      // Closing a game page: its art shrinks back onto the poster when that is still on screen.
       const closing = closingRef.current
       closingRef.current = null
       if (closing) {
@@ -553,7 +538,6 @@ export default function App() {
     )
   }, [games, query, store, view, fuzzy, onlyInstalled])
   const railStores = useMemo(() => stores.filter(item => item === store || games.some(game => game.store === item && !game.hidden && (!onlyInstalled || isInstalled(game)))).slice(0, 8), [games, store, onlyInstalled])
-  // Sidebar counts use the same rules as the grid: hidden games apart, and the Installed filter applied.
   const counts = useMemo(() => {
     const shown = games.filter(game => !onlyInstalled || isInstalled(game))
     const visible = shown.filter(game => !game.hidden)
@@ -561,7 +545,6 @@ export default function App() {
     return { all: visible.length, favorites: visible.filter(game => game.favorite).length, hidden: shown.length - visible.length, per }
   }, [games, onlyInstalled])
   const activeLauncher = useMemo(() => { const id = filterLauncherId(store); return id ? launchers.find(item => item.id === id) : undefined }, [store, launchers])
-  // A launcher filter whose launcher was deleted goes back to all games.
   useEffect(() => { if (filterLauncherId(store) && !activeLauncher) setStore('All Games') }, [store, activeLauncher])
   const storeName = (game: Game) => displayStore(game, launchers)
   const ordered = useMemo(() => {
@@ -573,8 +556,6 @@ export default function App() {
           sortBy === 'library' ? name(a).localeCompare(name(b)) || a.title.localeCompare(b.title) : a.title.localeCompare(b.title)
     )
   }, [filtered, query, sortBy, launchers, storeTimes])
-  // Launcher, store, view or Installed/All changes: the old grid fades out, then the new games fade in.
-  // Library updates and typing in search do not animate.
   const filterKey = gridKey(view, store, onlyInstalled)
   const [shownKey, setShownKey] = useState(filterKey)
   const shownGames = useRef<Game[]>([])
@@ -848,7 +829,6 @@ export default function App() {
       <button type="button" className="update-notice-close" title="Dismiss" aria-label="Dismiss update notice" onClick={() => setUpdateNotice(null)}><X size={16} /></button>
     </div>}
     <BackloggdNotice status={backloggd.status} enabled={!setupOpen && !(settingsOpen && settingsPage === 'Accounts')} belowUpdate={!!updateNotice} onOpen={openBackloggd} />
-    {/* Bottom right, one column: unlock notices above the prompt about a game that isn't in the library (the Backloggd and update notices are top right). */}
     <div className="corner-notices">
       <UnlockNotices enabled={settings.achievementNotifications !== false} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />
       <UnknownGameNotice enabled={settings.tracking && settings.detectExternalLaunches && settings.suggestUnknownGames} scanning={scanBusy} say={notice} onAdded={result => setGames(result.games)} onScan={scan} />

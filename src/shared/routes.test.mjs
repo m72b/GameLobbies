@@ -93,7 +93,6 @@ test('launcher routes take launch options only when their launcher has a program
   const route = { sourceId: 'launcher:hub', store: 'Custom', launchTarget: 'D:\\Games\\hk.exe' }
   const hub = { id: 'hub', name: 'Hub', executable: 'D:\\Launchers\\Hub\\Hub.exe' }
   assert.deepEqual(argsSupport(route, [hub]), { ok: true, launcher: 'Hub' })
-  // Opened first, the launcher gets nothing: the options are the game's own .exe options.
   const first = { ...hub, startMode: 'openFirst' }
   assert.deepEqual(argsSupport(route, [first]), { ok: true })
   for (const launchTarget of ['D:\Games\hk.lnk', 'D:\Roms\a.chd', 'D:\Games\HK'])
@@ -104,7 +103,6 @@ test('launcher routes take launch options only when their launcher has a program
   const gone = argsSupport(route, [{ ...hub, id: 'other' }])
   assert.equal(gone.ok, false)
   assert.match(gone.reason, /deleted/)
-  // Store, Xbox and emulator routes still say where to set options, whatever launchers exist.
   assert.equal(argsSupport({ sourceId: 'steam', store: 'Steam', launchTarget: 'steam://rungameid/1' }, [hub]).ok, false)
   assert.equal(argsSupport({ sourceId: 'rom', store: 'Emulator', launchTarget: 'D:\\a.nds' }, [hub]).ok, false)
   assert.equal(argsSupport({ sourceId: 'local', store: 'Custom', launchTarget: 'C:\\G\\x.exe' }, [hub]).ok, true)

@@ -1,3 +1,5 @@
+// The Statistics view.
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Gamepad2 } from 'lucide-react'
 import type { StatsSummary, StatsTopGame } from '../shared/types'
@@ -24,7 +26,6 @@ function Empty({ title, text }: { title: string; text: string }) {
   return <div className="stats-empty"><Gamepad2 size={28} /><h3>{title}</h3><p>{text}</p></div>
 }
 
-/** Row of a bar list: name, a plain CSS bar, a count and a share. */
 function BarRow({ name, count, percent, width }: { name: string; count: string; percent: number; width: number }) {
   return <div className="stat-bar-row" role="listitem">
     <span className="stat-bar-name" title={name}>{name}</span>
@@ -79,11 +80,6 @@ function TopRow({ row, biggest, onOpen }: { row: StatsTopGame; biggest: number; 
   </div>
 }
 
-/**
- * Library statistics, shown in place of the library like Settings: a Back control and Escape
- * (handled by App) leave it. Everything is computed by the backend (`stats.summary`); this only
- * formats it.
- */
 export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpenGame(gameId: string): void; say(message: string): void }) {
   const [tab, setTab] = useState<Tab>('Overview')
   const [includeHidden, setIncludeHidden] = useState(storedHidden)
@@ -103,7 +99,7 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
 
   const toggleHidden = (value: boolean) => {
     setIncludeHidden(value)
-    try { window.localStorage.setItem(HIDDEN_KEY, value ? '1' : '0') } catch { /* not persisted */ }
+    try { window.localStorage.setItem(HIDDEN_KEY, value ? '1' : '0') } catch {  }
   }
   const moveTab = (event: React.KeyboardEvent, index: number) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0

@@ -1,3 +1,5 @@
+// The Backloggd logging card, its notices and the per-game row on the game page.
+
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { BookMarked, Check, ExternalLink, History, LogIn, ShieldCheck, TriangleAlert, X } from 'lucide-react'
 import type { BackloggdEntry, BackloggdGame, BackloggdStatus, PastSession } from '../shared/types'
@@ -8,7 +10,6 @@ import { CHECK_TEXT, STATUS_NOT_SET_TEXT, checkPageInput, entryStateText, format
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
 
-/** The Backloggd connection for the whole window (kept by App), with the calls that change it. */
 export function useBackloggd(say: (text: string) => void) {
   const [status, setStatus] = useState<BackloggdStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -27,7 +28,6 @@ export function useBackloggd(say: (text: string) => void) {
   }, [])
   return useMemo(() => ({
     status, busy,
-    /** Takes a status an API call returned (the event may not have arrived yet). */
     apply: (next: BackloggdStatus) => setStatus(next),
     connect: () => run(() => window.lobby.backloggd.connect(), 'Could not start the Backloggd sign-in'),
     cancel: () => run(() => window.lobby.backloggd.cancel(), 'Could not cancel the sign-in'),
@@ -102,7 +102,6 @@ function EntryRow({ entry, backloggd }: { entry: BackloggdEntry; backloggd: Back
   </li>
 }
 
-/** Settings → Accounts: the Backloggd card. Not a store, so it sits apart from the store accounts. */
 export function BackloggdCard({ backloggd }: { backloggd: Backloggd }) {
   const { status, busy } = backloggd
   const [confirming, setConfirming] = useState(false)
@@ -155,16 +154,9 @@ export function BackloggdCard({ backloggd }: { backloggd: Backloggd }) {
   </div>
 }
 
-/**
- * A small notice for what needs the person: the sign-in ran out, or an entry needs its game or a check.
- * Each is shown once (until dismissed or opened), never for ordinary successes. It sits below the update
- * notice, away from the toast and the unknown-game prompt.
- */
 export function BackloggdNotice({ status, enabled, belowUpdate, onOpen }: {
   status: BackloggdStatus | null
-  /** False while the card itself is on screen. */
   enabled: boolean
-  /** The update notice is showing at the top right; sit under it. */
   belowUpdate: boolean
   onOpen(): void
 }) {
@@ -193,10 +185,8 @@ export function BackloggdNotice({ status, enabled, belowUpdate, onOpen }: {
   </div>
 }
 
-/** Game page: the Backloggd page this game is logged to, with Change and "Don't log this game". Shown only when connected. */
 export function BackloggdGameRow({ gameId, title, hidden, tracked, connected, onAdded }: {
   gameId: string; title: string; hidden: boolean; tracked: boolean; connected: boolean
-  /** Past sessions were queued: the new status and how many days. */
   onAdded(status: BackloggdStatus, days: number): void
 }) {
   const [game, setGame] = useState<BackloggdGame | null>(null)
@@ -268,7 +258,6 @@ const PastRow = memo(function PastRow({ session, checked, onToggle }: { session:
   </li>
 })
 
-/** The dialog for adding a game's past play sessions to Backloggd: pick sessions, grouped by day. */
 function PastSessionsDialog({ gameId, title, onClose, onAdded }: { gameId: string; title: string; onClose(): void; onAdded(status: BackloggdStatus, days: number): void }) {
   const [sessions, setSessions] = useState<PastSession[] | null>(null)
   const [error, setError] = useState('')

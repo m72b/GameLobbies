@@ -1,29 +1,14 @@
-//! The Backloggd window (label [`LABEL`]) and the [`Host`] that drives it.
-//!
-//! Locked down like the store sign-in window, but with a persistent profile of its own
-//! (`<data dir>\backloggd-webview`, apart from the main window and the InPrivate sign-ins):
-//!
-//! - no capability names it and it is not `main`, so it can call no command and the local
-//!   protocols answer it with 403 (`lib.rs`);
-//! - top-level pages only on https `backloggd.com` / `www.backloggd.com`, checked by Tauri's
-//!   handler and by a native WebView2 one (which also cancels URIs `url` cannot parse); popups,
-//!   downloads, permission requests and external app links are refused; no browser context
-//!   menu, shortcuts, devtools window, password saving or autofill;
-//! - the title shows the host of the page. GameLobbies adds no script of its own; Tauri injects
-//!   its core scripts (the IPC bridge) into every webview, this one included, but every call
-//!   from it is refused (no capability names it, and `main_window_only` rejects it). WebView2
-//!   presents itself as it is (no changed user agent, no extra browser arguments);
-//! - shown only to sign in and when the user is needed; otherwise it is created hidden, never
-//!   focused, and closed when the job is done. Hidden, its web view stays "visible" to the page
-//!   (Tauri hides the window, not the web view, and `idle` only ever pauses `main`), so the
-//!   site's timers and transitions run normally; GameLobbies's own waits are driven from Rust
-//!   and need none of them;
-//! - at least 1200 px of content width: Backloggd's log button exists only in its desktop
-//!   layout.
-//!
-//! Scripts run with `ExecuteScript` and return their result to Rust; clicks and typing go
-//! through the DevTools protocol's `Input` domain, as ordinary input. The `Runtime` domain is
-//! never enabled.
+// The Backloggd window and the `Host` that drives it. Locked down like the store sign-in window
+// (no capability names it, so it can call no command; top-level pages only on https
+// `backloggd.com`; popups, downloads, permissions, devtools window, password saving and autofill
+// off), with a persistent profile of its own.
+// GameLobbies adds no script of its own.
+// Tauri injects its core scripts (the IPC bridge) into every webview, but calls from it are refused.
+// Automation is never disguised: WebView2 presents itself as it is (no changed user agent, no extra
+// browser arguments), the `Runtime` domain is never enabled, and clicks and typing go through the
+// DevTools `Input` domain as ordinary input. Created hidden, never focused, shown only to sign in
+// or when the user is needed; at least 1200 px wide (the log button exists only in the desktop
+// layout).
 
 use super::job::{DriveError, Host};
 use super::plan;
@@ -49,27 +34,22 @@ pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(LABEL)
 }
 
-/// Closes the window if it is open.
 pub fn close(app: &AppHandle) {
     if let Some(w) = window(app) {
         let _ = w.destroy();
     }
 }
 
-/// Shows the window and brings it forward (the user asked for it).
 pub fn present(w: &WebviewWindow) {
     let _ = w.show();
     let _ = w.unminimize();
     let _ = crate::windows::bring_to_front(w);
 }
 
-/// Whether the window shows a page of an allowed Backloggd host.
 pub fn on_allowed_host(w: &WebviewWindow) -> bool {
     w.url().is_ok_and(|url| plan::navigation_allowed(&url))
 }
 
-/// The window, created when missing (shown and focused only when `show`). The caller loads a
-/// page into it.
 pub async fn ensure(app: &AppHandle, show: bool) -> Result<WebviewWindow, &'static str> {
     if let Some(w) = window(app) {
         if show {
@@ -127,7 +107,6 @@ pub async fn ensure(app: &AppHandle, show: bool) -> Result<WebviewWindow, &'stat
     Ok(built)
 }
 
-/// Tauri's navigation guard (UI thread; never blocks).
 fn guard(app: &AppHandle, url: &Url) -> bool {
     if url.as_str() == "about:blank" {
         return lock(&app.state::<BackloggdState>().inner).blank_ok;
@@ -147,7 +126,6 @@ fn guard(app: &AppHandle, url: &Url) -> bool {
     false
 }
 
-/// Loads `url` (an allowed page) and waits until it finished loading.
 pub async fn navigate(app: &AppHandle, w: &WebviewWindow, url: &str) -> Result<(), DriveError> {
     let target = Url::parse(url).map_err(|_| DriveError::Window("not a page address"))?;
     if !plan::navigation_allowed(&target) {
@@ -171,11 +149,9 @@ pub async fn navigate(app: &AppHandle, w: &WebviewWindow, url: &str) -> Result<(
     Err(DriveError::Window("the page did not finish loading"))
 }
 
-/// The window driven by a job, cancelled when [`BackloggdState::generation`] moves on.
 pub struct WindowHost {
     pub app: AppHandle,
     pub generation: u64,
-    /// The job's days (none for the sign-in watcher, which never stores an attempt).
     pub plans: Vec<super::store::JobPlan>,
 }
 
@@ -254,7 +230,6 @@ impl Host for WindowHost {
     }
 }
 
-/// Runs one page script; its result as JSON text.
 #[cfg(windows)]
 pub async fn execute(w: &WebviewWindow, source: String) -> Result<String, DriveError> {
     use webview2_com::ExecuteScriptCompletedHandler;
@@ -284,7 +259,6 @@ pub async fn execute(w: &WebviewWindow, source: String) -> Result<String, DriveE
     }
 }
 
-/// Calls a DevTools protocol method (only `Input` methods are used).
 #[cfg(windows)]
 async fn devtools_call(
     w: &WebviewWindow,
@@ -334,7 +308,6 @@ async fn devtools_call(
     Err(DriveError::Window("the Backloggd window needs Windows"))
 }
 
-/// Locks the WebView2 instance down before any Backloggd page loads.
 #[cfg(windows)]
 async fn harden(w: &WebviewWindow) -> Result<(), &'static str> {
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -366,7 +339,6 @@ fn harden_webview2(
     // SAFETY: plain COM calls on the live controller of this window, on the UI thread.
     unsafe {
         let controller = webview.controller();
-        // The page counts as visible while the window is hidden, so it runs normally.
         controller.SetIsVisible(true).map_err(|_| OLD_RUNTIME)?;
         let core = controller.CoreWebView2().map_err(|_| OLD_RUNTIME)?;
         let core18 = core.cast::<ICoreWebView2_18>().map_err(|_| OLD_RUNTIME)?;
@@ -411,8 +383,6 @@ fn harden_webview2(
             &mut token,
         )
         .map_err(|_| OLD_RUNTIME)?;
-        // Diagnostics, as for the sign-in window: console errors and failed requests as host
-        // and path only. Best effort.
         let page_log = std::sync::Arc::new(std::sync::Mutex::new(devtools::PageLog::default()));
         for event in devtools::EVENTS {
             let Ok(receiver) = core.GetDevToolsProtocolEventReceiver(&HSTRING::from(event)) else {
@@ -463,7 +433,6 @@ async fn harden(_w: &WebviewWindow) -> Result<(), &'static str> {
     Err("the Backloggd window needs Windows")
 }
 
-/// Deletes the window's profile (sign-in, cookies, cache). False while WebView2 still holds it.
 pub fn delete_profile(app: &AppHandle) -> bool {
     if window(app).is_some() {
         return false;

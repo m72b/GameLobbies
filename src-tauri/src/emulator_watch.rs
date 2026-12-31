@@ -1,78 +1,16 @@
-//! Which library ROM game a running emulator has loaded.
-//!
-//! An emulator is one program shared by many games, so its process alone says nothing about the
-//! game (see `tracker`, "Emulator games"). This module looks at a few emulator processes, and
-//! only at them, to name the ROM game in them, so the tracker can (1) follow emulators the user
-//! opened outside GameLobbies (as `detected` sessions, with `detectExternalLaunches` on) and
-//! (2) move the session when the user switches game inside the emulator.
-//!
-//! **Which processes.** Only a configured emulator profile's executable or a known emulator's
-//! file name (`catalog::match_executable`; a name that is also an ordinary word, such as
-//! `eden.exe`, only inside an emulator library root), and only while it owns a play window; or a
-//! process GameLobbies started for a ROM route (`Tracker::watch_rom_process`; never the program
-//! of a PC game started through a custom launcher or a launch type). [`EmuProcess`] and
-//! [`Request`] can only be made here, from those checks. No other process is ever opened: anti-cheat drivers watch for handle access to games, and other programs' files are
-//! none of our business. Process memory is never read and `PROCESS_VM_READ` is never asked for:
-//! emulator internals change between versions, and reading another process's memory is what
-//! scanners flag as malware.
-//!
-//! **What a game is.** [`RomIndex`] maps the library's installed ROM routes (long-form,
-//! normalized paths) to their game: the launch target itself, the files a `.cue`/`.gdi`/`.m3u`
-//! lists (an emulator opens the `.bin`/`.chd`, not the sheet; parsed with bounded size and
-//! count, off the async threads, no lock held), the image beside a `.ccd`/`.mds`, and for folder
-//! formats (PS3, PS4, Wii U, Xbox 360 folders; `catalog::FolderFormat`) any file inside the
-//! game's folder. A path that belongs to two games is ambiguous and matches nothing. Windows
-//! names an open file by where it really is (a mapped drive as its share, a `subst` drive or a
-//! junction as its target), so each indexed folder is also stored as Windows resolves it, asked
-//! once per folder when the index is built, never per poll. The tracker rebuilds the index in the
-//! background, only when ROM routes, emulator profiles or emulator roots changed, re-reading only
-//! sheets whose size or write time changed ([`SheetCache`], [`fingerprint`]).
-//!
-//! **Evidence**, most trusted first ([`Watcher::observe`]):
-//! 1. Files the emulator has open: the handle list of that one process
-//!    (`NtQueryInformationProcess(ProcessHandleInformation)`, not the system-wide handle table),
-//!    each file handle duplicated, checked to be a disk file with `GetFileType` BEFORE it is
-//!    named (naming a pipe can block forever), then `GetFinalPathNameByHandleW`. Counts, buffers
-//!    and time are bounded, every handle is closed, and the whole inspection runs on a blocking
-//!    thread with a timeout; while a stuck inspection is still running, no other one starts.
-//!    Files on network volumes (told apart by the device, with no network round trip) are named
-//!    on a separate thread the inspection doesn't wait for past its deadline: an unresponsive
-//!    share leaves only that thread waiting, and network files are skipped until it returns.
-//!    After [`MAX_FAILED_INSPECTIONS`] unfinished inspections in a row, a detected game known only
-//!    from its files is no longer reported.
-//! 2. The command line (`ProcessCommandLineInformation`, limited query rights): it names the
-//!    first game, but goes stale when the user switches game inside the emulator.
-//! 3. RetroArch's content history, only when it was written after the process started: it says
-//!    which game was loaded last, not that it is still loaded. Written after the process
-//!    started, it is newer than the command line, so it wins over it.
-//! 4. The window title, matched conservatively against the library's ROM games of the
-//!    emulator's systems: an exact cleaned title or file stem, and exactly one game.
-//!
-//! Files and the title say what is loaded NOW; the command line and the history are claims about
-//! a moment in the past, so a present-tense answer for another game makes them stale once the
-//! switch is confirmed. While loading, emulators open many files briefly (a game list, covers),
-//! so an answer counts only when exactly one game matches, and the same answer must come in two
-//! consecutive polls before a game starts or replaces another.
-//!
-//! **When a game ends.** Some emulators read a small ROM into memory and close the file, so a
-//! vanished handle proves nothing. The identified game is kept while the window title is
-//! unchanged (numbers such as the FPS ignored, [`title_signature`]); it ends when nothing
-//! identifies a game any more AND the title changed, when another game is confirmed, or when the
-//! process exits. In an emulator the user opened, a game held only by a command line or history
-//! claim also ends when the title changes with nothing in the present naming it (an hour in a
-//! menu is not play), and that claim can't start it again; one title change within
-//! [`LOAD_GRACE_POLLS`] of the start is allowed, as emulators show the game's name once it has
-//! loaded. In a launched emulator an uncontradicted claim keeps its game until the process
-//! exits, as a launch from GameLobbies always did.
-//!
-//! **Launched processes.** A positive identification overrides the launched-game attribution for
-//! that process ([`Output::overridden`]); a launched emulator in which nothing is ever identified
-//! counts for its launched game until it exits, exactly as before. With `detectExternalLaunches`
-//! off only launched processes are looked at; another game identified there ends the launched
-//! game's session but is not tracked itself (the session policy only picks up detected games
-//! with detection on).
-//!
-//! Everything here except [`inspect`] and the Windows module is pure and unit-tested.
+// Names the library ROM game a running emulator has loaded, so the tracker can follow emulators
+// opened outside GameLobbies and move the session when the user switches game.
+// Do not widen what is inspected. Only an emulator's own process is ever looked at (a configured
+// profile's executable or a known emulator, while it owns a play window; or a process GameLobbies
+// started for a ROM route), never another process: anti-cheat drivers watch for handle access to
+// games. `EmuProcess` and `Request` can only be made from those checks. Process memory is never
+// read and `PROCESS_VM_READ` is never asked for (scanners flag it as malware).
+// Handle inspection: ask for the handle's type (`GetFileType`) BEFORE its name, since naming a pipe
+// can block forever; counts, buffers and time are bounded, every handle is closed, the work runs
+// on a blocking thread with a timeout, and network volumes are named on a separate thread.
+// Evidence, most trusted first: open files, command line, RetroArch history, window title. An
+// answer counts only when exactly one game matches and it comes in two consecutive polls. Only
+// `inspect` and the Windows module are not pure.
 
 use crate::catalog;
 use crate::tracker::{is_within, normalize_path, PathGuard};
@@ -83,36 +21,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Largest cue/gdi/m3u sheet or `retroarch.cfg` read.
 pub const MAX_SHEET_BYTES: u64 = 256 * 1024;
-/// Files one sheet may list (the rest are ignored).
 pub const MAX_SHEET_ENTRIES: usize = 64;
-/// Largest RetroArch history read.
 pub const MAX_HISTORY_BYTES: u64 = 2 * 1024 * 1024;
-/// Distinct open files kept per process.
 pub const MAX_OPEN_FILES: usize = 4096;
-/// Handles of one process looked at.
 pub const MAX_HANDLES: usize = 65_536;
-/// Command-line arguments looked at.
 pub const MAX_ARGS: usize = 64;
-/// A whole poll's inspection; past it the poll goes on without the evidence.
 pub const INSPECT_TIMEOUT: Duration = Duration::from_secs(4);
-/// Consecutive polls with the same answer before a game starts or replaces another.
 pub const CONFIRM_POLLS: u8 = 2;
-/// Shortest title key used for title matching (shorter names match too much).
 const MIN_TITLE_KEY: usize = 3;
-/// Title pieces combined at most when matching (`Castlevania - Symphony of the Night`).
 const MAX_TITLE_TOKENS: usize = 12;
 
-// ---------------------------------------------------------------------------
-// Matching
-
-/// What a piece of evidence names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Match {
     None,
     One(String),
-    /// Several games: no answer (but a claim may pick one of them).
     Many(BTreeSet<String>),
 }
 
@@ -136,26 +59,18 @@ impl Match {
 #[derive(Clone, Debug, Default)]
 struct RomGame {
     system: Option<String>,
-    /// `catalog::title_key` of the title, the file stem and (folder formats) the folder name.
     keys: Vec<String>,
 }
 
-/// The library's installed ROM games by the files an emulator opens for them.
 #[derive(Debug, Default)]
 pub struct RomIndex {
-    /// Normalized long path → games using it (two or more = ambiguous).
     files: HashMap<String, BTreeSet<String>>,
-    /// (normalized game folder, game id) of folder-format games.
     folders: Vec<(String, String)>,
     games: HashMap<String, RomGame>,
-    /// Normalized executable of each emulator profile → its systems.
     profiles: HashMap<String, Vec<String>>,
-    /// Emulator library roots (normalized): an ambiguous emulator file name counts there.
     roots: Vec<String>,
 }
 
-/// The file names a `.cue`, `.gdi` or `.m3u` sheet lists, as written (at most
-/// [`MAX_SHEET_ENTRIES`]). Other formats list nothing.
 pub fn sheet_entries(ext: &str, text: &str) -> Vec<String> {
     let lines = text
         .lines()
@@ -170,7 +85,6 @@ pub fn sheet_entries(ext: &str, text: &str) -> Vec<String> {
                 if let Some(quoted) = rest.strip_prefix('"') {
                     return quoted.split_once('"').map(|(name, _)| name.to_string());
                 }
-                // Unquoted: the name, then the file type (`BINARY`, `WAVE`, ...).
                 rest.rsplit_once(char::is_whitespace)
                     .map(|(name, _)| name.trim().to_string())
                     .or_else(|| Some(rest.to_string()))
@@ -179,7 +93,6 @@ pub fn sheet_entries(ext: &str, text: &str) -> Vec<String> {
         ".gdi" => lines
             .skip(1)
             .filter_map(|line| {
-                // `track start type sector-size file offset`; the file may be quoted.
                 let mut rest = line;
                 for _ in 0..4 {
                     rest = rest.trim_start();
@@ -205,7 +118,6 @@ pub fn sheet_entries(ext: &str, text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `name` from a sheet in folder `dir` (both normalized), as a normalized path.
 fn resolve_entry(dir: &str, name: &str) -> Option<String> {
     normalize_path(name).or_else(|| normalize_path(&format!("{dir}\\{name}")))
 }
@@ -219,19 +131,14 @@ fn parent(path: &str) -> Option<&str> {
     path.rsplit_once('\\').map(|(dir, _)| dir)
 }
 
-/// The game folder of a folder-format launch target (normalized): `...\game\PS3_GAME\USRDIR\
-/// EBOOT.BIN` → `...\game`; a Wii U `...\game\code\x.rpx` → `...\game`. `system` limits the
-/// formats tried when the route names one.
 pub fn folder_root(target: &str, system: Option<&str>) -> Option<String> {
     let systems = catalog::SYSTEMS
         .iter()
         .filter(|s| system.is_none_or(|id| s.id == id));
-    // A game folder is never a drive root.
     let usable = |root: &str| root.contains('\\') && !root.ends_with('\\');
     for s in systems {
         for format in s.folder_formats {
             if format.targets.is_empty() {
-                // Wii U: the .rpx in code\.
                 let code = parent(target).filter(|dir| dir.rsplit('\\').next() == Some("code"));
                 if let Some(root) = code.and_then(parent).filter(|r| usable(r)) {
                     if target.ends_with(".rpx") {
@@ -250,15 +157,12 @@ pub fn folder_root(target: &str, system: Option<&str>) -> Option<String> {
     None
 }
 
-/// Sheets (`.cue`, `.gdi`, `.m3u`) read by earlier index builds, by path, with the size and
-/// last write time they had: a rebuild reads only the sheets that changed.
 #[derive(Debug, Default)]
 pub struct SheetCache {
     sheets: HashMap<String, (u64, i64, Option<String>)>,
 }
 
 impl SheetCache {
-    /// A sheet's text, from the cache while its size and write time are unchanged. Blocking.
     fn read(&mut self, path: &str, used: &mut HashSet<String>) -> Option<String> {
         used.insert(path.to_string());
         let meta = std::fs::metadata(path).ok()?;
@@ -279,15 +183,11 @@ impl SheetCache {
         text
     }
 
-    /// Forgets sheets no ROM route uses any more.
     fn keep(&mut self, used: &HashSet<String>) {
         self.sheets.retain(|path, _| used.contains(path));
     }
 }
 
-/// What the ROM index is made of: installed ROM routes (with their game's title), emulator
-/// profiles and emulator roots. Equal fingerprints build equal indexes, so a library edit that
-/// touches none of these needs no rebuild.
 pub fn fingerprint(games: &[Game], profiles: &[EmulatorProfile], roots: &[String]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut parts: Vec<String> = Vec::new();
@@ -316,7 +216,6 @@ pub fn fingerprint(games: &[Game], profiles: &[EmulatorProfile], roots: &[String
 }
 
 impl RomIndex {
-    /// [`RomIndex::build_with`] without emulator roots or folder resolution (tests).
     #[cfg(test)]
     pub fn build(
         games: &[Game],
@@ -327,12 +226,6 @@ impl RomIndex {
         Self::build_with(games, profiles, &[], key, read, |_| None)
     }
 
-    /// Builds the index. `key` turns a stored path into a normalized long path (the disk is
-    /// asked only for 8.3 names); `read` returns a sheet's text (bounded) or `None`;
-    /// `canonical` gives the folder Windows resolves a normalized folder to (a mapped network
-    /// drive, a `subst` drive or a junction lead elsewhere), asked once per distinct folder, so
-    /// the open-file paths, which Windows reports resolved, match either way. `roots`: the
-    /// emulator library roots (normalized).
     pub fn build_with(
         games: &[Game],
         profiles: &[EmulatorProfile],
@@ -375,7 +268,6 @@ impl RomIndex {
                                 let Some(listed) = resolve_entry(dir, &name) else {
                                     continue;
                                 };
-                                // An .m3u lists discs that are sheets themselves (one level).
                                 let inner = catalog::extension_of(&listed).unwrap_or_default();
                                 if matches!(ext.as_str(), ".m3u" | ".m3u8")
                                     && matches!(inner.as_str(), ".cue" | ".gdi")
@@ -392,7 +284,6 @@ impl RomIndex {
                                 files.push(listed);
                             }
                         }
-                        // The image is the file beside the control file.
                         ".ccd" => {
                             let stem = &target[..target.len() - 4];
                             files.extend([format!("{stem}.img"), format!("{stem}.sub")]);
@@ -416,7 +307,6 @@ impl RomIndex {
                 }
             }
         }
-        // The same files under the folder Windows resolves each folder to.
         let mut resolved: HashMap<String, Option<String>> = HashMap::new();
         let mut resolve = |dir: &str| -> Option<String> {
             resolved
@@ -455,9 +345,6 @@ impl RomIndex {
         index
     }
 
-    /// [`RomIndex::build_with`] from the disk: long-form keys, sheets through `cache`, folders
-    /// resolved as Windows resolves open files. Blocking: call it off the async threads, with
-    /// no lock held.
     pub fn from_library(
         games: &[Game],
         profiles: &[EmulatorProfile],
@@ -477,14 +364,10 @@ impl RomIndex {
         index
     }
 
-    /// No ROM game in the library.
     pub fn is_empty(&self) -> bool {
         self.games.is_empty()
     }
 
-    /// A configured profile's executable, or a known emulator's file name (normalized `exe`).
-    /// A name that is also an ordinary word (`catalog::AMBIGUOUS_EXECUTABLES`: `eden.exe`,
-    /// `fusion.exe`, ...) counts only inside an emulator library root.
     pub fn is_emulator_program(&self, exe: &str) -> bool {
         let name = exe.rsplit('\\').next().unwrap_or(exe);
         self.profiles.contains_key(exe)
@@ -493,7 +376,6 @@ impl RomIndex {
                 && self.roots.iter().any(|root| is_within(root, exe)))
     }
 
-    /// The systems an emulator runs: its profile's, else the catalog's for its file name.
     pub fn emulator_systems(&self, exe: &str) -> Vec<String> {
         if let Some(systems) = self.profiles.get(exe).filter(|s| !s.is_empty()) {
             return systems.clone();
@@ -503,8 +385,6 @@ impl RomIndex {
             .unwrap_or_default()
     }
 
-    /// The games `paths` (normalized) belong to. `whole_folder`: a folder-format game's folder
-    /// itself counts (a command-line argument), not only files inside it (open files).
     pub fn match_paths<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -524,9 +404,6 @@ impl RomIndex {
         Match::from_set(found)
     }
 
-    /// The game the window titles of one emulator name: a title piece (or run of pieces) whose
-    /// cleaned key equals a game's title or file stem key, among the library's games of
-    /// `systems`. No systems known: no title matching.
     pub fn match_titles(&self, titles: &[String], systems: &[String]) -> Match {
         if systems.is_empty() || titles.is_empty() {
             return Match::None;
@@ -546,7 +423,6 @@ impl RomIndex {
     }
 }
 
-/// Reads a text file of at most `limit` bytes; `None` when it is missing or larger.
 pub fn read_bounded(path: &Path, limit: u64) -> Option<String> {
     use std::io::Read;
     let file = std::fs::File::open(path).ok()?;
@@ -561,22 +437,14 @@ pub fn read_bounded(path: &Path, limit: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-// ---------------------------------------------------------------------------
-// Window titles (pure)
-
-/// Separators emulators put between their name, version, renderer and the game.
 const TITLE_SEPARATORS: &[&str] = &[" || ", " | ", "|", " — ", " – ", " - ", " :: ", ": ", " · "];
 
-/// Emulator names are never a game's title (`Dolphin`, `RetroArch`, ...).
 fn is_emulator_name(key: &str) -> bool {
     catalog::EMULATORS
         .iter()
         .any(|e| catalog::alias_key(e.name) == key || catalog::alias_key(e.id) == key)
 }
 
-/// The keys a title can match: every run of consecutive pieces between separators, cleaned with
-/// `catalog::title_key` (tags in brackets dropped, letters and digits only). Short keys and
-/// emulator names are left out.
 pub fn title_keys(title: &str) -> Vec<String> {
     let mut marked = title.to_string();
     for sep in TITLE_SEPARATORS {
@@ -600,8 +468,6 @@ pub fn title_keys(title: &str) -> Vec<String> {
     keys
 }
 
-/// What must stay the same for "the title is unchanged": the titles without digits (an FPS
-/// counter, a speed percentage, a frame count), lower case, spaces collapsed.
 pub fn title_signature(titles: &[String]) -> String {
     let mut parts: Vec<String> = titles
         .iter()
@@ -619,15 +485,9 @@ pub fn title_signature(titles: &[String]) -> String {
     parts.join("\n")
 }
 
-// ---------------------------------------------------------------------------
-// Command line and RetroArch history (pure)
-
-/// Splits a Windows command line like `CommandLineToArgvW`: the program first (quoted or up to
-/// a space), then arguments with the usual backslash and quote rules.
 pub fn split_command_line(line: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut chars = line.trim_start().chars().peekable();
-    // The program name: no escapes.
     let mut program = String::new();
     if chars.peek() == Some(&'"') {
         chars.next();
@@ -669,7 +529,6 @@ pub fn split_command_line(line: &str) -> Vec<String> {
                     if slashes % 2 == 1 {
                         arg.push('"');
                     } else if quoted && chars.peek() == Some(&'"') {
-                        // `""` inside quotes is a literal quote.
                         arg.push('"');
                         chars.next();
                     } else {
@@ -692,8 +551,6 @@ pub fn split_command_line(line: &str) -> Vec<String> {
     args
 }
 
-/// The absolute paths among a command line's arguments (the program left out), normalized. An
-/// `--option=value` argument offers its value.
 pub fn command_line_paths(line: &str) -> Vec<String> {
     split_command_line(line)
         .iter()
@@ -707,9 +564,7 @@ pub fn command_line_paths(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// A content path inside an archive (`D:\roms\x.zip#x.sfc`) is the archive.
 fn strip_archive_member(path: &str) -> &str {
-    // ASCII lower case keeps every byte offset of `path` (`to_lowercase` can change lengths).
     let lower = path.to_ascii_lowercase();
     for ext in [".zip#", ".7z#", ".rar#"] {
         if let Some(at) = lower.find(ext) {
@@ -719,8 +574,6 @@ fn strip_archive_member(path: &str) -> &str {
     path
 }
 
-/// The content RetroArch loaded last: the first item of a content history playlist (JSON, or the
-/// old format of six lines per item), normalized.
 pub fn history_first_path(text: &str) -> Option<String> {
     let text = text.trim_start_matches('\u{feff}').trim_start();
     let raw = if text.starts_with('{') {
@@ -738,7 +591,6 @@ pub fn history_first_path(text: &str) -> Option<String> {
     normalize_path(strip_archive_member(&raw))
 }
 
-/// One `key = "value"` of a `retroarch.cfg`.
 fn cfg_value<'a>(cfg: &'a str, key: &str) -> Option<&'a str> {
     cfg.lines().find_map(|line| {
         let (k, v) = line.split_once('=')?;
@@ -746,9 +598,6 @@ fn cfg_value<'a>(cfg: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-/// Where RetroArch beside `exe_dir` may keep its content history: the paths `cfg` names
-/// (`content_history_path`, `playlist_directory`; `:` stands for RetroArch's folder), then the
-/// default places. The newest of those that exist is the one in use.
 pub fn history_candidates(exe_dir: &str, cfg: Option<&str>) -> Vec<String> {
     let expand = |value: &str| -> Option<String> {
         let value = value.trim();
@@ -791,22 +640,12 @@ fn is_retroarch(exe: &str) -> bool {
     exe.rsplit('\\').next() == Some("retroarch.exe")
 }
 
-// ---------------------------------------------------------------------------
-// The processes and what was found in them
-
-/// An emulator process of this poll. Only [`emulator_processes`] makes one (its fields are
-/// private), so nothing but an emulator program or a ROM-route launch can ever reach the code
-/// that reads a process's handles or command line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EmuProcess {
     pid: u32,
-    /// Normalized executable.
     exe: String,
-    /// As reported by Windows (what `seen` carries).
     path: String,
-    /// The ROM game GameLobbies launched this process for.
     launched: Option<String>,
-    /// Owns a play window this poll.
     window: bool,
 }
 
@@ -816,11 +655,6 @@ impl EmuProcess {
     }
 }
 
-/// The emulator processes among `processes`: emulator programs
-/// ([`RomIndex::is_emulator_program`]) with `detect_external` on, and the processes GameLobbies
-/// started for a ROM route (`launched`: the tracker's watched processes by game id; those
-/// started for PC games, through a custom launcher or a launch type, are never taken). Window
-/// flags are filled in later ([`set_windows`]), once the windows were listed.
 pub fn emulator_processes(
     processes: &[crate::platform::ProcessInfo],
     index: &RomIndex,
@@ -865,7 +699,6 @@ pub fn set_windows(processes: &mut [EmuProcess], with_window: &HashSet<u32>) {
     }
 }
 
-/// The titles of each process's play windows (only processes in `pids`).
 pub fn window_titles(
     windows: &[crate::platform::WindowEntry],
     pids: &HashSet<u32>,
@@ -886,67 +719,45 @@ pub fn window_titles(
     titles
 }
 
-/// What to read from one process on the blocking thread. Only [`Watcher::requests`] makes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pid: u32,
-    /// Normalized executable.
     exe: String,
     command_line: bool,
-    /// RetroArch only: the history files to look at (`Some(empty)` = find them first).
     history: Option<Vec<String>>,
 }
 
-/// RetroArch's content history as found in one poll.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HistoryRead {
-    /// The files looked at (remembered for the next polls).
     pub candidates: Vec<String>,
-    /// Last write of the newest one (ms).
     pub written: Option<i64>,
-    /// Its first item; read only when it was written after the process started.
     pub path: Option<String>,
 }
 
-/// What was read from one process.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Inspection {
-    /// Process creation time (ms): tells a reused process id apart.
     pub created: Option<i64>,
     pub command_line: Option<String>,
-    /// Normalized paths of the disk files it has open; `None` when they could not be read.
     pub open_files: Option<Vec<String>>,
     pub history: Option<HistoryRead>,
 }
 
-// ---------------------------------------------------------------------------
-// The per-process state machine (pure)
-
-/// Polls after a game started during which its window title may change once (the emulator
-/// shows the game's name once it has loaded) without ending a game held only by a claim.
 pub const LOAD_GRACE_POLLS: u8 = 12;
-/// Inspections in a row that did not finish before a detected game known only from its open
-/// files stops being reported (its files can't be checked any more).
 pub const MAX_FAILED_INSPECTIONS: u32 = 3;
 
-/// The game the command line names (unless stale) and the game the history names with the
-/// time it was written (when fresh).
 type Claims = (Option<String>, Option<(i64, String)>);
 
-/// What an answer rests on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Basis {
     #[default]
     Files,
     Title,
-    /// The command line or the history only.
     Claim,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Answer {
     Game(String, Basis),
-    /// Several games at once (a game list being read): no answer.
     Unclear,
     Nothing,
 }
@@ -956,24 +767,15 @@ struct State {
     exe: String,
     created: Option<i64>,
     launched: Option<String>,
-    /// Paths on the command line (read once per process).
     command_line: Option<Vec<String>>,
     command_line_stale: bool,
-    /// History files (RetroArch), found once.
     history_files: Option<Vec<String>>,
-    /// The history write time contradicted by a confirmed switch or ended.
     history_stale: Option<i64>,
-    /// The game being played in this process.
     current: Option<String>,
-    /// What the current game was last confirmed by.
     basis: Basis,
-    /// Polls left in which the title may change once ([`LOAD_GRACE_POLLS`]).
     load_grace: u8,
-    /// An answer waiting for its second poll.
     pending: Option<(String, u8)>,
-    /// A game was identified at some point: the launched attribution no longer applies.
     identified: bool,
-    /// Title signature when the current game was last confirmed.
     signature: String,
 }
 
@@ -986,15 +788,12 @@ impl State {
         }
     }
 
-    /// Remembers the title a game was confirmed with. A poll without a play window (an empty
-    /// signature: the window is being recreated, a launched process has none) changes nothing.
     fn confirm_title(&mut self, signature: String) {
         if !signature.is_empty() {
             self.signature = signature;
         }
     }
 
-    /// Makes the claims naming `game` stale, so they don't start it again.
     fn stale_claims(&mut self, game: &str, claims: &Claims) {
         if claims.0.as_deref() == Some(game) {
             self.command_line_stale = true;
@@ -1006,8 +805,6 @@ impl State {
         }
     }
 
-    /// Takes in one poll's answer. `claims`: the command-line and history games it was weighed
-    /// against (a confirmed switch to another game makes them stale).
     fn advance(&mut self, answer: Answer, signature: String, claims: Claims) {
         let grace = self.load_grace > 0;
         self.load_grace = self.load_grace.saturating_sub(1);
@@ -1018,9 +815,6 @@ impl State {
                     let changed = !signature.is_empty()
                         && !self.signature.is_empty()
                         && signature != self.signature;
-                    // An emulator the user opened, held only by a claim about the past: a new
-                    // title with nothing in the present naming the game means they left it (an
-                    // hour in a menu is not play). Once right after loading is allowed.
                     if self.launched.is_none() && basis == Basis::Claim && changed {
                         if grace {
                             self.load_grace = 0;
@@ -1043,7 +837,6 @@ impl State {
                     self.pending = Some((game, count));
                     return;
                 }
-                // Confirmed: claims about another game are stale from now on.
                 let (command_line, history) = &claims;
                 if command_line.as_ref().is_some_and(|c| *c != game) {
                     self.command_line_stale = true;
@@ -1065,13 +858,11 @@ impl State {
             Answer::Nothing => {
                 self.pending = None;
                 if self.current.is_some() && self.signature.is_empty() {
-                    // Confirmed before its window had a title: that first title is the one.
                     self.confirm_title(signature);
                 } else if self.current.is_some()
                     && !signature.is_empty()
                     && self.signature != signature
                 {
-                    // Nothing names a game and the window changed: the content was closed.
                     self.current = None;
                 }
             }
@@ -1079,29 +870,19 @@ impl State {
     }
 }
 
-/// What the watcher adds to a poll.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Output {
-    /// Game id → emulator executable (as reported), merged into the poll's `seen`.
     pub seen: HashMap<String, String>,
-    /// Launched processes in which a game was identified: their launched-game attribution no
-    /// longer applies.
     pub overridden: HashSet<u32>,
 }
 
-/// The emulator processes being watched, by process id. A leaf lock in the tracker.
 #[derive(Debug, Default)]
 pub struct Watcher {
     states: HashMap<u32, State>,
-    /// Inspections in a row that did not finish.
     failed: u32,
 }
 
 impl Watcher {
-    /// Drops the processes that exited (or whose id now belongs to another program), starts
-    /// watching new ones and says what to read from each process that is looked at this poll:
-    /// those with a play window, and launched ones. A process that is neither an emulator
-    /// program nor a ROM-route launch is never asked about.
     pub fn requests(&mut self, processes: &[EmuProcess], index: &RomIndex) -> Vec<Request> {
         let alive: HashMap<u32, &EmuProcess> = processes.iter().map(|p| (p.pid, p)).collect();
         self.states
@@ -1129,11 +910,6 @@ impl Watcher {
         requests
     }
 
-    /// Advances every looked-at process with what was read (`None`: the inspection did not
-    /// finish this poll, so nothing advances) and the titles of its play windows, and says
-    /// which games are being played in them. After [`MAX_FAILED_INSPECTIONS`] unfinished
-    /// inspections in a row, a detected game known only from its open files is no longer
-    /// reported (a launched one keeps counting, as it always did).
     pub fn observe(
         &mut self,
         processes: &[EmuProcess],
@@ -1155,7 +931,6 @@ impl Watcher {
             if let Some(found) = inspected.and_then(|i| i.get(&p.pid)) {
                 if let (Some(was), Some(now)) = (state.created, found.created) {
                     if was != now {
-                        // The same program started again under a reused process id.
                         *state = State::new(p);
                     }
                 }
@@ -1188,14 +963,12 @@ impl Watcher {
         out
     }
 
-    /// One poll's answer from the evidence, with the claims it was weighed against.
     fn answer(
         state: &State,
         found: &Inspection,
         titles: &[String],
         index: &RomIndex,
     ) -> (Answer, Claims) {
-        // Present tense: open files, else the window title.
         let files = found
             .open_files
             .as_ref()
@@ -1208,8 +981,6 @@ impl Watcher {
             ),
             other => (other, Basis::Files),
         };
-        // Claims about the past: the history (newer, when written after the start), else the
-        // command line, unless a confirmed switch contradicted them.
         let history = found.history.as_ref().and_then(|h| {
             let written = h.written?;
             let created = state.created?;
@@ -1246,12 +1017,6 @@ impl Watcher {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Reading the processes (blocking, Windows)
-
-/// Reads what `requests` ask for on a blocking thread, at most [`INSPECT_TIMEOUT`]. `None` when
-/// it did not finish in time or an earlier inspection is still stuck (`busy`): the poll then
-/// goes on without this evidence and nothing advances.
 pub async fn inspect(
     requests: Vec<Request>,
     busy: Arc<AtomicBool>,
@@ -1296,8 +1061,6 @@ fn modified_ms(path: &Path) -> Option<i64> {
     i64::try_from(since.as_millis()).ok()
 }
 
-/// The newest of RetroArch's history files and, when it was written after `created`, its first
-/// item.
 fn read_history(exe: &str, known: &[String], created: Option<i64>) -> HistoryRead {
     let candidates = if known.is_empty() {
         let dir = parent(exe).unwrap_or(exe);
@@ -1342,8 +1105,6 @@ fn inspect_one(request: &Request, deadline: std::time::Instant) -> Inspection {
 
 #[cfg(windows)]
 mod win {
-    //! The only code that opens an emulator process. Rights asked for: limited query (creation
-    //! time, command line), query + duplicate handles (open files). Never `PROCESS_VM_READ`.
     use super::{MAX_HANDLES, MAX_OPEN_FILES};
     use crate::tracker::normalize_path;
     use std::collections::BTreeSet;
@@ -1371,11 +1132,8 @@ mod win {
     };
     use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
-    /// Largest handle snapshot read (about 100 000 handles).
     const MAX_SNAPSHOT_BYTES: usize = 4 * 1024 * 1024;
-    /// Command lines are at most 32 767 UTF-16 units.
     const COMMAND_LINE_BYTES: usize = 70_000;
-    /// Longest path named.
     const MAX_PATH_CHARS: usize = 2048;
 
     struct Owned(HANDLE);
@@ -1395,7 +1153,6 @@ mod win {
         (!handle.is_null()).then_some(Owned(handle))
     }
 
-    /// `PROCESS_HANDLE_TABLE_ENTRY_INFO`.
     #[repr(C)]
     struct HandleEntry {
         handle_value: HANDLE,
@@ -1407,7 +1164,6 @@ mod win {
         reserved: u32,
     }
 
-    /// The head of `PROCESS_HANDLE_SNAPSHOT_INFORMATION`; the entries follow it.
     #[repr(C)]
     struct SnapshotHead {
         number_of_handles: usize,
@@ -1423,7 +1179,6 @@ mod win {
             return None;
         }
         let ticks = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
-        // 100 ns ticks since 1601 → ms since 1970.
         i64::try_from(ticks / 10_000)
             .ok()
             .map(|ms| ms - 11_644_473_600_000)
@@ -1457,11 +1212,8 @@ mod win {
         Some(String::from_utf16_lossy(chars))
     }
 
-    /// `FILE_READ_DATA`: every handle an emulator reads a ROM through has it.
     const FILE_READ_DATA: u32 = 0x1;
 
-    /// (handle, object type index, granted access) of every handle of `process`, at most
-    /// [`MAX_HANDLES`].
     fn handles(process: HANDLE) -> Option<Vec<(HANDLE, u32, u32)>> {
         let mut size = 64 * 1024;
         loop {
@@ -1477,7 +1229,6 @@ mod win {
                 )
             };
             if status == STATUS_INFO_LENGTH_MISMATCH {
-                // The table can grow between two calls: ask for some room on top.
                 let next = (needed as usize + 16 * 1024)
                     .max(size * 2)
                     .next_multiple_of(8);
@@ -1514,8 +1265,6 @@ mod win {
         }
     }
 
-    /// The object type index of files (the same in every process): found once from a file
-    /// this process opens itself. `None`: every handle is checked with `GetFileType`.
     fn file_type_index() -> Option<u32> {
         static INDEX: OnceLock<Option<u32>> = OnceLock::new();
         *INDEX.get_or_init(|| {
@@ -1529,8 +1278,6 @@ mod win {
         })
     }
 
-    /// A disk file's normalized path, or `None` for a folder or a handle whose attributes can't
-    /// be read (a folder opened only to list or enter it is not a ROM being read either).
     fn file_name_of(handle: HANDLE) -> Option<String> {
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
         if unsafe { GetFileInformationByHandle(handle, &mut info) } == 0
@@ -1557,18 +1304,14 @@ mod win {
         normalize_path(&String::from_utf16_lossy(&name[..len]))
     }
 
-    /// `FILE_FS_DEVICE_INFORMATION`.
     #[repr(C)]
     struct DeviceInformation {
         device_type: u32,
         characteristics: u32,
     }
 
-    /// `FILE_REMOTE_DEVICE`.
     const REMOTE_DEVICE: u32 = 0x10;
 
-    /// True for a file on a network volume. Asks the I/O manager for the device (what
-    /// `GetFileType` asks too), which needs no network round trip.
     fn is_remote(handle: HANDLE) -> bool {
         let mut status: IO_STATUS_BLOCK = unsafe { std::mem::zeroed() };
         let mut info = DeviceInformation {
@@ -1584,22 +1327,15 @@ mod win {
                 FileFsDeviceInformation,
             )
         };
-        // Unknown: treated as remote, so it is named off the inspection thread.
         result < 0 || info.characteristics & REMOTE_DEVICE != 0
     }
 
-    /// A handle moved to the naming thread; closed there when named.
     struct Remote(Owned);
     // SAFETY: a kernel handle is valid in every thread of the process; only one thread uses it.
     unsafe impl Send for Remote {}
 
-    /// A naming thread for network files is still waiting for an unresponsive share: until it
-    /// returns, network files are not named (local ones still are).
     static REMOTE_BUSY: AtomicBool = AtomicBool::new(false);
 
-    /// Names network files on a thread of their own, waiting at most until `deadline`. A share
-    /// that doesn't answer leaves only that thread waiting; the inspection goes on with the
-    /// local files and later inspections skip network files until the thread returns.
     fn name_remote(handles: Vec<Remote>, deadline: std::time::Instant) -> Vec<String> {
         if handles.is_empty() || REMOTE_BUSY.swap(true, Ordering::SeqCst) {
             return Vec::new();
@@ -1624,8 +1360,6 @@ mod win {
         rx.recv_timeout(wait).unwrap_or_default()
     }
 
-    /// Normalized paths of the disk files (not folders) `pid` has open. Files on network
-    /// volumes are named on a separate, bounded thread ([`name_remote`]).
     pub fn open_files(pid: u32, deadline: std::time::Instant) -> Option<Vec<String>> {
         let process = open(pid, PROCESS_QUERY_INFORMATION | PROCESS_DUP_HANDLE)?;
         let file_type = file_type_index();
@@ -1656,7 +1390,6 @@ mod win {
                 continue;
             }
             let copy = Owned(copy);
-            // Only disk files are named: asking a pipe for its name can block forever.
             if unsafe { GetFileType(copy.0) } != FILE_TYPE_DISK {
                 continue;
             }
@@ -1672,9 +1405,6 @@ mod win {
         Some(found.into_iter().collect())
     }
 
-    /// The folder Windows resolves `dir` (normalized) to: through a mapped network drive, a
-    /// `subst` drive or a junction, as `GetFinalPathNameByHandleW` reports open files. Opens the
-    /// folder once (no file is read). `None` when it can't be opened.
     pub fn canonical_folder(dir: &str) -> Option<String> {
         let wide: Vec<u16> = dir.encode_utf16().chain(std::iter::once(0)).collect();
         let handle = unsafe {
@@ -1716,4 +1446,5 @@ mod win {
 }
 
 #[cfg(test)]
+#[path = "emulator_watch.tests.rs"]
 mod tests;

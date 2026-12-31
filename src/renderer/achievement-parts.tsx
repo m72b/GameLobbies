@@ -1,3 +1,5 @@
+// Small parts shared by the achievements views: error text, icons and the game thumbnail.
+
 import { useState } from 'react'
 import { EyeOff, Flame, Trophy } from 'lucide-react'
 import { ProviderIcon } from './store-icons'

@@ -1,3 +1,5 @@
+// Assigning a game to a custom launcher and the "waiting for the launcher" dialogs.
+
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Link2, X } from 'lucide-react'
 import { LauncherIcon } from './launcher-icon'
@@ -15,11 +17,6 @@ function useAssignments(game: Game, launchers: CustomLauncher[], libraryVersion 
   return options
 }
 
-/**
- * The game page's LAUNCHERS block: the custom launchers this game shows under (the ones linked on
- * the game page can be removed here), and "Link to launcher…", which opens {@link LinkLauncherDialog}.
- * Launch options for a launcher route are set later with the route's own Launch options control.
- */
 export function LauncherBlock({ game, launchers, libraryVersion, onOpenLink, onUnassign }: {
   game: Game
   launchers: CustomLauncher[]
@@ -57,17 +54,9 @@ export function LauncherBlock({ game, launchers, libraryVersion, onOpenLink, onU
   </div>
 }
 
-/**
- * "Link to launcher": every custom launcher, and one click links the game to it. Only ids go to
- * Rust (`launchers.link`): it picks the target from the game's own routes and asks in a native
- * dialog only when the launcher's command wasn't confirmed on this PC yet. Launchers that can't
- * take the game are shown disabled with the reason; linked ones can be unlinked. When the game
- * offers the launcher several targets, "Choose which file…" picks one (`launchers.assign`).
- */
 export function LinkLauncherDialog({ game, launchers, onGames, onClose }: {
   game: Game
   launchers: CustomLauncher[]
-  /** The library after a change. */
   onGames(games: Game[]): void
   onClose(): void
 }) {
@@ -149,12 +138,6 @@ export function LinkLauncherDialog({ game, launchers, onGames, onClose }: {
 
 export interface WaitingLaunch { game: Game; pendingId: string; launcherName: string }
 
-/**
- * "Waiting for <launcher>": an "open first" launcher's program was started on its own (no
- * arguments). Continue confirms the pending launch: Rust then starts the game directly from its own
- * file, checked again; the renderer sends only the game and pending ids. The launcher's process is
- * watched to show when it is open.
- */
 export function LauncherWaitDialog({ wait, onClose, onStarted }: { wait: WaitingLaunch; onClose(): void; onStarted(): void }) {
   const [running, setRunning] = useState(false)
   const [expired, setExpired] = useState(false)

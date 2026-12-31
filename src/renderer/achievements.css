@@ -130,8 +130,6 @@ a.ach-dash-open:hover,button.ach-dash-open:hover{background:color-mix(in srgb,va
 .ach-recent-detail{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:640px){.ach-dash-open{grid-template-columns:40px minmax(0,1fr)}.ach-dash-side{grid-column:2;align-items:flex-start;text-align:left}}
 
-/* Bottom right, one column (App.tsx): unlock cards above the unknown game prompt, both clear of the
-   toasts at the bottom (24px) and, capped in height, of the Backloggd and update notices at the top right. */
 .corner-notices{position:fixed;z-index:57;right:24px;bottom:84px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:8px;max-height:calc(100vh - var(--bar-h) - 240px);overflow:hidden;pointer-events:none}
 .corner-notices:empty{display:none}
 .corner-notices .unknown-notice{position:static;pointer-events:auto;flex:none}

@@ -1,12 +1,6 @@
-//! Battle.net account (cookie session from the sign-in window): the games of the account,
-//! from the endpoints Blizzard's own account pages use (unofficial; they may change):
-//!
-//! - `https://account.battle.net/api/games-and-subs`: `gameAccounts` (the probe, too);
-//! - `https://account.battle.net/api/classic-games`: `classicGames`.
-//!
-//! Battle.net gives no playtime. A game is matched by its English name to a fixed table of
-//! Battle.net app codes (`battlenet://<code>`); an unknown game is listed as owned with no way
-//! to start it, never with a guessed link.
+// Battle.net account games from Blizzard's own (unofficial, may change) account endpoints.
+// A game is matched to a fixed table of app codes by its English name; an unknown game is listed as
+// owned with no link, never with a guessed one.
 
 use super::apply::{FetchOutcome, OwnedGame};
 use super::http::{clean_name, FetchError, StoreHttp, MAX_GAMES};
@@ -19,8 +13,6 @@ pub const API_HOSTS: &[&str] = &["account.battle.net"];
 pub const COOKIE_DOMAINS: &[&str] = &["battle.net"];
 pub const START_URL: &str = "https://account.battle.net/overview";
 
-/// Battle.net app codes by game name ([`crate::catalog::title_key`] of the English name). Only
-/// codes the Battle.net app is known to accept in `battlenet://<code>`.
 const CODES: &[(&str, &str)] = &[
     ("World of Warcraft", "WoW"),
     ("Diablo III", "D3"),
@@ -42,7 +34,6 @@ const CODES: &[(&str, &str)] = &[
     ("Blizzard Arcade Collection", "RTRO"),
 ];
 
-/// Whether the sign-in window reached the signed-in account overview.
 pub fn signed_in_page(url: &Url) -> bool {
     url.scheme() == "https"
         && url.host_str() == Some("account.battle.net")
@@ -57,7 +48,6 @@ fn code_for(name: &str) -> Option<&'static str> {
         .map(|(_, code)| *code)
 }
 
-/// The store id of a game: its app code, or `title-<slug>` for a game without a known code.
 fn store_id(name: &str) -> Option<(String, Option<String>)> {
     if let Some(code) = code_for(name) {
         return Some((code.to_string(), Some(format!("battlenet://{code}"))));
@@ -103,7 +93,6 @@ fn games_of(list: &[Value], out: &mut HashMap<String, OwnedGame>) {
     }
 }
 
-/// `games-and-subs`: the game accounts (an error when the list is missing: not signed in).
 pub fn parse_games_and_subs(body: &[u8]) -> Result<Vec<Value>, FetchError> {
     let value: Value = serde_json::from_slice(body)
         .map_err(|_| FetchError::Invalid("it is not the expected JSON."))?;
@@ -114,7 +103,6 @@ pub fn parse_games_and_subs(body: &[u8]) -> Result<Vec<Value>, FetchError> {
         .ok_or(FetchError::Rejected)
 }
 
-/// The BattleTag `games-and-subs` reports, if it does (`battleTag` / `battletag`).
 pub fn parse_battletag(body: &[u8]) -> Option<String> {
     let value: Value = serde_json::from_slice(body).ok()?;
     ["battleTag", "battletag", "BattleTag"]
@@ -123,7 +111,6 @@ pub fn parse_battletag(body: &[u8]) -> Option<String> {
         .and_then(super::http::display_name)
 }
 
-/// `classic-games`: the classic games (missing list: none).
 pub fn parse_classic(body: &[u8]) -> Result<Vec<Value>, FetchError> {
     let value: Value = serde_json::from_slice(body)
         .map_err(|_| FetchError::Invalid("it is not the expected JSON."))?;
@@ -151,7 +138,6 @@ pub fn outcome(accounts: &[Value], classic: Option<&[Value]>) -> FetchOutcome {
     }
 }
 
-/// Checks that the session works; the BattleTag when the store gives it.
 pub async fn probe(http: &StoreHttp) -> Result<Option<String>, FetchError> {
     let url = Url::parse("https://account.battle.net/api/games-and-subs").expect("valid URL");
     let body = http.get(url).await?;
@@ -174,82 +160,5 @@ pub async fn fetch(http: &StoreHttp) -> Result<FetchOutcome, FetchError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn games_get_a_known_code_or_no_link() {
-        let accounts = parse_games_and_subs(
-            br#"{"gameAccounts":[
-                {"titleId":5730135,"localizedGameName":"World of Warcraft","gameAccountStatus":"Good"},
-                {"localizedGameName":"DIABLO III"},
-                {"localizedGameName":"Overwatch 2"},
-                {"localizedGameName":"Some New Game!"},
-                {"localizedGameName":"   "},
-                {"localizedGameName":42},
-                {"titleId":1}
-            ]}"#,
-        )
-        .unwrap();
-        let classic =
-            parse_classic(br#"{"classicGames":[{"localizedGameName":"Warcraft III: Reforged"}]}"#)
-                .unwrap();
-        let out = outcome(&accounts, Some(&classic));
-        assert!(out.complete);
-        let by_id: HashMap<&str, &OwnedGame> =
-            out.games.iter().map(|g| (g.store_id.as_str(), g)).collect();
-        assert_eq!(by_id["WoW"].launch.as_deref(), Some("battlenet://WoW"));
-        assert_eq!(by_id["Pro"].title, "Overwatch 2");
-        assert!(by_id.contains_key("W3"));
-        let new = by_id["title-some-new-game"];
-        assert_eq!(
-            new.launch.as_deref(),
-            Some("owned-only:battlenet:title-some-new-game")
-        );
-        assert_eq!(out.games.len(), 5, "{:?}", by_id.keys());
-        for game in &out.games {
-            let link = game.launch.as_deref().unwrap();
-            if link.starts_with("battlenet://") {
-                assert_eq!(crate::launch::validate_launch_uri(link).unwrap(), link);
-                assert!(crate::validation::renderer_link_ok(link), "{link}");
-            } else {
-                assert!(crate::launch::is_owned_only(link));
-                assert!(crate::launch::validate_launch_uri(link).is_err());
-            }
-        }
-        // Without the classic list the result is not complete (nothing is removed).
-        assert!(!outcome(&accounts, None).complete);
-    }
-
-    #[test]
-    fn the_battletag_is_shown_when_present_and_plain() {
-        assert_eq!(
-            parse_battletag(br#"{"battleTag":"Hero#1234","gameAccounts":[]}"#),
-            Some("Hero#1234".into())
-        );
-        assert_eq!(parse_battletag(br#"{"gameAccounts":[]}"#), None);
-        assert_eq!(parse_battletag(br#"{"battleTag":"<script>"}"#), None);
-        assert_eq!(parse_battletag(b"nope"), None);
-    }
-
-    #[test]
-    fn hostile_or_signed_out_answers_are_errors() {
-        assert_eq!(
-            parse_games_and_subs(br#"{"error":"unauthorized"}"#),
-            Err(FetchError::Rejected)
-        );
-        assert!(matches!(
-            parse_games_and_subs(b"<html>login</html>"),
-            Err(FetchError::Invalid(_))
-        ));
-        assert!(parse_classic(b"{}").unwrap().is_empty());
-        let page = |u: &str| signed_in_page(&Url::parse(u).unwrap());
-        assert!(page("https://account.battle.net/overview"));
-        assert!(!page("https://account.battle.net/login/en/"));
-        assert!(!page("https://eu.battle.net/overview"));
-        for (_, code) in CODES {
-            let link = format!("battlenet://{code}");
-            assert!(crate::validation::renderer_link_ok(&link), "{link}");
-        }
-    }
-}
+#[path = "battlenet.tests.rs"]
+mod tests;

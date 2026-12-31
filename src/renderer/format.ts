@@ -1,3 +1,5 @@
+// Formatting of playtime totals, session lengths and the live clock.
+
 import { useEffect, useState } from 'react'
 
 export function useNow(active: boolean): number {
@@ -11,7 +13,6 @@ export function useNow(active: boolean): number {
   return now
 }
 
-/** Totals: "45 min", "12.5 hrs", "1 hr". */
 export function formatTotal(seconds: number): string {
   if (!seconds || seconds < 1) return '0 min'
   if (seconds < 60) return '<1 min'
@@ -20,7 +21,6 @@ export function formatTotal(seconds: number): string {
   return (Number.isInteger(hours) ? String(hours) : hours.toFixed(1)) + (hours === 1 ? ' hr' : ' hrs')
 }
 
-/** Session lengths: "40 sec", "45 min", "1h 12m". */
 export function formatSession(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds))
   if (total < 60) return total + ' sec'
@@ -29,7 +29,6 @@ export function formatSession(seconds: number): string {
   return Math.floor(total / 3600) + 'h ' + minutes + 'm'
 }
 
-/** Live clock: "0:12:34", "1:02:33". */
 export function formatClock(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds))
   const pad = (value: number) => String(value).padStart(2, '0')

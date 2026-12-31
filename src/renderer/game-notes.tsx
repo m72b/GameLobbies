@@ -1,3 +1,5 @@
+// Score, notes, memories and controller details on the game page.
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Star, Trash2 } from 'lucide-react'
 import { coverUrl } from './lobby-api'
@@ -35,7 +37,6 @@ export function useGameNotes(gameId: string) {
   return { data, setData, loaded }
 }
 
-/** Five stars in half steps. Each half of a star is its own button; clicking the current value clears it. */
 function StarPicker({ value, onChange, disabled }: { value: number | null; onChange(next: number | null): void; disabled?: boolean }) {
   const [hover, setHover] = useState<number | null>(null)
   const shown = hover ?? value ?? 0
@@ -55,7 +56,6 @@ function StarPicker({ value, onChange, disabled }: { value: number | null; onCha
   </div>
 }
 
-/** Side column block: the user's own score, kept apart from the IGDB ratings. */
 export function YourScore({ gameId }: { gameId: string }) {
   const { data, setData, loaded } = useGameNotes(gameId)
   const [error, setError] = useState('')
@@ -76,7 +76,6 @@ export function YourScore({ gameId }: { gameId: string }) {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-/** `sets`: the achievements of each provider; one of another Steam account on this PC says so. */
 export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[] }) {
   const { data, setData, loaded } = useGameNotes(gameId)
   const [text, setText] = useState('')
@@ -97,7 +96,6 @@ export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shot
   }, [])
 
   useEffect(() => { if (loaded) { setText(data.notes); dirty.current = false; setState('idle'); setError('') } }, [gameId, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Leaving the game (or the page) saves what is pending.
   useEffect(() => () => {
     window.clearTimeout(timer.current)
     if (dirty.current) void window.lobby.notes.setText(latest.current.gameId, latest.current.text).catch(() => {})
@@ -140,7 +138,6 @@ function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; m
   const [viewer, setViewer] = useState<string | null>(null)
   useEffect(() => { setEditing(null); setError(''); setFilter('all'); setAllDays(false); setOpenParts(new Set()); setViewer(null) }, [gameId])
 
-  // Written memories plus achievements and screenshots, worked out again whenever any of them changes.
   const merged = useMemo(() => mergeAchievementSets(sets), [sets])
   const named = useMemo(() => sets.some(set => set.provider !== 'steam' && set.achievements.some(item => item.unlocked)) || sets.filter(set => set.achievements.some(item => item.unlocked)).length > 1, [sets])
   const timeline = useMemo(() => buildTimeline(memories, shots, merged), [memories, shots, merged])
@@ -159,7 +156,6 @@ function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; m
     setEditing(memory ? memory.id : 'new')
     setDate(memory?.date ?? todayIso()); setDateTouched(false); setText(memory?.text ?? ''); setShotId(memory?.screenshotId ?? ''); setError('')
   }
-  // A screenshot picked for a new memory sets its date to the day the picture was taken, unless the date was already chosen.
   const pickShot = (id: string) => {
     setShotId(id)
     const shot = shots.find(item => item.id === id)

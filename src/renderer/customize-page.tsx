@@ -1,3 +1,5 @@
+// The game page's Customize panel: logo layout, hero and logo choices.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ImagePlus, RotateCcw, Search, X } from 'lucide-react'
 import { coverUrl } from './lobby-api'
@@ -20,10 +22,6 @@ const positionLabels: Record<LogoPosition, string> = {
 }
 const SAVE_DELAY = 350
 
-/**
- * Local (instant) logo layout for the live preview, with debounced saving to the backend.
- * `custom` is the last saved value; it is adopted only while no local edit is waiting to be saved.
- */
 export function useLogoLayout(gameId: string, custom: GamePageCustom) {
   const [layout, setLayout] = useState<LogoLayout>({ position: custom.logoPosition, scale: custom.logoScale })
   const pending = useRef<LogoLayout | null>(null)
@@ -69,7 +67,6 @@ function ArtTile({ item, label, animated, disabled, onApply }: { item: SteamGrid
   </button>
 }
 
-/** Free Wikimedia Commons images for the game, each with its credit; choosing one replaces the current one. */
 function WikiTiles({ images, kind, busy, onUse }: { images: WikiImage[]; kind: 'logo' | 'cover'; busy: boolean; onUse(image: WikiImage): void }) {
   if (images.length === 0) return null
   return <div className="cz-wiki">
@@ -141,7 +138,6 @@ function ArtSection({ kind, gameId, title, currentSrc, hasCustom, settingsKey, a
 
 type Tab = 'hero' | 'logo' | 'cover' | 'layout'
 
-/** Free Commons covers for the library poster (only shown when the lookup found any). */
 function CoverSection({ gameId, covers }: { gameId: string; covers: WikiImage[] }) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -160,9 +156,7 @@ function CoverSection({ gameId, covers }: { gameId: string; covers: WikiImage[] 
 
 export function CustomizePanel({ game, custom, heroSrc, logoSrc, layout, onLayout, onClose, sgdbSettingsKey = '', animated = false, wiki }: {
   game: { id: string; title: string }
-  /** The game's Wikimedia lookup: free logos and covers offered as candidates. */
   wiki?: WikiView
-  /** The SteamGridDB filters in effect (keys the session cache of picker pages). */
   sgdbSettingsKey?: string
   animated?: boolean
   custom: GamePageCustom
@@ -177,7 +171,6 @@ export function CustomizePanel({ game, custom, heroSrc, logoSrc, layout, onLayou
 
   useEffect(() => {
     panelRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
-    // Capture phase so the page-level Escape (back to library) does not also fire.
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopImmediatePropagation(); event.preventDefault()

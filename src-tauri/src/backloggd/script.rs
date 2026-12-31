@@ -1,6 +1,6 @@
-//! The page script ([`PAGE_JS`]) and its results. The script runs in Backloggd's page, which
-//! can change anything it sees, so every result is untrusted input: size-capped, parsed into
-//! fixed shapes with no unknown fields, and range-checked here before anything uses it.
+// The page script ([`PAGE_JS`]) and its results. The script runs in Backloggd's page, which
+// can change anything it sees, so every result is untrusted input: size-capped, parsed into
+// fixed shapes with no unknown fields, and range-checked here before anything uses it.
 
 use super::plan::{self, Consent, PageFacts, StartBox, StatusControls};
 use serde::de::DeserializeOwned;
@@ -8,10 +8,8 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 pub const PAGE_JS: &str = include_str!("page.js");
-/// Results larger than this are refused unread.
 pub const MAX_RESULT_BYTES: usize = 64 * 1024;
 
-/// The operations of the page script.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
     Probe,
@@ -41,7 +39,6 @@ impl Op {
     }
 }
 
-/// The script for one operation: the file applied to JSON-encoded arguments only.
 pub fn build(op: Op, arg: &serde_json::Value) -> String {
     let op = serde_json::to_string(op.name()).expect("a string encodes");
     let arg = serde_json::to_string(arg).expect("a JSON value encodes");
@@ -50,14 +47,10 @@ pub fn build(op: Op, arg: &serde_json::Value) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScriptError {
-    /// Too large, not JSON, not the expected shape, or out of range.
     Invalid(&'static str),
-    /// The script itself reported an error.
     Failed,
 }
 
-/// Parses a result into `T`: at most [`MAX_RESULT_BYTES`], a JSON object, not the script's
-/// own error report.
 pub fn parse<T: DeserializeOwned>(json: &str) -> Result<T, ScriptError> {
     if json.len() > MAX_RESULT_BYTES {
         return Err(ScriptError::Invalid("too large"));
@@ -94,7 +87,6 @@ pub struct Probe {
     ready: String,
 }
 
-/// The facts of a probe, plus the page's visibility and load state (for the log).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProbeResult {
     pub facts: PageFacts,
@@ -152,15 +144,12 @@ struct RawRect {
     by: Option<Vec<String>>,
 }
 
-/// Where to click an element: its centre, in CSS pixels of the viewport.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point {
     pub x: f64,
     pub y: f64,
 }
 
-/// Why an element can't be clicked, for the log: `missing`, `hidden`, `outside` the window, or
-/// `covered` with the structure (tag, id, classes; never text) of what lies on top.
 pub fn rect_reason(json: &str) -> Result<Option<String>, ScriptError> {
     let r: RawRect = parse(json)?;
     if r.found {
@@ -185,8 +174,6 @@ pub fn rect_reason(json: &str) -> Result<Option<String>, ScriptError> {
     }))
 }
 
-/// `None` when the element is not there. A point outside the viewport, a non-finite number
-/// or an empty element is refused.
 pub fn rect(json: &str) -> Result<Option<Point>, ScriptError> {
     let r: RawRect = parse(json)?;
     if !r.found {
@@ -221,7 +208,6 @@ struct RawGame {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GamePage {
     pub log_button: bool,
-    /// Slugs of the base game the page links to (editions, merged games).
     pub base_slugs: Vec<String>,
 }
 
@@ -247,7 +233,6 @@ pub fn game(json: &str) -> Result<GamePage, ScriptError> {
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 struct RawStatus {
-    /// All of the editor's own status switches were found.
     known: bool,
     counts: BTreeMap<String, u32>,
     active: Vec<String>,
@@ -265,7 +250,6 @@ struct RawEditor {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Editor {
     pub open: bool,
-    /// The editor's contents are there, not only its frame.
     pub filled: bool,
     pub started_on_empty: bool,
     pub status: StatusControls,
@@ -311,12 +295,9 @@ pub fn editor(json: &str) -> Result<Editor, ScriptError> {
 #[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Calendar {
-    /// The days of the month shown that have an entry.
     pub entry_days: Vec<String>,
     pub ready: bool,
-    /// `YYYY-MM` of the month shown, when it can be told.
     pub month: Option<String>,
-    /// Some day of the month shown has an entry.
     pub any_entry: bool,
     pub target: bool,
     pub target_entry: bool,
@@ -369,7 +350,6 @@ struct RawDialog {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dialog {
     pub open: bool,
-    /// The day's time in minutes; `None` when the fields hold something else than digits.
     pub total: Option<i64>,
     pub start: StartBox,
     pub loads: u32,
@@ -432,13 +412,11 @@ fn token_ok(raw: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
-/// The editor's controls as log lines (`tag#id.class.class [attr attr]`): structure only.
 pub fn structure(json: &str) -> Result<Vec<String>, ScriptError> {
     let s: RawStructure = parse(json)?;
     if s.items.len() > 60 {
         return Err(ScriptError::Invalid("too many controls"));
     }
-    // What could later prove that a log exists: yes/no only.
     let mut lines = vec![format!(
         "form: hidden _method input {}, action ends in an id {}, delete control {}",
         yes(s.form.method),

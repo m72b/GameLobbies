@@ -1,38 +1,25 @@
-//! Built-in data for local game and emulator support (pure, no I/O).
-//!
-//! - [`SYSTEMS`]: every supported system with its folder-name aliases and file formats.
-//!   Aliases are matched case-, space- and punctuation-insensitively ([`alias_key`]), so
-//!   `Sony 3`, `PlayStation 3`, `ps-3` and `PS3` all mean the PS3.
-//! - [`EMULATORS`]: known emulator executables, the systems they run and an editable default
-//!   argument template (see `launch::build_emulator_argv` for the template rules).
-//! - Title helpers: [`clean_title`] strips region/revision/dump tags, [`disc_info`] finds
-//!   `(Disc N)` markers, [`switch_extra_content`] recognises Switch updates and DLC.
+// Built-in data for local game and emulator support (pure, no I/O): systems with folder-name
+// aliases and formats, known emulators with default argument templates, and title helpers.
+// Aliases match case-, space- and punctuation-insensitively (`alias_key`).
 
 use regex::Regex;
 use serde::Serialize;
 use std::sync::LazyLock;
 
-/// One system. `extensions` are lower-case with a leading dot.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct System {
     pub id: &'static str,
     pub name: &'static str,
-    /// Folder names that mean this system (matched with [`alias_key`]).
     pub aliases: &'static [&'static str],
-    /// File formats collected for this system. Empty for `pc` (folders, not files).
     pub extensions: &'static [&'static str],
-    /// Folder-based game formats this system recognises (see [`FolderFormat`]).
     #[serde(skip)]
     pub folder_formats: &'static [FolderFormat],
 }
 
-/// A game stored as a folder rather than a file. The folder is one game when one of
-/// `markers` (paths relative to it, case-insensitive) exists; it launches `target`.
 #[derive(Debug, Clone, Copy)]
 pub struct FolderFormat {
     pub markers: &'static [&'static str],
-    /// Relative path of the file to launch: the first of these that exists.
     pub targets: &'static [&'static str],
 }
 
@@ -304,7 +291,6 @@ pub static SYSTEMS: &[System] = &[
     },
 ];
 
-/// Lower-case letters and digits only: `"Sony 3"` → `"sony3"`, `"Wii-U"` → `"wiiu"`.
 pub fn alias_key(name: &str) -> String {
     name.chars()
         .filter(|c| c.is_alphanumeric())
@@ -320,7 +306,6 @@ pub fn is_system_id(id: &str) -> bool {
     system(id).is_some()
 }
 
-/// The system a folder name stands for, if any (`"Sony 3"` → PS3).
 pub fn system_for_folder(name: &str) -> Option<&'static System> {
     let key = alias_key(name);
     if key.is_empty() {
@@ -331,7 +316,6 @@ pub fn system_for_folder(name: &str) -> Option<&'static System> {
         .find(|s| s.aliases.iter().any(|alias| alias_key(alias) == key))
 }
 
-/// Lower-case extension with a leading dot (`"Game.ISO"` → `".iso"`).
 pub fn extension_of(file_name: &str) -> Option<String> {
     let (_, ext) = file_name.rsplit_once('.')?;
     (!ext.is_empty() && ext.len() <= 16).then(|| format!(".{}", ext.to_lowercase()))
@@ -344,10 +328,8 @@ pub fn systems_for_extension(ext: &str) -> Vec<&'static System> {
         .collect()
 }
 
-/// Formats that only list other files (their referenced files are part of the same game).
 pub const INDEX_FORMATS: &[&str] = &[".m3u", ".cue", ".gdi", ".ccd", ".mds"];
 
-/// Files that are never games and are skipped silently (saves, art, notes, checksums).
 pub const IGNORED_EXTENSIONS: &[&str] = &[
     ".txt", ".nfo", ".diz", ".md", ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp",
     ".sav", ".srm", ".state", ".sfv", ".md5", ".sha1", ".crc", ".xml", ".json", ".ini", ".cfg",
@@ -355,44 +337,26 @@ pub const IGNORED_EXTENSIONS: &[&str] = &[
     ".dll", ".exe",
 ];
 
-// ---------------------------------------------------------------------------
-// Known emulators
-
-/// A known emulator. `executables` are lower-case file names matched exactly; `prefixes`
-/// match any `<prefix>*.exe` that isn't a helper (see [`HELPER_EXE_WORDS`]).
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KnownEmulator {
     pub id: &'static str,
     pub name: &'static str,
-    /// Lower-case executable file names, preferred first (a GUI build before a `nogui` one).
     pub executables: &'static [&'static str],
-    /// Lower-case file name prefixes (`desmume` matches `desmume_x432r_x64.exe`).
     pub prefixes: &'static [&'static str],
-    /// Systems in preference order relative to other emulators: see [`preference`].
     pub systems: &'static [&'static str],
-    /// Default argument template (`{rom}`, `{romdir}`, `{romname}`); editable per profile.
     pub default_args: &'static str,
-    /// The default template can't be trusted as is: such a profile is never picked
-    /// automatically and won't launch until its arguments are changed (see
-    /// `emulators::needs_configuration`).
     pub needs_configuration: bool,
     pub note: &'static str,
 }
 
-/// RetroArch's template placeholder that must be replaced with a real core.
 pub const RETROARCH_CORE_PLACEHOLDER: &str = "CORE_NAME";
 
-/// Words that mark an executable as a helper, never the emulator itself (prefix matches only;
-/// exact names are listed explicitly).
 pub const HELPER_EXE_WORDS: &[&str] = &[
     "update", "uninst", "unins", "setup", "install", "room", "cli", "cmd", "tool", "launcher",
     "helper", "crash", "debug", "server", "nogui", "headless", "manager",
 ];
 
-/// Folder names an emulator scan never enters: emulator data (virtual consoles' drives,
-/// shader and save data, cores, assets, ...) that can hold tens of thousands of files and
-/// never contains another emulator's executable. Lower-case.
 pub const HEAVY_EMULATOR_DIRS: &[&str] = &[
     "dev_hdd0",
     "dev_hdd1",
@@ -458,7 +422,6 @@ pub const HEAVY_EMULATOR_DIRS: &[&str] = &[
     "node_modules",
 ];
 
-/// File names skipped everywhere (Windows folder metadata).
 pub const SKIPPED_FILE_NAMES: &[&str] = &["desktop.ini", "thumbs.db"];
 
 macro_rules! emu {
@@ -477,9 +440,6 @@ macro_rules! emu {
     };
 }
 
-/// Catalog order is also the default-emulator preference within a system (see
-/// [`preference`]): dedicated emulators first, multi-system ones (BizHawk, Mednafen) after,
-/// RetroArch last.
 pub static EMULATORS: &[KnownEmulator] = &[
     emu!("dolphin", "Dolphin", ["dolphin.exe"], [], ["gc", "wii"], "-b -e {rom}", false,
         "GameCube and Wii."),
@@ -563,8 +523,6 @@ pub static EMULATORS: &[KnownEmulator] = &[
         "Needs a core: replace CORE_NAME in the arguments (e.g. snes9x, mgba, swanstation)."),
 ];
 
-/// The known emulator an executable file name belongs to (`"Dolphin.exe"` → Dolphin), and
-/// the index of the matched name in its `executables` (prefix matches rank after them).
 pub fn match_executable(file_name: &str) -> Option<(&'static KnownEmulator, usize)> {
     let lower = file_name.to_lowercase();
     if let Some((known, index)) = EMULATORS.iter().find_map(|e| {
@@ -585,11 +543,6 @@ pub fn match_executable(file_name: &str) -> Option<(&'static KnownEmulator, usiz
         .map(|e| (e, e.executables.len()))
 }
 
-/// Emulator file names that are ordinary words or plausible names of other programs (`eden`,
-/// `fusion`, `orchid`, ...). Process tracking treats them as an emulator only when a configured
-/// profile or an emulator library root vouches for them (see `tracker::Targets::is_emulator`,
-/// `emulator_watch`); scans that already know they are in an emulator folder may still use
-/// [`match_executable`].
 pub const AMBIGUOUS_EXECUTABLES: &[&str] = &[
     "fusion.exe",
     "eden.exe",
@@ -603,20 +556,16 @@ pub const AMBIGUOUS_EXECUTABLES: &[&str] = &[
     "redream.exe",
 ];
 
-/// True for an emulator file name that alone does not prove an emulator (see
-/// [`AMBIGUOUS_EXECUTABLES`]).
 pub fn is_ambiguous_executable(file_name: &str) -> bool {
     AMBIGUOUS_EXECUTABLES.contains(&file_name.to_lowercase().as_str())
 }
 
-/// A known emulator by its file name alone: [`match_executable`] without the ambiguous names.
 pub fn match_distinctive_executable(file_name: &str) -> Option<&'static KnownEmulator> {
     (!is_ambiguous_executable(file_name))
         .then(|| emulator_for_executable(file_name))
         .flatten()
 }
 
-/// The known emulator an executable file name belongs to (`"Dolphin.exe"` → Dolphin).
 pub fn emulator_for_executable(file_name: &str) -> Option<&'static KnownEmulator> {
     match_executable(file_name).map(|(known, _)| known)
 }
@@ -625,8 +574,6 @@ pub fn known_emulator(id: &str) -> Option<&'static KnownEmulator> {
     EMULATORS.iter().find(|e| e.id == id)
 }
 
-/// Ranking used to pick a system's default emulator: dedicated emulators first, in catalog
-/// order; RetroArch last. Lower is better; `None` when the emulator doesn't run the system.
 pub fn preference(emulator_id: &str, system_id: &str) -> Option<usize> {
     let index = EMULATORS
         .iter()
@@ -634,9 +581,6 @@ pub fn preference(emulator_id: &str, system_id: &str) -> Option<usize> {
         .position(|e| e.id == emulator_id)?;
     Some(index + if emulator_id == "retroarch" { 100 } else { 0 })
 }
-
-// ---------------------------------------------------------------------------
-// Titles
 
 static TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s*(\([^()]*\)|\[[^\[\]]*\])").unwrap());
@@ -651,9 +595,6 @@ static SWITCH_EXTRA_WORD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)[\(\[]\s*(?:upd|update|dlc|patch|add-?on)\b[^\)\]]*[\)\]]").unwrap()
 });
 
-/// A display title from a file or folder name (no extension): tags in `()` and `[]` are
-/// removed (`(USA)`, `(Rev 1)`, `[!]`, `(Disc 1)`), `_` becomes a space, spaces collapse.
-/// Falls back to the trimmed name when nothing would be left.
 pub fn clean_title(stem: &str) -> String {
     let without = TAG.replace_all(stem, "");
     let spaced = without.replace('_', " ");
@@ -671,13 +612,10 @@ pub fn clean_title(stem: &str) -> String {
     }
 }
 
-/// Key used to spot the same game in different files: the clean title, letters and digits
-/// only, lower case.
 pub fn title_key(title: &str) -> String {
     alias_key(&clean_title(title))
 }
 
-/// `(Disc 2)` style marker: (disc number, the name with the marker removed).
 pub fn disc_info(stem: &str) -> Option<(u32, String)> {
     let caps = DISC.captures(stem)?;
     let number = caps[1].parse().ok()?;
@@ -685,8 +623,6 @@ pub fn disc_info(stem: &str) -> Option<(u32, String)> {
     Some((number, SPACES.replace_all(rest.trim(), " ").to_string()))
 }
 
-/// True for Switch update or DLC files: a `[UPD]`/`[DLC]`/`(Update)` tag, or a 16-digit title
-/// ID that isn't a base game (base IDs end in `000`; updates end in `800`).
 pub fn switch_extra_content(stem: &str) -> bool {
     if SWITCH_EXTRA_WORD.is_match(stem) {
         return true;
@@ -697,235 +633,5 @@ pub fn switch_extra_content(stem: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn folder_aliases_ignore_case_spaces_and_punctuation() {
-        for (name, id) in [
-            ("Sony 3", "ps3"),
-            ("Sony Playstation", "ps1"),
-            ("Sony Playstation 2", "ps2"),
-            ("Sony Playstation 3", "ps3"),
-            ("Sony Playstation 4", "ps4"),
-            ("Sony Playstation Portable", "psp"),
-            ("sony   playstation portable", "psp"),
-            ("PC Game", "pc"),
-            ("PC Games", "pc"),
-            ("pcgame", "pc"),
-            ("PlayStation 3", "ps3"),
-            ("ps3", "ps3"),
-            ("PS-3", "ps3"),
-            ("  playstation_3 ", "ps3"),
-            ("Switch", "switch"),
-            ("Nintendo Switch", "switch"),
-            ("NS", "switch"),
-            ("nintendo-switch", "switch"),
-            ("PSX", "ps1"),
-            ("Sony 2", "ps2"),
-            ("PS Vita", "psvita"),
-            ("GameCube", "gc"),
-            ("Wii U", "wiiu"),
-            ("WiiU", "wiiu"),
-            ("Wii", "wii"),
-            ("3DS", "n3ds"),
-            ("Nintendo DS", "nds"),
-            ("Game Boy Advance", "gba"),
-            ("GBC", "gb"),
-            ("Game Boy Color", "gb"),
-            ("N64", "n64"),
-            ("Super Famicom", "snes"),
-            ("NES", "nes"),
-            ("Mega Drive", "genesis"),
-            ("Sega Genesis", "genesis"),
-            ("Dreamcast", "dreamcast"),
-            ("Sega Saturn", "saturn"),
-            ("Xbox", "xbox"),
-            ("Xbox 360", "xbox360"),
-            ("MAME", "arcade"),
-            ("PC", "pc"),
-            ("Windows", "pc"),
-        ] {
-            assert_eq!(system_for_folder(name).map(|s| s.id), Some(id), "{name}");
-        }
-        for name in ["Wii Sports", "Sony", "Nintendo", "Roms", "", "---", "PS5"] {
-            assert!(system_for_folder(name).is_none(), "{name}");
-        }
-    }
-
-    #[test]
-    fn catalog_is_consistent() {
-        let mut ids = std::collections::HashSet::new();
-        let mut aliases = std::collections::HashMap::new();
-        for s in SYSTEMS {
-            assert!(ids.insert(s.id), "duplicate system {}", s.id);
-            for alias in s.aliases {
-                let owner = aliases.entry(alias_key(alias)).or_insert(s.id);
-                assert_eq!(*owner, s.id, "alias {alias} names two systems");
-            }
-            for ext in s.extensions {
-                assert!(ext.starts_with('.') && *ext == ext.to_lowercase(), "{ext}");
-            }
-        }
-        let mut exes = std::collections::HashSet::new();
-        for e in EMULATORS {
-            assert!(!e.systems.is_empty());
-            for s in e.systems {
-                assert!(is_system_id(s), "{} lists unknown system {s}", e.id);
-            }
-            for prefix in e.prefixes {
-                assert_eq!(*prefix, prefix.to_lowercase());
-            }
-            for exe in e.executables {
-                assert!(exe.ends_with(".exe") && *exe == exe.to_lowercase());
-                assert!(exes.insert(*exe), "{exe} listed twice");
-            }
-            assert!(
-                e.default_args.contains("{rom"),
-                "{} template lacks {{rom}}",
-                e.id
-            );
-            assert!(crate::launch::tokenize_template(e.default_args).is_ok());
-        }
-        assert!(known_emulator("retroarch").unwrap().needs_configuration);
-    }
-
-    /// Discovered profiles (emulator roots and launcher games folders) are saved with these
-    /// defaults without asking: each must pass the same checks a template the user typed does.
-    #[test]
-    fn every_default_template_passes_the_template_checks() {
-        for e in EMULATORS {
-            let exe = format!(r"D:\Emulators\{}\{}", e.name, e.executables[0]);
-            crate::launch::check_template(e.default_args, &exe)
-                .unwrap_or_else(|err| panic!("{}: {err:#}", e.id));
-            crate::launch::check_no_debugging_options(e.default_args, "emulator")
-                .unwrap_or_else(|err| panic!("{}: {err:#}", e.id));
-        }
-    }
-
-    #[test]
-    fn executables_map_to_known_emulators() {
-        let id = |name: &str| emulator_for_executable(name).map(|e| e.id);
-        for (exe, expected) in [
-            ("Dolphin.exe", "dolphin"),
-            ("pcsx2-qtx64-avx2.exe", "pcsx2"),
-            ("pcsx2-qt.exe", "pcsx2"),
-            ("duckstation-qt-x64-ReleaseLTCG.exe", "duckstation"),
-            ("duckstation-nogui-x64-ReleaseLTCG.exe", "duckstation"),
-            ("PPSSPPWindows64.exe", "ppsspp"),
-            ("Ryujinx.exe", "ryujinx"),
-            ("citra-qt.exe", "citra"),
-            ("citron.exe", "citron"),
-            ("eden.exe", "eden"),
-            ("eglantine.exe", "eglantine"),
-            ("lichii.exe", "lichii"),
-            ("orchid.exe", "orchid"),
-            ("selevet.exe", "selevet"),
-            ("yuzu.exe", "yuzu"),
-            ("shadPS4.exe", "shadps4"),
-            ("xenia_canary.exe", "xenia-canary"),
-            ("retroarch.exe", "retroarch"),
-            ("DeSmuME_X432R_x64.exe", "desmume"),
-            ("DeSmuME.exe", "desmume"),
-            ("EmuHawk.exe", "bizhawk"),
-            ("fceux64.exe", "fceux"),
-            ("bsnes_hd.exe", "bsnes"),
-            ("Fusion.exe", "kega-fusion"),
-            ("mednafen.exe", "mednafen"),
-            ("redream.exe", "redream"),
-            ("visualboyadvance-m.exe", "vbam"),
-            ("fbneo64.exe", "fbneo"),
-            ("Mesen.exe", "mesen"),
-            ("Vita3K.exe", "vita3k"),
-            ("Cemu.exe", "cemu"),
-            ("azahar.exe", "azahar"),
-            ("melonDS.exe", "melonds"),
-            ("Project64.exe", "project64"),
-            ("snes9x-x64.exe", "snes9x"),
-            ("xemu.exe", "xemu"),
-        ] {
-            assert_eq!(id(exe), Some(expected), "{exe}");
-        }
-        for exe in [
-            "DolphinTool.exe",
-            "yuzu-cmd.exe",
-            "eden-cli.exe",
-            "dolphin.dll",
-            "XeniaManager.exe",
-            "GR2Launcher.exe",
-            "blueMSX.exe",
-            "kyty_emulator.exe",
-            "SharpEmu.exe",
-            "RegroupLogs.exe",
-            "desmume-updater.exe",
-            "desmume_uninstall.exe",
-            "DeSmuME-cli.exe",
-            "desmume_room.exe",
-            "Mesen.2.1.exe",
-        ] {
-            assert_eq!(id(exe), None, "{exe}");
-        }
-        // The GUI build ranks before the no-GUI one.
-        let (_, qt) = match_executable("duckstation-qt-x64-ReleaseLTCG.exe").unwrap();
-        let (_, nogui) = match_executable("duckstation-nogui-x64-ReleaseLTCG.exe").unwrap();
-        assert!(qt < nogui);
-    }
-
-    #[test]
-    fn default_emulator_preference() {
-        assert!(preference("mgba", "gba").unwrap() < preference("retroarch", "gba").unwrap());
-        assert!(preference("ryujinx", "switch").unwrap() < preference("yuzu", "switch").unwrap());
-        assert!(preference("mgba", "gb").unwrap() < preference("mesen", "gb").unwrap());
-        assert_eq!(preference("dolphin", "ps2"), None);
-        assert_eq!(preference("nope", "ps2"), None);
-    }
-
-    #[test]
-    fn titles_drop_tags_and_find_discs() {
-        assert_eq!(clean_title("Super Mario World (USA)"), "Super Mario World");
-        assert_eq!(clean_title("Zelda (Europe) (Rev 1) [!]"), "Zelda");
-        assert_eq!(
-            clean_title("Final_Fantasy_VII (Disc 1)"),
-            "Final Fantasy VII"
-        );
-        assert_eq!(clean_title("[BLUS30443] Demon's Souls"), "Demon's Souls");
-        assert_eq!(clean_title("(USA)"), "(USA)");
-        assert_eq!(clean_title("Game - "), "Game");
-        assert_eq!(title_key("Zelda (USA)"), title_key("ZELDA (Europe)"));
-        assert_eq!(
-            disc_info("Final Fantasy VII (USA) (Disc 2)"),
-            Some((2, "Final Fantasy VII (USA)".into()))
-        );
-        assert_eq!(disc_info("Game [CD3 of 4]").unwrap().0, 3);
-        assert_eq!(
-            disc_info("Game (Disk 1 of 2) (USA)").unwrap().1,
-            "Game (USA)"
-        );
-        assert_eq!(disc_info("Game (USA)"), None);
-    }
-
-    #[test]
-    fn switch_updates_and_dlc_are_recognised() {
-        assert!(!switch_extra_content("Zelda [01007EF00011E000][v0]"));
-        assert!(switch_extra_content("Zelda [01007EF00011E800][v65536]"));
-        assert!(switch_extra_content(
-            "Zelda DLC Pack [01007EF00011F001][v0]"
-        ));
-        assert!(switch_extra_content("Zelda (Update 1.6.0)"));
-        assert!(switch_extra_content("Zelda [UPD]"));
-        assert!(switch_extra_content("Zelda [DLC]"));
-        assert!(!switch_extra_content("Updated Adventure"));
-        assert!(!switch_extra_content("Zelda"));
-    }
-
-    #[test]
-    fn extensions_are_lower_cased() {
-        assert_eq!(extension_of("Game.ISO").as_deref(), Some(".iso"));
-        assert_eq!(extension_of("noext"), None);
-        assert_eq!(extension_of("trailing."), None);
-        assert!(systems_for_extension(".nsp")
-            .iter()
-            .any(|s| s.id == "switch"));
-        assert!(systems_for_extension(".iso").len() > 3);
-    }
-}
+#[path = "catalog.tests.rs"]
+mod tests;

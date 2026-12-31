@@ -1,6 +1,6 @@
-//! A store account's session, sealed with DPAPI (current Windows user) in the `secrets` table as
-//! `account-<store>-session-dpapi`. Only Rust reads it; the renderer learns whether one exists,
-//! the diagnostics report says yes/no, backups never contain it, and `Debug` shows no value.
+// A store account's session, sealed with DPAPI (current Windows user) in the `secrets` table as
+// `account-<store>-session-dpapi`. Only Rust reads it; the renderer learns whether one exists,
+// the diagnostics report says yes/no, backups never contain it, and `Debug` shows no value.
 
 use super::cookies::{CookieJar, StoredCookie};
 use super::AccountStore;
@@ -9,30 +9,23 @@ use anyhow::{anyhow, bail, Result};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-/// The longest user agent kept from the sign-in window.
 const MAX_USER_AGENT: usize = 512;
 
-/// What a cookie store needs to make requests as the signed-in user.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Session {
-    /// Battle.net: the store's cookies from the sign-in window.
     #[serde(rename_all = "camelCase")]
     Cookies {
         cookies: Vec<StoredCookie>,
-        /// The sign-in window's user agent, sent with every request (stores tie sessions to it).
         user_agent: String,
-        /// The account name the store reported, for the sign-in notice.
         #[serde(default)]
         account: Option<String>,
         saved_at: i64,
     },
-    /// GOG: OAuth tokens (GOG Galaxy's public client).
     #[serde(rename_all = "camelCase")]
     Tokens {
         access: String,
         refresh: String,
-        /// Unix ms.
         expires_at: i64,
         user_id: String,
         #[serde(default)]
@@ -84,8 +77,6 @@ impl Session {
         }
     }
 
-    /// The jar (filtered again to the store's domains) and the user agent (a token session has
-    /// an empty jar and GameLobbies's own user agent).
     pub fn jar(&self, allowed: &'static [&'static str]) -> (CookieJar, String) {
         match self {
             Self::Cookies {
@@ -108,7 +99,6 @@ impl Session {
     }
 }
 
-/// Printable ASCII, at most [`MAX_USER_AGENT`] characters; otherwise GameLobbies's own.
 pub fn clean_user_agent(raw: &str) -> String {
     let ok = !raw.trim().is_empty()
         && raw.len() <= MAX_USER_AGENT
@@ -163,87 +153,5 @@ pub fn delete(conn: &Connection, store: AccountStore) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const GOG: &[&str] = &["gog.com"];
-
-    fn session() -> Session {
-        let cookie = StoredCookie::from_webview(
-            "gog-al",
-            "SECRETVALUE123",
-            ".gog.com",
-            "/",
-            true,
-            true,
-            None,
-            GOG,
-        )
-        .unwrap();
-        Session::cookies(
-            &CookieJar::new(GOG, vec![cookie]),
-            "Mozilla/5.0 Edg/130",
-            Some("gamer".into()),
-            5,
-        )
-    }
-
-    #[test]
-    fn sessions_are_sealed_per_store_and_never_shown() {
-        let database = db::Db::memory().unwrap();
-        let conn = database.lock();
-        assert!(!exists(&conn, AccountStore::Gog).unwrap());
-        save(&conn, AccountStore::Gog, &session()).unwrap();
-        assert!(exists(&conn, AccountStore::Gog).unwrap());
-        assert!(!exists(&conn, AccountStore::Battlenet).unwrap());
-        // Token sessions are sealed the same way.
-        let tokens = crate::accounts::gog::Tokens {
-            access: "ACCESSVALUE0123456789".into(),
-            refresh: "REFRESHVALUE0123456789".into(),
-            expires_at: 9,
-            user_id: "42".into(),
-        };
-        let t = Session::tokens(&tokens, Some("gamer".into()), 1);
-        save(&conn, AccountStore::Battlenet, &t).unwrap();
-        let raw = db::read_secret(&conn, "account-battlenet-session-dpapi")
-            .unwrap()
-            .unwrap();
-        assert!(!String::from_utf8_lossy(&raw).contains("ACCESSVALUE"));
-        assert_eq!(load(&conn, AccountStore::Battlenet).unwrap().unwrap(), t);
-        assert!(!format!("{t:?}").contains("ACCESSVALUE") && !format!("{t:?}").contains("REFRESH"));
-        delete(&conn, AccountStore::Battlenet).unwrap();
-        // Sealed: the stored bytes don't contain the value.
-        let raw = db::read_secret(&conn, "account-gog-session-dpapi")
-            .unwrap()
-            .unwrap();
-        assert!(!String::from_utf8_lossy(&raw).contains("SECRETVALUE123"));
-        let back = load(&conn, AccountStore::Gog).unwrap().unwrap();
-        assert_eq!(back, session());
-        assert_eq!(back.account(), Some("gamer"));
-        let (jar, ua) = back.jar(GOG);
-        assert_eq!(jar.cookies().len(), 1);
-        assert_eq!(ua, "Mozilla/5.0 Edg/130");
-        let shown = format!("{back:?}");
-        assert!(!shown.contains("SECRETVALUE123") && shown.contains("values hidden"));
-        assert!(!crate::redact::redact(&shown).contains("SECRETVALUE123"));
-        delete(&conn, AccountStore::Gog).unwrap();
-        assert!(load(&conn, AccountStore::Gog).unwrap().is_none());
-        // The names are not retired names, and match the sign-out cleanup.
-        assert_eq!(
-            secret_name(AccountStore::Battlenet),
-            "account-battlenet-session-dpapi"
-        );
-        assert!(!crate::secrets::RETIRED_SECRETS.contains(&"account-gog-session-dpapi"));
-    }
-
-    #[test]
-    fn odd_user_agents_are_replaced() {
-        assert_eq!(
-            clean_user_agent("Mozilla/5.0 (Windows NT 10.0)"),
-            "Mozilla/5.0 (Windows NT 10.0)"
-        );
-        for bad in ["", "x\ny", &"a".repeat(600), "naïve"] {
-            assert!(clean_user_agent(bad).starts_with("GameLobbies/"), "{bad:?}");
-        }
-    }
-}
+#[path = "session.tests.rs"]
+mod tests;

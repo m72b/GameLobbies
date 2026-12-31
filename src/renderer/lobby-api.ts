@@ -8,7 +8,6 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   try {
     return await invoke<T>(command, args)
   } catch (error) {
-    // Rust commands reject with a plain message string; surface it as an Error.
     throw error instanceof Error ? error : new Error(String(error))
   }
 }
@@ -295,10 +294,6 @@ const api: LobbyAPI = {
 
 window.lobby = api
 
-/**
- * Custom covers are stored as `lobby-cover://name` and screenshots as `lobby-shot://dir/file`;
- * WebView2 serves them from these origins.
- */
 export function coverUrl(value: string) {
   if (value.startsWith('lobby-cover://')) return `http://lobby-cover.localhost/${value.slice('lobby-cover://'.length)}`
   if (value.startsWith('lobby-shot://')) return `http://lobby-shot.localhost/${value.slice('lobby-shot://'.length)}`

@@ -1,3 +1,5 @@
+// Unlock notices shown when a refresh finds new achievements.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { NOTICE_MS, dismissNotice, emptyQueue, enqueueNotices, noticeLabel, noticeMeta, type NoticeCard } from '../shared/achievements'

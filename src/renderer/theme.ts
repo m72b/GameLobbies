@@ -1,8 +1,10 @@
+// Applies the theme. The built-in theme always shows today's values, even where an older default is
+// persisted.
+
 import type { Settings, ThemeTokens } from '../shared/types'
 import { defaultTheme } from '../shared/defaults'
 
 export function applyTheme(stored: ThemeTokens, settings?: Settings) {
-  // The built-in theme always shows today's values, even where an older default is persisted.
   const theme = stored.name === defaultTheme.name ? { ...defaultTheme, hover: stored.hover, backgroundImage: stored.backgroundImage } : stored
   const root = document.documentElement
   root.style.setProperty('--bg', theme.bg)
@@ -19,7 +21,7 @@ export function applyTheme(stored: ThemeTokens, settings?: Settings) {
   try {
     const url = new URL(theme.backgroundImage || '')
     if (url.protocol === 'https:') background = 'url("' + url.href.replace(/["\\\r\n]/g, '') + '")'
-  } catch { /* A missing or invalid persisted image falls back to the token background. */ }
+  } catch {  }
   root.style.setProperty('--background-image', background)
   root.dataset.hover = theme.hover
   if (settings) root.dataset.animations = settings.animations ? 'on' : 'off'

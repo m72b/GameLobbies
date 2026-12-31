@@ -1,13 +1,7 @@
-//! The log file: `<data dir>/logs/game-lobby.log`, a small logger on the `log` crate.
-//!
-//! - Rotation: the file is rotated at [`MAX_BYTES`]; [`MAX_FILES`] files are kept in total
-//!   (`game-lobby.log`, `game-lobby.log.1`, `game-lobby.log.2`), so the log never exceeds
-//!   about 3 MB.
-//! - Every line is passed through [`crate::redact`] before it is written, as a second line of
-//!   defence on top of the rule that secrets are never formatted into log messages.
-//! - Our own crate logs from Info up (Debug in debug builds); dependencies from Warn up.
-//! - Identical consecutive messages (a poll that fails every few seconds) are collapsed.
-//! - A panic hook records panics here before the default hook runs.
+// The log file `<data dir>/logs/game-lobby.log`: rotated at `MAX_BYTES`, `MAX_FILES` kept, identical
+// consecutive lines collapsed, panics recorded.
+// Every line goes through `redact` before it is written, as a second line of defence behind the
+// rule that secrets are never formatted into log messages.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -17,16 +11,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LOG_DIR: &str = "logs";
 pub const LOG_FILE: &str = "game-lobby.log";
-/// A file is rotated once it would grow beyond this many bytes.
 pub const MAX_BYTES: u64 = 1_000_000;
 pub const MAX_FILES: usize = 3;
 
-/// The folder the log files live in.
 pub fn log_dir(data_dir: &Path) -> PathBuf {
     data_dir.join(LOG_DIR)
 }
 
-/// `n == 0` is the live file; `n >= 1` the n-th rotated one.
 fn file_path(dir: &Path, n: usize) -> PathBuf {
     if n == 0 {
         dir.join(LOG_FILE)
@@ -65,7 +56,6 @@ impl RotatingFile {
         Ok(())
     }
 
-    /// Shifts `log` -> `log.1` -> `log.2`, dropping the oldest, and starts a new live file.
     fn rotate(&mut self) -> io::Result<()> {
         self.file = None;
         let _ = fs::remove_file(file_path(&self.dir, self.files - 1));
@@ -75,7 +65,6 @@ impl RotatingFile {
                 let _ = fs::rename(&from, file_path(&self.dir, n + 1));
             }
         }
-        // With a single file there is nothing to shift to: start over.
         if self.files == 1 {
             let _ = fs::remove_file(file_path(&self.dir, 0));
         }
@@ -102,7 +91,6 @@ impl RotatingFile {
 
 struct Sink {
     file: RotatingFile,
-    /// The previous message (level, target, text) and how many times it repeated since.
     last: Option<(String, String)>,
     repeats: u32,
 }
@@ -137,7 +125,6 @@ impl Sink {
     }
 
     fn write(&mut self, line: &str) {
-        // Newlines inside a message stay readable but never forge a new log entry.
         let line = line.replace('\r', "").replace('\n', "\n    ");
         let line = crate::redact::redact(&line);
         let _ = self.file.write_line(&line);
@@ -175,7 +162,6 @@ impl log::Log for AppLogger {
     }
 }
 
-/// Our own crate (and panics) log up to `max`; every dependency only warnings and errors.
 fn level_allowed(target: &str, level: log::Level, max: log::LevelFilter) -> bool {
     let ours = target.starts_with("game_lobby") || target == "panic";
     level
@@ -188,9 +174,6 @@ fn level_allowed(target: &str, level: log::Level, max: log::LevelFilter) -> bool
 
 static LOGGER: OnceLock<AppLogger> = OnceLock::new();
 
-/// Starts file logging into `<data_dir>/logs` and installs the panic hook. Call once, early,
-/// after the single-instance check. Failing to open the file is not fatal: the app keeps
-/// running without a log.
 pub fn init(data_dir: &Path) -> io::Result<()> {
     let max_level = if cfg!(debug_assertions) {
         log::LevelFilter::Debug
@@ -242,8 +225,6 @@ fn describe_panic(info: &std::panic::PanicHookInfo<'_>) -> String {
     )
 }
 
-/// The last `max` lines of the log, oldest first, reading rotated files when the live one is
-/// short. Missing files and unreadable bytes are tolerated.
 pub fn tail_lines(data_dir: &Path, max: usize) -> Vec<String> {
     let dir = log_dir(data_dir);
     let mut lines: Vec<String> = Vec::new();
@@ -270,11 +251,9 @@ fn timestamp() -> String {
     format_utc(now.as_secs(), now.subsec_millis())
 }
 
-/// `2026-11-15T12:34:56.789Z` from seconds since the Unix epoch.
 fn format_utc(secs: u64, millis: u32) -> String {
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
-    // Civil-from-days (proleptic Gregorian), after Howard Hinnant.
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -293,151 +272,5 @@ fn format_utc(secs: u64, millis: u32) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("gl-log-test-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn names(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        names
-    }
-
-    #[test]
-    fn rotation_settings_are_about_one_megabyte_by_three_files() {
-        assert_eq!(MAX_BYTES, 1_000_000);
-        assert_eq!(MAX_FILES, 3);
-        assert_eq!(
-            file_path(Path::new("logs"), 0),
-            Path::new("logs").join("game-lobby.log")
-        );
-        assert_eq!(
-            file_path(Path::new("logs"), 2),
-            Path::new("logs").join("game-lobby.log.2")
-        );
-        assert_eq!(log_dir(Path::new("data")), Path::new("data").join("logs"));
-    }
-
-    #[test]
-    fn the_log_rotates_by_size_and_keeps_only_the_newest_files() {
-        let dir = temp_dir();
-        let mut log = RotatingFile::open(&dir, 100, 3).unwrap();
-        for i in 0..40 {
-            log.write_line(&format!("line {i:02} {}", "x".repeat(20)))
-                .unwrap();
-        }
-        assert_eq!(
-            names(&dir),
-            ["game-lobby.log", "game-lobby.log.1", "game-lobby.log.2"]
-        );
-        for n in 0..3 {
-            let len = fs::metadata(file_path(&dir, n)).unwrap().len();
-            assert!(len <= 100, "file {n} is {len} bytes");
-        }
-        // Newest lines are in the live file; the oldest lines are gone.
-        let live = fs::read_to_string(file_path(&dir, 0)).unwrap();
-        assert!(live.contains("line 39"));
-        let all: String = (0..3)
-            .map(|n| fs::read_to_string(file_path(&dir, n)).unwrap())
-            .collect();
-        assert!(!all.contains("line 00"));
-        assert!(all.contains("line 35"));
-        // Reopening appends to the live file instead of truncating it.
-        drop(log);
-        let mut log = RotatingFile::open(&dir, 100, 3).unwrap();
-        log.write_line("after restart").unwrap();
-        assert!(fs::read_to_string(file_path(&dir, 0))
-            .unwrap()
-            .contains("after restart"));
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_single_file_setting_never_keeps_old_files() {
-        let dir = temp_dir();
-        let mut log = RotatingFile::open(&dir, 50, 1).unwrap();
-        for i in 0..10 {
-            log.write_line(&format!("line {i} {}", "y".repeat(30)))
-                .unwrap();
-        }
-        assert_eq!(names(&dir), ["game-lobby.log"]);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn tail_reads_across_rotated_files_in_order() {
-        let dir = temp_dir();
-        let mut log = RotatingFile::open(&log_dir(&dir), 100, 3).unwrap();
-        for i in 0..12 {
-            log.write_line(&format!("entry {i:02}")).unwrap();
-        }
-        let tail = tail_lines(&dir, 5);
-        assert_eq!(
-            tail,
-            ["entry 07", "entry 08", "entry 09", "entry 10", "entry 11"]
-        );
-        assert!(tail_lines(&dir, 1000).len() <= 12);
-        assert!(tail_lines(&dir.join("missing"), 10).is_empty());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn sinks_redact_collapse_repeats_and_keep_entries_on_one_line_each() {
-        let dir = temp_dir();
-        let mut sink = Sink {
-            file: RotatingFile::open(&dir, MAX_BYTES, MAX_FILES).unwrap(),
-            last: None,
-            repeats: 0,
-        };
-        sink.emit(
-            log::Level::Warn,
-            "game_lobby_lib::x",
-            "request failed: client_secret=abcdefghij0123456789abcdefghij",
-        );
-        for _ in 0..3 {
-            sink.emit(log::Level::Warn, "game_lobby_lib::x", "poll failed");
-        }
-        sink.emit(
-            log::Level::Info,
-            "game_lobby_lib::x",
-            "line one\nFAKE entry",
-        );
-        sink.flush_repeats();
-        let text = fs::read_to_string(file_path(&dir, 0)).unwrap();
-        assert!(!text.contains("abcdefghij0123456789abcdefghij"));
-        assert!(text.contains("client_secret=[redacted]"));
-        assert_eq!(text.matches("poll failed").count(), 1);
-        assert!(text.contains("repeated 2 more times"));
-        assert!(text.contains("\n    FAKE entry"));
-        assert!(text
-            .lines()
-            .all(|l| l.starts_with("20") || l.starts_with("    ")));
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn dependencies_log_only_warnings_and_our_crate_logs_info() {
-        use log::{Level, LevelFilter};
-        let max = LevelFilter::Info;
-        assert!(level_allowed("game_lobby_lib::db", Level::Info, max));
-        assert!(!level_allowed("game_lobby_lib::db", Level::Debug, max));
-        assert!(!level_allowed("reqwest::connect", Level::Info, max));
-        assert!(level_allowed("hyper::client", Level::Warn, max));
-        assert!(level_allowed("panic", Level::Error, max));
-    }
-
-    #[test]
-    fn timestamps_are_utc_iso() {
-        assert_eq!(format_utc(0, 0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(format_utc(951_782_400, 5), "2000-02-29T00:00:00.005Z");
-        assert_eq!(format_utc(1_794_141_296, 789), "2026-11-08T12:34:56.789Z");
-    }
-}
+#[path = "applog.tests.rs"]
+mod tests;

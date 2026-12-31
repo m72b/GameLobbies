@@ -1,3 +1,5 @@
+// The library folders section of Settings: roots, scans and scan progress.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CatalogSystem, EmulatorCatalog, EmulatorProfile, IgnoredPath, LibraryRoot, LibraryRootKind, LocalScanProgress, LocalScanSummary } from '../shared/types'
 import { libraryRoots, scanSummaryLines } from '../shared/launchers'
@@ -23,7 +25,6 @@ export function useLocalScan() {
 }
 export type LocalScan = ReturnType<typeof useLocalScan>
 
-/** A quick scan that stopped at its cap: explain it and offer a full scan. Not an error. */
 function FullScanNotice({ notice, busy, onFullScan, onNotNow }: { notice: string; busy: boolean; onFullScan(): void; onNotNow(): void }) {
   return <div className="inline-warning inline-notice" role="status">
     <p>{notice}</p>
@@ -36,7 +37,6 @@ function FullScanNotice({ notice, busy, onFullScan, onNotNow }: { notice: string
 
 const phaseLabels: Record<LocalScanProgress['phase'], string> = { emulators: 'Looking for emulators', games: 'Scanning game folders', library: 'Saving library and checking duplicates', done: 'Finishing' }
 
-/** Scan progress (`library-scan:progress`), shared by Library folders and Custom launchers. */
 export function ScanProgress({ progress }: { progress: LocalScanProgress | null }) {
   return <div className="scan-progress" role="status" aria-live="polite">
     <div className="scan-bar"><span className={progress?.total ? '' : 'indeterminate'} style={progress?.total ? { width: Math.min(100, progress.processed / progress.total * 100) + '%' } : undefined} /></div>
@@ -125,7 +125,6 @@ export function LibraryFoldersSection({ scan, onOpenReview, say }: { scan: Local
   const [loadError, setLoadError] = useState('')
   const [scanError, setScanError] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
-  // Roots whose "scan everything" offer was answered with "Not now" (until their next scan).
   const [notNow, setNotNow] = useState<Set<string>>(() => new Set())
   const hideNotice = (id: string) => setNotNow(current => new Set(current).add(id))
   const reload = useCallback(() => window.lobby.roots.list().then(next => { setRoots(next); setLoadError('') }).catch(caught => setLoadError(errorText(caught, 'Could not load library folders'))), [])

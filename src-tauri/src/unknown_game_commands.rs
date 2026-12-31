@@ -1,6 +1,6 @@
-//! Tauri commands for the programs `unknown_games` noticed. The renderer only names an entry by
-//! its random id: the program path is never accepted from it, adding needs a native
-//! confirmation, and the time played so far is credited by the tracker's poll, not here.
+// Tauri commands for the programs `unknown_games` noticed. The renderer only names an entry by
+// its random id: the program path is never accepted from it, adding needs a native
+// confirmation, and the time played so far is credited by the tracker's poll, not here.
 
 use crate::local::{self, LocalFile};
 use crate::local_commands::{
@@ -25,7 +25,6 @@ fn emit_changed(app: &AppHandle, state: &AppState) -> Vec<UnknownGame> {
     list
 }
 
-/// Text shown in a native dialog: no line breaks, control or hidden characters.
 fn plain(text: &str) -> String {
     text.chars()
         .map(|c| {
@@ -38,11 +37,8 @@ fn plain(text: &str) -> String {
         .collect()
 }
 
-/// Longest title shown in the native add dialog, in characters.
 const DIALOG_TITLE_CHARS: usize = 100;
 
-/// A title for the native dialog: [`plain`], runs of spaces collapsed, at most
-/// [`DIALOG_TITLE_CHARS`] characters (then `…`), so the program path below it always shows.
 fn dialog_title(text: &str) -> String {
     let collapsed = plain(text).split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.chars().count() <= DIALOG_TITLE_CHARS {
@@ -52,7 +48,6 @@ fn dialog_title(text: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// What may be added: refuses store-installed programs and programs that no longer exist.
 fn addable(entry: Option<UnknownGame>) -> CmdResult<UnknownGame> {
     let entry = entry.ok_or(GONE)?;
     if entry.kind == Kind::Store {
@@ -63,14 +58,11 @@ fn addable(entry: Option<UnknownGame>) -> CmdResult<UnknownGame> {
     Ok(entry)
 }
 
-/// The programs ready to be asked about.
 #[tauri::command]
 pub async fn unknown_games_list(state: State<'_, AppState>) -> CmdResult<Vec<UnknownGame>> {
     Ok(state.tracker.unknown().list())
 }
 
-/// Adds a listed program to the library after the user confirms it in a native dialog; `null`
-/// when they cancel. The time played so far is credited by the next poll.
 #[tauri::command]
 pub async fn unknown_games_add(
     app: AppHandle,
@@ -91,7 +83,6 @@ pub async fn unknown_games_add(
     if !confirm_natively(&window, "Add game", &prompt, "Add game").await {
         return Ok(None);
     }
-    // The dialog may have been open for a while: the program may be gone or have been answered.
     let again = addable(state.tracker.unknown().get(&id))?;
     if again.exe != entry.exe {
         return Err(GONE.into());
@@ -112,9 +103,6 @@ pub async fn unknown_games_add(
     Ok(Some(added))
 }
 
-/// Answers "not now" (`forever` = false: asked again when the program is started again) or
-/// "not a game" (`forever`: never asked about again, until it is taken off the list). Returns
-/// the programs still listed.
 #[tauri::command]
 pub async fn unknown_games_dismiss(
     app: AppHandle,
@@ -142,13 +130,11 @@ pub async fn unknown_games_dismiss(
     Ok(emit_changed(&app, &state))
 }
 
-/// Programs the user said are not games.
 #[tauri::command]
 pub async fn unknown_games_ignored(state: State<'_, AppState>) -> CmdResult<Vec<IgnoredPath>> {
     ignored(&state, db::IGNORE_NOT_GAME)
 }
 
-/// Takes a program off the not-a-game list; it may be suggested again.
 #[tauri::command]
 pub async fn unknown_games_unignore(
     state: State<'_, AppState>,
@@ -160,45 +146,5 @@ pub async fn unknown_games_unignore(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::types::now_ms;
-
-    fn entry(kind: Kind) -> UnknownGame {
-        UnknownGame {
-            id: "a".into(),
-            title: "Foo".into(),
-            exe: r"D:\Foo\foo.exe".into(),
-            kind,
-            running: true,
-            started_at: now_ms(),
-            seconds: 120,
-        }
-    }
-
-    #[test]
-    fn unknown_and_store_programs_are_refused() {
-        assert_eq!(addable(None).unwrap_err(), GONE);
-        let refused = addable(Some(entry(Kind::Store))).unwrap_err();
-        assert!(refused.contains("Scan your library"), "{refused}");
-        assert_eq!(addable(Some(entry(Kind::Program))).unwrap().id, "a");
-    }
-
-    #[test]
-    fn dialog_text_has_no_line_breaks_or_hidden_characters() {
-        assert_eq!(plain("Foo\nBar\u{202e}x"), "Foo Bar x");
-        assert_eq!(plain("Plain Name"), "Plain Name");
-    }
-
-    #[test]
-    fn dialog_titles_are_collapsed_and_bounded_so_the_path_shows() {
-        assert_eq!(dialog_title("  Foo \t\n  Bar  "), "Foo Bar");
-        let long = format!("{}{}", "A".repeat(150), " ".repeat(5000));
-        let shown = dialog_title(&long);
-        assert_eq!(shown.chars().count(), DIALOG_TITLE_CHARS);
-        assert!(shown.ends_with('…'));
-        let wide = "界".repeat(300);
-        assert_eq!(dialog_title(&wide).chars().count(), DIALOG_TITLE_CHARS);
-        assert_eq!(dialog_title(&"x".repeat(100)), "x".repeat(100));
-    }
-}
+#[path = "unknown_game_commands.tests.rs"]
+mod tests;

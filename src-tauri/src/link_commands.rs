@@ -1,9 +1,9 @@
-//! Tauri commands for linked games, route names and route launch options (see `links` for the
-//! data model and trust rules). The renderer sends game ids, a [`RouteRef`] that selects a
-//! stored route, review choices (ids and a flag, plus an optional custom title), a route name
-//! and launch options text. It never sends route contents: linking and unlinking only move
-//! stored routes, a name is display text, and launch options are checked here and confirmed
-//! in a native dialog before they are saved.
+// Tauri commands for linked games, route names and route launch options (see `links` for the
+// data model and trust rules). The renderer sends game ids, a [`RouteRef`] that selects a
+// stored route, review choices (ids and a flag, plus an optional custom title), a route name
+// and launch options text. It never sends route contents: linking and unlinking only move
+// stored routes, a name is display text, and launch options are checked here and confirmed
+// in a native dialog before they are saved.
 
 use crate::links::{self, LinkChoices, LinkPreview, RouteRef, UnlinkPreview};
 use crate::local_commands::confirm_natively;
@@ -49,8 +49,6 @@ fn changed(app: &AppHandle, state: &AppState) {
     let _ = app.emit("library:changed", ());
 }
 
-/// What linking `gameIds` would combine, the conflicting details and the suggested route names
-/// (`title`: the shared title the names are suggested against; default the first game's).
 #[tauri::command]
 pub async fn library_link_preview(
     state: State<'_, AppState>,
@@ -64,9 +62,6 @@ pub async fn library_link_preview(
     links::preview(&state.db.lock(), &ids, title.as_deref()).map_err(err)
 }
 
-/// Links `gameIds` with the review's `choices` (`links::LinkChoices`). `reviewId` names the
-/// duplicate item the review was opened from; it is marked linked when it lists only these
-/// games.
 #[tauri::command]
 pub async fn library_link(
     app: AppHandle,
@@ -80,7 +75,6 @@ pub async fn library_link(
         .map_err(|e| format!("The link choices are invalid: {e}"))?;
     let review_id = review_id.map(|id| game_arg(&id)).transpose()?;
     let games = {
-        // Session state before the database (see `tracker`): no poll runs in between.
         let mut sessions = state.tracker.sessions();
         let mut conn = state.db.lock();
         let (keep, linked) = links::link(&mut conn, &ids, Some(&choices)).map_err(err)?;
@@ -135,10 +129,6 @@ pub struct Unlinked {
     games: Vec<Game>,
 }
 
-/// A game that is being played can't be split: its open session belongs to the combined game,
-/// and which route the running process belongs to can't be told reliably, so the session could
-/// not be handed to the right half. (Linking is the other direction: the session simply
-/// continues as the kept game's.)
 fn not_running(sessions: &tracker::Sessions, game_id: &str) -> CmdResult<()> {
     if sessions.contains(game_id) {
         return Err("This game is running. Close it before unlinking one of its routes.".into());
@@ -146,8 +136,6 @@ fn not_running(sessions: &tracker::Sessions, game_id: &str) -> CmdResult<()> {
     Ok(())
 }
 
-/// Splits `route` (and the routes that came in with it) off `gameId` into a game of its own.
-/// Refused while the game is running (see [`not_running`]).
 #[tauri::command]
 pub async fn library_unlink(
     app: AppHandle,
@@ -158,7 +146,6 @@ pub async fn library_unlink(
     let game_id = game_arg(&game_id)?;
     let route = route_arg(route)?;
     let (new_id, games) = {
-        // Session state before the database (see `tracker`): no poll runs in between.
         let sessions = state.tracker.sessions();
         not_running(&sessions, &game_id)?;
         let mut conn = state.db.lock();
@@ -199,12 +186,6 @@ pub async fn library_route_rename(
     Ok(games)
 }
 
-/// Sets the launch options of one route from the text the user typed (empty removes them).
-/// Routes whose `.exe` GameLobbies starts directly and routes of a custom launcher with a program
-/// take options (`links::args_host`); the text gets the checks of every program started with
-/// arguments, the exact program, whole argv and working folder are shown in a native dialog,
-/// and the options are saved (and their confirmation recorded) only when the user confirms and
-/// the game and its launcher are still exactly as they were when the dialog opened.
 #[tauri::command]
 pub async fn library_route_args(
     app: AppHandle,
@@ -228,9 +209,6 @@ pub async fn library_route_args(
             .map_err(err)?
             .ok_or("Game not found.")?;
         let stored = route.find(&game).map_err(err)?.clone();
-        // Clearing a launcher route's options runs nothing new, so it works even when its
-        // launcher no longer takes options (deleted, or a backup's options on a launcher
-        // without a program).
         let clearing = args.trim().is_empty() && crate::launchers::is_launcher_route(&stored);
         let checked = if clearing {
             None
@@ -243,8 +221,6 @@ pub async fn library_route_args(
     let current = crate::launch::parse_launch_arguments(stored.launch_args.as_deref());
     if argv.as_deref().unwrap_or_default() == current.as_slice() {
         let conn = state.db.lock();
-        // The same options again: nothing to do once they were confirmed for this program;
-        // options that never were (a backup, an older version) are confirmed now.
         let confirmed = match (&checked, &argv) {
             (Some((host, _)), Some(argv)) => {
                 links::host_confirmed(&conn, host, argv).map_err(err)?
@@ -255,7 +231,6 @@ pub async fn library_route_args(
             return db::all_games(&conn).map_err(err);
         }
     }
-    // Removing options runs nothing new; new options are confirmed first.
     if let (Some((host, _)), Some(argv)) = (&checked, &argv) {
         let prompt = links::route_args_prompt(host, &game.title, &stored, argv);
         if !confirm_natively(&window, "Confirm launch options", &prompt, "Save").await {
@@ -264,8 +239,6 @@ pub async fn library_route_args(
     }
     let games = {
         let conn = state.db.lock();
-        // The dialog may have been open for a while: save only over what was confirmed (the
-        // game, and the launcher's program, arguments and working folder).
         if db::get_game(&conn, &game_id).map_err(err)?.as_ref() != Some(&game) {
             return Err("The game changed in the meantime. Try again.".into());
         }
@@ -276,8 +249,6 @@ pub async fn library_route_args(
         }
         links::set_args(&conn, &game_id, &route, argv.as_deref()).map_err(err)?;
         if let (Some((host, _)), Some(argv)) = (&checked, &argv) {
-            // The only place (with `launchers_assign`) a confirmation is written: these
-            // options, this host, after the dialog and the check that nothing changed meanwhile.
             links::confirm_host_args(&conn, host, argv).map_err(err)?;
         }
         db::all_games(&conn).map_err(err)?
@@ -286,8 +257,6 @@ pub async fn library_route_args(
     Ok(games)
 }
 
-/// What launch options would run, for the editor to show while the user types: the program,
-/// the whole argv and the working folder. Nothing is saved or confirmed here.
 #[derive(Serialize, Default, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ArgsPreview {
@@ -306,9 +275,6 @@ impl ArgsPreview {
     }
 }
 
-/// Checks launch options text for one route without saving anything (the same checks as
-/// [`library_route_args`]): the reason it would be refused, or what it would run. Empty text
-/// checks nothing.
 #[tauri::command]
 pub async fn library_route_args_check(
     state: State<'_, AppState>,
@@ -336,9 +302,6 @@ pub async fn library_route_args_check(
     Ok(ArgsPreview::of(&host, argv.as_deref()))
 }
 
-/// Whether the launch options stored on `route` need confirming on the game page before they
-/// run (they came from a backup or an older version, or the route's program, its launcher's
-/// command line or working folder changed).
 #[tauri::command]
 pub async fn library_route_args_pending(
     state: State<'_, AppState>,
@@ -356,16 +319,5 @@ pub async fn library_route_args_pending(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unlinking_is_refused_while_the_game_is_running() {
-        let mut sessions = tracker::Sessions::default();
-        assert!(not_running(&sessions, "g").is_ok());
-        sessions.launch("g", 1_000);
-        let message = not_running(&sessions, "g").unwrap_err();
-        assert!(message.contains("running"));
-        assert!(not_running(&sessions, "other").is_ok());
-    }
-}
+#[path = "link_commands.tests.rs"]
+mod tests;

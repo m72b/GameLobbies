@@ -1,4 +1,4 @@
-//! Library scan orchestration and the optional scheduled rescan.
+// Library scan orchestration and the optional scheduled rescan.
 
 use crate::db;
 use crate::importers::{epic, gog, registry, steam, xbox};
@@ -75,8 +75,6 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'sta
     tauri::async_runtime::spawn_blocking(f).await?
 }
 
-/// Store scans and library folder scans run side by side, so a large ROM folder doesn't hold
-/// up the store results (each applies its changes and emits `library:changed` as it ends).
 async fn perform(app: &AppHandle) -> Result<LibraryStats> {
     let (stores, local) = tokio::join!(
         perform_stores(app),
@@ -98,21 +96,15 @@ async fn perform(app: &AppHandle) -> Result<LibraryStats> {
     Ok(stats)
 }
 
-/// Which library roots a folder scan covers.
 #[derive(Debug, Clone)]
 pub enum LocalScope {
     All,
     Kind(&'static str),
-    /// One root (must be enabled).
     Root(String),
 }
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
-/// Scans library roots, emitting `library-scan:progress` (at most ~10 per second, plus every
-/// phase change) and `library-scan:finished` with the summary. With `wait` false a scan
-/// that is already running is an error instead of being waited for. `full` uses the much
-/// higher "scan everything" limits (`localscan::ScanLimits`).
 pub async fn scan_local(
     app: &AppHandle,
     scope: LocalScope,
@@ -150,7 +142,6 @@ pub async fn scan_local(
     let summary = tauri::async_runtime::spawn_blocking(move || {
         let state = worker.state::<AppState>();
         let mut last: Option<(&'static str, std::time::Instant)> = None;
-        // Where launcher games folders may discover emulators (as for emulator roots).
         let guard = roots::RootGuard::from_environment(&state.data_dir);
         local::scan_roots_with(&state.db, &selected, full, &guard, &mut |progress| {
             let now = std::time::Instant::now();
@@ -167,7 +158,6 @@ pub async fn scan_local(
     .await
     .map_err(|e| format!("{e}"))?
     .map_err(|e| format!("{e:#}"))?;
-    // Cheap health pass (missing files, duplicates; no search for moved files).
     let _ = crate::health_commands::run_check(app, false).await;
     state.tracker.library_changed();
     let _ = app.emit("library:changed", ());
@@ -210,7 +200,6 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
             "epic-installed",
         );
     }
-    // Registry sources (EA, Battle.net, Ubisoft, Amazon) share one read of the uninstall records.
     let registry_stores = ["ea", "battlenet", "ubisoft", "amazon"];
     if registry_stores.iter().any(|s| on(s)) {
         let results = blocking(|| {
@@ -269,8 +258,6 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
         Ok(())
     })
     .await?;
-    // Optional owned-but-not-installed Steam games (only with a saved key; throttled). After
-    // the manifest scan, so installed games are known and keep their manifest state.
     match crate::steam_owned::run_for_scan(app).await {
         Ok(Some(problem)) => errors.push(problem),
         Ok(None) => {}
@@ -279,8 +266,6 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
             errors.push(format!("Steam owned games: {e:#}"));
         }
     }
-    // Signed-in GOG and Battle.net accounts (throttled; after the installed scans, so
-    // installed games are known and keep their entries).
     errors.extend(crate::accounts::stores::run_for_scan(app).await);
     let total = db::game_count(&state.db.lock())?;
     state.tracker.library_changed();
@@ -294,7 +279,6 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
     })
 }
 
-/// Runs a scan, or — if one is already running — waits for it and returns its result.
 pub async fn scan_libraries(app: &AppHandle) -> Result<LibraryStats, String> {
     let state = app.state::<AppState>();
     let outcome = match state.scan_lock.try_lock() {
@@ -302,10 +286,8 @@ pub async fn scan_libraries(app: &AppHandle) -> Result<LibraryStats, String> {
             let result = perform(app).await.map_err(|e| format!("{e:#}"));
             *state.last_scan.lock().unwrap() = Some(result.clone());
             if result.is_ok() {
-                // Runs in the background; never delays or fails the scan.
                 crate::steamgriddb::spawn_auto_fetch(app);
                 crate::wikimedia::spawn_auto(app, std::time::Duration::from_secs(5));
-                // New store covers (e.g. Steam's) go into the local cover cache.
                 crate::covercache::spawn_pass(app, std::time::Duration::ZERO);
             }
             result

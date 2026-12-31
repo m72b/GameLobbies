@@ -1,3 +1,5 @@
+// The scan review section: items a scan found but would not decide on its own.
+
 import { useCallback, useEffect, useState } from 'react'
 import { HealthCheckCard, HealthItem, healthLabels, healthTitle, isHealthItem, type HealthKind } from './health-items'
 import { LinkReview } from './link-review'

@@ -16,18 +16,9 @@ import './achievements.css'
 
 interface Token { gameId: string; seq: number; applied: number; inflight: number }
 
-/** One provider's view of the open game, with its own requests. */
 export interface ProviderState { view: AchievementsView | null; busy: boolean; error: string; refresh(force: boolean): Promise<void>; apply(next: AchievementsView): void }
-/** Every provider of the open game (`providers`, the first one first) and their states. */
 export interface AchievementsState { providers: AchievementProvider[]; states: Partial<Record<AchievementProvider, ProviderState>>; primary: ProviderState }
 
-/**
- * The achievements of one game from one provider (`undefined`: the game's first): the cached view
- * first, then a refresh (the backend skips the network when the data is recent). A result of
- * another game, or one older than a result already shown, is dropped. The page is unmounted while
- * Settings is open, so coming back re-checks; a window focus also re-checks while a missing or
- * rejected key is the problem.
- */
 function useProviderView(gameId: string, provider: AchievementProvider | undefined, storeIds: string, enabled: boolean): ProviderState {
   const [state, setState] = useState<AchievementsView | null>(null)
   const [busy, setBusy] = useState(false)
@@ -38,8 +29,6 @@ function useProviderView(gameId: string, provider: AchievementProvider | undefin
 
   const request = useCallback((job: (id: string) => Promise<AchievementsView>, track: boolean) => {
     const mine = token.current
-    // A cache read shares the place of the newest request: it never makes a refresh that is
-    // still on its way (and will know more) look outdated.
     const order = track ? ++mine.seq : mine.seq
     if (track) { mine.inflight++; setBusy(true); setError('') }
     return job(mine.gameId).then(next => {
@@ -86,7 +75,6 @@ function useProviderView(gameId: string, provider: AchievementProvider | undefin
     return () => { off(); offRetro(); window.removeEventListener('focus', recheck); document.removeEventListener('visibilitychange', recheck); if (token.current === mine) token.current = { gameId: '', seq: 0, applied: 0, inflight: 0 } }
   }, [gameId, provider, enabled, request])
 
-  // The open game gained or lost a Steam or GOG route (linked or unlinked): its source may differ.
   const seenIds = useRef({ gameId, storeIds })
   useEffect(() => {
     const before = seenIds.current
@@ -95,7 +83,6 @@ function useProviderView(gameId: string, provider: AchievementProvider | undefin
   }, [gameId, storeIds, provider, enabled, request])
 
   const refresh = useCallback((force: boolean) => request(id => window.lobby.achievements.refresh(id, force, provider), true).then(() => undefined), [request, provider])
-  /** Shows a view the backend returned (it counts as newer than anything still on its way). */
   const apply = useCallback((next: AchievementsView) => {
     const mine = token.current
     if (next.gameId !== mine.gameId) return
@@ -106,10 +93,6 @@ function useProviderView(gameId: string, provider: AchievementProvider | undefin
   return { view, busy, error, refresh, apply }
 }
 
-/**
- * Every provider of the open game: the first one's view says which others it has (at most three:
- * Steam, GOG, RetroAchievements), and each of those loads in a slot of its own.
- */
 export function useAchievements(gameId: string, storeIds = ''): AchievementsState {
   const first = useProviderView(gameId, undefined, storeIds, true)
   const providers = first.view ? (first.view.providers?.length ? first.view.providers : [first.view.provider]) : []
@@ -127,7 +110,6 @@ export function useAchievements(gameId: string, storeIds = ''): AchievementsStat
 
 export { Icon }
 
-/** The achievements of every loaded provider, for the Memories timeline. */
 export function timelineSets(state: AchievementsState): AchievementSet[] {
   const out: AchievementSet[] = []
   for (const provider of state.providers) {
@@ -199,14 +181,12 @@ function useRevealed() {
   return { revealed, toggle, clear }
 }
 
-/** Link a game that is not from Steam to its Steam App ID (or change the one it has). Only shows achievements. */
 function LinkDialog({ gameId, title, view, onSaved, onClose }: { gameId: string; title: string; view: AchievementsView; onSaved(view: AchievementsView): void; onClose(): void }) {
   const manual = !!view.source?.manual
   const [text, setText] = useState(manual && view.source ? view.source.externalId : '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    // Capture phase so the page-level Escape (back to library) does not also fire.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopImmediatePropagation(); event.preventDefault()
@@ -226,7 +206,6 @@ function LinkDialog({ gameId, title, view, onSaved, onClose }: { gameId: string;
     void run(() => window.lobby.achievements.setSource(gameId, appId, 'steam'), 'Could not link this game')
   }
   const name = PROVIDERS.steam.name
-  // In a portal, so the dialog covers the window however far the game page is scrolled.
   return createPortal(<div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="modal link-modal ach-dialog" role="dialog" aria-modal="true" aria-labelledby="ach-dialog-title">
       <div className="modal-head"><h2 id="ach-dialog-title">{view.source?.provider === 'steam' ? 'Change ' + PROVIDERS.steam.idLabel : 'Link to ' + name}</h2><button type="button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
@@ -248,7 +227,6 @@ function LinkDialog({ gameId, title, view, onSaved, onClose }: { gameId: string;
   </div>, document.body)
 }
 
-/** Steam or GOG: a store app's list and the account's progress. */
 function StorePanel({ gameId, title, view, state }: { gameId: string; title: string; view: AchievementsView; state: ProviderState }) {
   const { busy, error, refresh, apply } = state
   const { revealed, toggle, clear } = useRevealed()
@@ -294,7 +272,6 @@ function StorePanel({ gameId, title, view, state }: { gameId: string; title: str
 
     {view.source && <div className="ach-foot">
       <span>{PROVIDERS[view.source.provider].idLabel} {view.source.externalId}{view.source.manual ? ' \u00b7 linked by you' : ''}</span>
-      {/* GOG: "Show Steam achievements for this game" below the section links a Steam app. */}
       {view.source.provider === 'steam' && <button type="button" className="link-button" onClick={() => setLinking(true)}>Change {PROVIDERS.steam.idLabel}</button>}
     </div>}
 
@@ -311,7 +288,6 @@ function CandidateRow({ game, busy, onPick }: { game: RetroGame; busy: boolean; 
   </li>
 }
 
-/** RetroAchievements: the match of the game's ROM (or the user's choice), then its list and progress. */
 function RetroPanel({ gameId, title, view, state }: { gameId: string; title: string; view: AchievementsView; state: ProviderState }) {
   const { busy, error, refresh, apply } = state
   const { revealed, toggle } = useRevealed()
@@ -420,7 +396,6 @@ function RetroPanel({ gameId, title, view, state }: { gameId: string; title: str
   </>
 }
 
-/** The state comes from the game page (one set of requests, shared with the Memories timeline). */
 export function AchievementsSection({ gameId, title, state }: { gameId: string; title: string; state: AchievementsState }) {
   const [wanted, setWanted] = useState<AchievementProvider | null>(null)
   const [linkingSteam, setLinkingSteam] = useState(false)

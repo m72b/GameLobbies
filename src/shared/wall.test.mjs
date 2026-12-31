@@ -19,7 +19,6 @@ test('sizes are deterministic', () => {
   assert.deepEqual(wallSpans(items, 4), wallSpans(items.map(item => ({ ...item })), 4))
   assert.equal(hashKey('abc'), hashKey('abc'))
   assert.notEqual(hashKey('abc'), hashKey('abd'))
-  // Adding pictures later doesn't change the earlier ones.
   assert.deepEqual(wallSpans(items, 4).slice(0, 30), wallSpans(items.slice(0, 30), 4))
 })
 
@@ -31,7 +30,6 @@ test('the first tile is the 2x2 feature and the mix is roughly as intended', () 
   const share = name => counts[name] / 200
   assert.ok(share('2x2') >= 0.07 && share('2x2') <= 0.2, 'big ' + share('2x2'))
   assert.ok(share('2x1') >= 0.17 && share('2x1') <= 0.38, 'wide ' + share('2x1'))
-  // 16:9 pictures get the tall shape too, at a lower rate (about 8%).
   assert.ok(share('1x2') >= 0.03 && share('1x2') <= 0.14, 'tall ' + share('1x2'))
   assert.ok(share('1x1') >= 0.38 && share('1x1') <= 0.64, 'small ' + share('1x1'))
 })
@@ -78,7 +76,6 @@ test('placement packs densely without overlaps and gives the visual order', () =
       assert.ok(a.row < b.row || (a.row === b.row && a.col < b.col))
     }
   }
-  // Spans wider than the grid are clipped to fit.
   assert.deepEqual(placeTiles([{ cols: 2, rows: 1 }], 1), [{ cols: 1, rows: 1, row: 1, col: 1 }])
 })
 

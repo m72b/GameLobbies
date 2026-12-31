@@ -1,3 +1,5 @@
+// Controller support badge and details on the game page.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Gamepad2 } from 'lucide-react'
 import { MAX_INPUT_NOTES_CHARS, MAX_PREFERRED_CHARS } from '../shared/notes-types'
@@ -8,7 +10,6 @@ const none: GameInput = { support: 'unknown', supportSource: '', preferred: '', 
 export const SUPPORT_LABELS: Record<ControllerSupport, string> = { full: 'Full controller support', partial: 'Partial controller support', none: 'Keyboard & mouse only', unknown: 'Unknown (automatic)' }
 const CONTROLLERS = ['Xbox', 'PlayStation', 'Switch Pro', 'Steam Controller', 'Keyboard & mouse', 'Other']
 
-/** Loads the stored details, then lets the backend ask Steam (rate limited, cached) for a Steam game. */
 export function useGameInput(gameId: string) {
   const [input, setInput] = useState<GameInput>(none)
   const [loaded, setLoaded] = useState(false)
@@ -34,7 +35,6 @@ export function ControllerBadge({ input }: { input: GameInput }) {
   </div>
 }
 
-/** Side column block to see and change the controller details. Saved a moment after each edit. */
 export function ControllerBlock({ gameId, state }: { gameId: string; state: GameInputState }) {
   const { input, setInput, loaded, edited } = state
   const [error, setError] = useState('')
@@ -52,14 +52,12 @@ export function ControllerBlock({ gameId, state }: { gameId: string; state: Game
       .then(next => { setInput(prev => pending.current ? prev : { ...prev, supportSource: next.supportSource, support: next.support }); setError(''); setSaved(true) })
       .catch(e => { setError(e instanceof Error ? e.message : 'Could not save'); setSaved(false) })
   }, [setInput])
-  // Switching games or leaving the page saves what is pending.
   useEffect(() => flush, [gameId, flush])
 
   const change = (patch: Partial<GameInput>) => {
     edited.current = true
     setSaved(false)
     const value = { ...input, ...patch }
-    // A level picked by hand is the user's; going back to "unknown" hands it back to Steam.
     if (patch.support !== undefined) value.supportSource = patch.support === 'unknown' ? '' : 'user'
     setInput(value)
     pending.current = { gameId, value }

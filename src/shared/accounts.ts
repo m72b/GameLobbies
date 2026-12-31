@@ -1,7 +1,6 @@
 // What the Accounts section and the first-time setup say and do. Tested by accounts.test.mjs.
 import type { AccountStatus, SetupChoice, SetupStore, SetupStoreInfo } from './types'
 
-/** `ok`: working; `partial`: signed in but something is missing; `off`: not signed in; `soon`: not in this version. */
 export type AccountState = 'ok' | 'partial' | 'off' | 'soon'
 export interface AccountLine { state: AccountState; label: string; pill: string }
 
@@ -21,20 +20,16 @@ export const canSync = (status: AccountStatus) => status.available && status.sig
 
 export type SetupStep = 'welcome' | 'stores' | 'choices' | 'signin' | 'folders' | 'keys' | 'done'
 
-/** The setup's steps for the stores picked and the choices made; the sign-in step only when a sign-in was chosen. */
 export function setupSteps(choices: Partial<Record<SetupStore, SetupChoice>>): SetupStep[] {
   const signIn = Object.values(choices).includes('signin')
   return ['welcome', 'stores', 'choices', ...(signIn ? ['signin' as const] : []), 'folders', 'keys', 'done']
 }
 
-/** The stores to sign in to in the setup's sign-in step, in the setup's order. */
 export const signInStores = (stores: SetupStoreInfo[], choices: Partial<Record<SetupStore, SetupChoice>>): SetupStoreInfo[] =>
   stores.filter(store => store.signIn && choices[store.id] === 'signin')
 
-/** The choice a picked store starts with: sign in where this version can, otherwise installed files only. */
 export const defaultChoice = (store: SetupStoreInfo): SetupChoice => store.signIn ? 'signin' : 'installed'
 
-/** Every store's choice for saving: picked stores keep theirs (a sign-in where it isn't offered becomes installed), the rest are skipped. */
 export function choicesFor(stores: SetupStoreInfo[], picked: SetupStore[], choices: Partial<Record<SetupStore, SetupChoice>>): Partial<Record<SetupStore, SetupChoice>> {
   const out: Partial<Record<SetupStore, SetupChoice>> = {}
   for (const store of stores) {

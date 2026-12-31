@@ -1,3 +1,5 @@
+// Marks and text for playtime added from Steam.
+
 import { StoreIcon } from './store-icons'
 import { formatDate, formatTime } from './format'
 import { addedLabel, sourceName } from '../shared/store-time'
@@ -5,7 +7,6 @@ import type { StoreAddition } from '../shared/sessions'
 
 export const SteamTag = ({ source }: { source?: StoreAddition['source'] }) => <span className="gp-tag gp-tag-steam"><StoreIcon store={sourceName(source)} size={11} /> {sourceName(source)}</span>
 
-/** The text block of the entry: label with the hours, dated at the last sync. */
 export function SteamAddedText({ entry, showGame }: { entry: StoreAddition; showGame?: boolean }) {
   return <div>
     {showGame && <b className="sh-game">{entry.gameTitle}</b>}

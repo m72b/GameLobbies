@@ -1,12 +1,11 @@
+// Pure helpers for the Backloggd card: formatting, ordering, picking sessions and notices.
+
 import type { BackloggdEntry, BackloggdGame, BackloggdStatus, PastSession } from './types'
 
-/** The most entries the backend keeps and the card shows. */
 export const MAX_ENTRIES = 50
 
-/** Longest address or slug the field takes. */
 export const MAX_PAGE_CHARS = 300
 
-/** A play time in minutes as "45 min", "1h 20m" or "less than a minute". */
 export function formatMinutes(minutes: number): string {
   if (!Number.isFinite(minutes) || minutes < 1) return 'less than a minute'
   const whole = Math.floor(minutes)
@@ -14,7 +13,6 @@ export function formatMinutes(minutes: number): string {
   return Math.floor(whole / 60) + 'h ' + (whole % 60) + 'm'
 }
 
-/** "2026-12-30" as a local date such as "Dec 30, 2026". Anything else is returned as it came. */
 export function formatDay(day: string, locale?: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
   if (!match) return day
@@ -23,7 +21,6 @@ export function formatDay(day: string, locale?: string): string {
   return date.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-/** Newest first, at most `MAX_ENTRIES`. The input is not reordered. */
 export function orderEntries(entries: readonly BackloggdEntry[]): BackloggdEntry[] {
   return entries.map((entry, index) => ({ entry, index }))
     .sort((a, b) => b.entry.updatedAt - a.entry.updatedAt || a.index - b.index)
@@ -33,7 +30,6 @@ export function orderEntries(entries: readonly BackloggdEntry[]): BackloggdEntry
 
 export type EntryTone = 'neutral' | 'ok' | 'problem' | 'action'
 
-/** The state of an entry in words, and how it is shown. */
 export function entryStateText(entry: BackloggdEntry): { label: string; tone: EntryTone } {
   switch (entry.state) {
     case 'waiting': return { label: 'Waiting', tone: 'neutral' }
@@ -48,10 +44,8 @@ export function entryStateText(entry: BackloggdEntry): { label: string; tone: En
 export const CHECK_TEXT = "Check this day on Backloggd: GameLobbies isn't sure it was saved"
 export const STATUS_NOT_SET_TEXT = "Couldn't set it to Playing; set it on Backloggd"
 
-/** An entry whose state needs the person (not an ordinary success or a step still running). */
 export const needsAction = (entry: BackloggdEntry) => entry.state === 'needsGame' || entry.state === 'check' || entry.state === 'failed'
 
-/** The line under the card's heading for the connection state. */
 export function statusLine(status: BackloggdStatus): string {
   switch (status.state) {
     case 'disconnected': return 'Not connected.'
@@ -65,10 +59,6 @@ export type PageCheck = { ok: true; page: string } | { ok: false; problem: strin
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/i
 
-/**
- * Checks what was typed for a game's Backloggd page: an address on backloggd.com
- * (".../games/<name>/") or just the name from the address ("hollow-knight"). Rust checks it again.
- */
 export function checkPageInput(text: string): PageCheck {
   const value = text.trim()
   if (!value) return { ok: false, problem: 'Enter the address of the game on Backloggd.' }
@@ -86,7 +76,6 @@ export function checkPageInput(text: string): PageCheck {
   return { ok: true, page: 'https://backloggd.com/games/' + parts[1].toLowerCase() + '/' }
 }
 
-/** A stored page (an address or a slug) as a link; null when it is not one a link can be made from. */
 export function pageLink(page: string | undefined): string | null {
   if (!page) return null
   const checked = checkPageInput(page)
@@ -96,7 +85,6 @@ export function pageLink(page: string | undefined): string | null {
   return 'https://backloggd.com/games/' + encodeURIComponent(checked.page) + '/'
 }
 
-/** What the game page row says about a game. */
 export function gameLine(game: BackloggdGame | null, hidden: boolean, tracked = true): { text: string; page: string | null; canReset: boolean; canExclude: boolean } {
   if (hidden) return { text: 'Hidden games are never logged on Backloggd.', page: null, canReset: false, canExclude: false }
   if (!tracked) return { text: "Not logged: this game is left out of playtime tracking.", page: null, canReset: false, canExclude: false }
@@ -111,9 +99,8 @@ export const PAST_NOTE = "Each day becomes one entry with all the time you pick 
 export const PAST_START_NOTE = "An existing start date isn't changed. If the game has none, the earliest day you add becomes its start date. It is set to Playing only if you played it in the last 30 days."
 export const PAST_HINT = 'Several days are saved together. Keep GameLobbies open until they show as logged.'
 
-export interface PastDay { day: string; sessions: PastSession[]; /** All of the day's sessions together. */ seconds: number; /** Ids of the sessions that can be picked. */ pickable: number[] }
+export interface PastDay { day: string; sessions: PastSession[];  seconds: number;  pickable: number[] }
 
-/** Sessions grouped by day, newest day first and newest session first inside it. The input is not reordered. */
 export function groupPastSessions(sessions: readonly PastSession[]): PastDay[] {
   const byDay = new Map<string, PastSession[]>()
   for (const session of sessions) {
@@ -128,7 +115,6 @@ export function groupPastSessions(sessions: readonly PastSession[]): PastDay[] {
     })
 }
 
-/** Why a session can't be picked, in words; null when it can (`available`). */
 export function pastStateText(state: PastSession['state']): string | null {
   switch (state) {
     case 'available': return null
@@ -139,17 +125,14 @@ export function pastStateText(state: PastSession['state']): string | null {
   }
 }
 
-/** Every pickable id. */
 export const allPickable = (days: readonly PastDay[]): number[] => days.flatMap(day => day.pickable)
 
-/** A day's checkbox: none, some or all of its pickable sessions are in `selected`. */
 export function dayCheck(day: PastDay, selected: ReadonlySet<number>): 'none' | 'some' | 'all' {
   if (day.pickable.length === 0) return 'none'
   const count = day.pickable.filter(id => selected.has(id)).length
   return count === 0 ? 'none' : count === day.pickable.length ? 'all' : 'some'
 }
 
-/** The day's checkbox clicked: picks all of the day's available sessions, or none when all were picked. */
 export function toggleDay(day: PastDay, selected: ReadonlySet<number>): Set<number> {
   const next = new Set(selected)
   const all = dayCheck(day, selected) === 'all'
@@ -157,7 +140,7 @@ export function toggleDay(day: PastDay, selected: ReadonlySet<number>): Set<numb
   return next
 }
 
-export interface PastTotals { sessions: number; days: number; seconds: number; /** Picked days whose picked time adds up to under a minute. */ shortDays: string[] }
+export interface PastTotals { sessions: number; days: number; seconds: number;  shortDays: string[] }
 
 export function pastTotals(sessions: readonly PastSession[], selected: ReadonlySet<number>): PastTotals {
   const perDay = new Map<string, number>()
@@ -173,23 +156,19 @@ export function pastTotals(sessions: readonly PastSession[], selected: ReadonlyS
 
 const plural = (count: number, one: string, many: string) => count + ' ' + (count === 1 ? one : many)
 
-/** "5 sessions on 3 days · 6h 20m", or "Nothing picked". */
 export function totalsText(totals: PastTotals): string {
   if (totals.sessions === 0) return 'Nothing picked'
   return plural(totals.sessions, 'session', 'sessions') + ' on ' + plural(totals.days, 'day', 'days') + ' · ' + formatMinutes(totals.seconds / 60)
 }
 
-/** The line about days with under a minute picked; null when there are none. */
 export function shortDaysText(totals: PastTotals): string | null {
   if (totals.shortDays.length === 0) return null
   const count = totals.shortDays.length
   return (count === 1 ? formatDay(totals.shortDays[0]) + ' has' : count + ' days have') + ' under a minute picked, which is too short to add.'
 }
 
-/** Something can be added: short days are left out, not in the way of the others. */
 export const canAddPast = (totals: PastTotals) => totals.days > totals.shortDays.length
 
-/** What is said after the sessions were queued. */
 export const pastAddedText = (days: number) => plural(days, 'day', 'days') + ' will be added to Backloggd'
 
 export type BackloggdNotice = { key: string; kind: 'needsYou' | 'needsGame' | 'check'; heading: string; detail: string }
@@ -204,7 +183,6 @@ const needsYouNotice = (status: BackloggdStatus): BackloggdNotice => ({
   key: 'needsYou', kind: 'needsYou', heading: 'Backloggd needs you', detail: status.message?.trim() || 'Sign in on Backloggd again to keep logging your sessions.'
 })
 
-/** Every notice that could be shown now, the sign-in one first and then the newest entry. */
 export function noticeCandidates(status: BackloggdStatus | null): BackloggdNotice[] {
   if (!status || status.state === 'disconnected' || status.state === 'connecting') return []
   const list: BackloggdNotice[] = []
@@ -216,13 +194,11 @@ export function noticeCandidates(status: BackloggdStatus | null): BackloggdNotic
   return list
 }
 
-/** The one notice to show: the first candidate that was not dismissed. Ordinary successes never show. */
 export function pickNotice(status: BackloggdStatus | null, dismissed: readonly string[]): { notice: BackloggdNotice; more: number } | null {
   const open = noticeCandidates(status).filter(item => !dismissed.includes(item.key))
   return open.length ? { notice: open[0], more: open.length - 1 } : null
 }
 
-/** Dismissed keys that still apply. One that no longer does (the problem was fixed) is forgotten, so it can show again if it returns. */
 export function pruneDismissed(status: BackloggdStatus | null, dismissed: readonly string[]): string[] {
   const live = new Set(noticeCandidates(status).map(item => item.key))
   return dismissed.filter(key => live.has(key))

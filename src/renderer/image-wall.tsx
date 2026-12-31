@@ -10,7 +10,6 @@ import { coverSrc, useCoverStatus } from './cover'
 import { Spinner } from './loading-image'
 import { IgdbAttribution, Lightbox, type LightboxImage } from './igdb-details'
 
-/** Tiles shown before "Show all". */
 const FIRST_TILES = 12
 
 interface WallImage { key: string; thumb: string; full: string; igdb: boolean; aspect?: number; shot?: Screenshot; alt: string }
@@ -33,10 +32,8 @@ function Tile({ image, place, onOpen, onAspect, onFailed, onMenu }: { image: Wal
   const src = coverSrc(image.thumb)
   const status = useCoverStatus(src)
   const failed = !src || status === 'error'
-  // A picture that can't be shown is taken out of the layout (the wall re-packs without it).
   useEffect(() => { if (failed) onFailed(image.key) }, [failed, image.key, onFailed])
   if (failed) return null
-  // Placed explicitly (computed like `grid-auto-flow: dense`), so the order is known.
   const style = { gridColumn: place.col + ' / span ' + place.cols, gridRow: place.row + ' / span ' + place.rows }
   return <div className="wall-tile" style={style} onContextMenu={onMenu ? event => { event.preventDefault(); onMenu(event.clientX, event.clientY) } : undefined}>
     <button type="button" className="wall-open" onClick={onOpen} aria-label={'Open ' + image.alt}>
@@ -69,10 +66,8 @@ export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: Ig
   const pendingFailures = useRef(new Set<string>())
   const failureTimer = useRef<number | undefined>(undefined)
   useEffect(() => { setFilter('all'); setShowAll(false); setOpen(null); setMenu(null); setConfirm(null); setNote('') }, [game.id])
-  // New pictures (or restored files): give everything another chance.
   useEffect(() => { pendingFailures.current.clear(); setFailed(new Set()) }, [game.id, shots, igdb.images])
   useEffect(() => () => window.clearTimeout(failureTimer.current), [])
-  /** Failures are collected and applied together, so the wall re-packs once per batch. */
   const onFailed = useCallback((key: string) => {
     pendingFailures.current.add(key)
     window.clearTimeout(failureTimer.current)
@@ -92,7 +87,6 @@ export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: Ig
   }, [grid])
   useEffect(() => {
     if (!menu && !confirm) return
-    // Capture phase so the page-level Escape (back to library) does not also fire.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopImmediatePropagation(); event.preventDefault()
@@ -108,7 +102,6 @@ export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: Ig
     alt: shot.source === 'steam' ? 'Steam screenshot' : 'Your screenshot'
   })), [shots])
   const fromIgdb: WallImage[] = useMemo(() => (igdb.images ?? []).map((image, index) => ({
-    // Stable while the picture switches from the remote URL to its cached copy.
     key: 'igdb:' + image.kind + ':' + index, thumb: image.full, full: image.full, igdb: true,
     alt: image.kind === 'artwork' ? 'Artwork from IGDB' : 'Screenshot from IGDB'
   })), [igdb.images])
@@ -118,7 +111,6 @@ export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: Ig
   const visible = showAll ? all : all.slice(0, FIRST_TILES)
   const columns = wallColumns(width)
   const placed = layoutWall(visible.map(image => ({ key: image.key, aspect: aspects[image.key] ?? image.aspect })), columns)
-  // Reading order of the tiles: the lightbox and keyboard focus follow what the user sees.
   const order = visualOrder(placed)
   const ordered = [...order.map(index => visible[index]), ...all.slice(visible.length)]
   const cell = width > 0 ? Math.round(((width - (columns - 1) * 7) / columns) * 9 / 16) : 96

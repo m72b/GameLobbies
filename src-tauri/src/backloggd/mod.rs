@@ -1,22 +1,15 @@
-//! Backloggd logging: finished play sessions are added to the user's own Backloggd journal, at
-//! the user's request, on their own account. Backloggd has no public API, so GameLobbies drives
-//! the site's own log editor in a window the user signed in to ([`driver`]).
-//!
-//! - **What is sent** ([`plan`], [`store`]): finished sessions that started after the account
-//!   was connected, per game and local day of the session's start; whole minutes of the day's
-//!   total, minus what was sent for that day before. Never below a minute, never taken back,
-//!   never for hidden games, games excluded from tracking or from Backloggd. Work is found by
-//!   querying the sessions, so sessions credited later or recovered after a crash are included.
-//!   A game is looked at only 90 s after its last session ended, and not while it runs.
-//! - **Exactly once** ([`job`]): before Save is clicked, the day's time from before and the new
-//!   total are stored. An attempt with an unknown outcome is settled by reading the day again:
-//!   the new total means done, the old one means send again, anything else asks the user.
-//! - **Gently**: one job at a time, at least 30 s apart, longer after failures; failed days are
-//!   tried again a few times with growing pauses, then wait for the user. A page that is not
-//!   Backloggd's own (a check, a block) stops everything until the user deals with it in the
-//!   window (`needsYou`); nothing is ever solved, clicked or skipped on such a page.
-//! - **Privacy**: the password is typed by the user into Backloggd's page only. GameLobbies never
-//!   reads the login page's fields and never logs page text, cookies, the user name or notes.
+// Backloggd logging: finished play sessions are added to the user's own Backloggd journal, at their
+// request, by driving the site's own log editor in a window they signed in to (`driver`).
+// A minute is never sent twice: the session ledger fixes each session's day and credited seconds
+// (rows are never deleted); before Save is clicked the day's time from before and the new total are
+// stored as the attempt in flight; an attempt with an unknown outcome is settled by reading the day
+// back (new total: done, old total: send again, anything else: ask the user). Nothing is written
+// before Save. Whole minutes only, never taken back, never for hidden or excluded games.
+// One job at a time, spaced out, with growing pauses after failures. A page that is not Backloggd's
+// stops everything (`needsYou`); nothing is ever solved or clicked on it. The password is typed by
+// the user into Backloggd's page only; login fields, page text, cookies and the user name are
+// never read or logged. Automation is not disguised. Every selector the page script relies on is
+// in `SEL` (page.js).
 
 mod driver;
 mod job;
@@ -24,9 +17,6 @@ mod localtime;
 pub mod plan;
 mod script;
 mod store;
-
-#[cfg(test)]
-mod tests;
 
 use crate::state::AppState;
 use crate::types::now_ms;
@@ -44,17 +34,11 @@ type CmdResult<T> = Result<T, String>;
 
 pub use store::migrate;
 
-/// Most entries in a status.
 const MAX_ENTRIES: i64 = 50;
-/// How often the planner looks for work when nothing wakes it.
 const TICK: Duration = Duration::from_secs(30);
-/// A sign-in not finished after this long is cancelled.
 const SIGN_IN_TIMEOUT_MS: i64 = 15 * 60_000;
-/// Shown when another Backloggd account than the last one signed in.
 const ACCOUNT_CHANGED: &str = "You are now connected to another Backloggd account. Days of the previous account that were not confirmed were not sent.";
-/// A hidden page waiting for the user is closed after this long.
 const NEEDS_YOU_HIDDEN_MS: i64 = 10 * 60_000;
-/// The longest one job may take.
 const JOB_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -74,25 +58,18 @@ struct Inner {
     phase: Phase,
     message: Option<String>,
     busy: bool,
-    /// Failed jobs in a row (the pause before the next one grows).
     failures: u32,
     last_job_end: i64,
-    /// Pages the window finished loading.
     loads: u64,
     window_seq: u64,
-    /// `about:blank` is allowed only before the window's first page.
     blank_ok: bool,
-    /// The generation of the running sign-in watcher.
     watching: Option<u64>,
     sign_in_started: i64,
-    /// The entries of the job running now (all shown as being sent).
     batch: HashSet<i64>,
 }
 
-/// Memory-only state of the Backloggd connection and its one job.
 pub struct BackloggdState {
     inner: Mutex<Inner>,
-    /// Moves on with every cancel: a job or a watcher of an older generation stops.
     generation: AtomicU64,
     job: tokio::sync::Mutex<()>,
     wake: Notify,
@@ -143,9 +120,6 @@ impl BackloggdState {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The contract with the renderer
-
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BackloggdEntry {
@@ -194,7 +168,6 @@ fn entry(row: store::EntryRow, batch: &HashSet<i64>) -> BackloggdEntry {
     } else {
         row.pending
     };
-    // An attempt waiting to be read back says so, so it doesn't look like endless saving.
     let message = row.message.clone().or_else(|| {
         (row.in_flight() && row.state == EntryState::Sending && row.attempts > 0)
             .then(|| store::UNSURE.to_string())
@@ -205,7 +178,6 @@ fn entry(row: store::EntryRow, batch: &HashSet<i64>) -> BackloggdEntry {
         title: row.title,
         day: row.day,
         minutes,
-        // All days of a batch show as being sent together.
         state: if batch.contains(&row.id) && row.state != EntryState::Sent {
             EntryState::Sending.as_str()
         } else {
@@ -277,10 +249,6 @@ fn err(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
 }
 
-// ---------------------------------------------------------------------------
-// Start, the planner and the jobs
-
-/// Called once at startup, after the library is open.
 pub fn start(app: &AppHandle) {
     app.manage(BackloggdState::default());
     let state = app.state::<BackloggdState>();
@@ -311,7 +279,6 @@ fn wake(app: &AppHandle) {
     app.state::<BackloggdState>().wake.notify_one();
 }
 
-/// Retries a pending profile deletion (after a disconnect).
 fn retry_profile_delete(app: &AppHandle) {
     let state = app.state::<AppState>();
     let pending = store::account(&state.db.lock()).is_ok_and(|a| a.delete_profile);
@@ -330,9 +297,6 @@ fn running_games(app: &AppHandle) -> HashSet<String> {
         .collect()
 }
 
-/// Looks at the sessions (whenever an account is connected, also while the user is needed or
-/// logging is paused, so every session's day and right to be logged are fixed when it is
-/// first seen) and, when connected and idle, sends the next day.
 async fn tick(app: &AppHandle) {
     retry_profile_delete(app);
     let state = app.state::<BackloggdState>();
@@ -446,7 +410,6 @@ async fn run_one(app: &AppHandle, row: store::EntryRow) {
             };
             match tokio::time::timeout(job_timeout(plans.len()), job::run(&host, &input)).await {
                 Ok(results) => results,
-                // Only days that were really tried (their attempt is stored) count a failure.
                 Err(_) => {
                     log::info!("Backloggd: the job took too long.");
                     if let Err(e) =
@@ -473,14 +436,12 @@ async fn run_one(app: &AppHandle, row: store::EntryRow) {
     wake(app);
 }
 
-/// The longest a job of `days` days may take: five minutes, and half a minute per further day.
 fn job_timeout(days: usize) -> Duration {
     JOB_TIMEOUT + Duration::from_secs(30 * days.saturating_sub(1) as u64)
 }
 
 fn apply(app: &AppHandle, plans: &[store::JobPlan], results: Vec<(String, job::Outcome)>) {
     let state = app.state::<BackloggdState>();
-    // No results: the job ran out of time.
     let failed = results.is_empty()
         || results.iter().any(|(_, o)| {
             matches!(
@@ -528,10 +489,6 @@ fn apply(app: &AppHandle, plans: &[store::JobPlan], results: Vec<(String, job::O
     inner.failures = if failed { inner.failures + 1 } else { 0 };
 }
 
-// ---------------------------------------------------------------------------
-// Sign-in and the user's turn in the window
-
-/// The window closed (by the user, or by GameLobbies).
 fn window_closed(app: &AppHandle, seq: u64) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -553,7 +510,6 @@ fn window_closed(app: &AppHandle, seq: u64) {
     });
 }
 
-/// Ends a sign-in without a result: back to connected (when it was) or disconnected.
 fn end_sign_in(app: &AppHandle, message: Option<&str>) {
     let state = app.state::<BackloggdState>();
     let connected =
@@ -567,7 +523,6 @@ fn end_sign_in(app: &AppHandle, message: Option<&str>) {
     driver::close(app);
 }
 
-/// Watches the window while the user signs in or deals with a page, until that is done.
 fn spawn_watch(app: &AppHandle, go_login: bool) {
     let state = app.state::<BackloggdState>();
     let generation = state.generation();
@@ -627,8 +582,6 @@ async fn watch(app: &AppHandle, generation: u64, mut seen_login: bool) {
             }
             return;
         };
-        // A page that waits for the user but was never shown is closed after a while;
-        // `backloggd_show` opens it again.
         if want.is_some()
             && !w.is_visible().unwrap_or(true)
             && now - watch_started > NEEDS_YOU_HIDDEN_MS
@@ -693,15 +646,12 @@ async fn watch(app: &AppHandle, generation: u64, mut seen_login: bool) {
                     .ok()
                     .and_then(|a| a.username);
                 let same = last.as_deref() == Some(user.as_str());
-                // Signed in to another account than the connected one: keep waiting for the
-                // user's own (or a disconnect).
                 if want == Some(NeedReason::OtherAccount) && !same {
                     continue;
                 }
                 let saved = {
                     let conn = app_state.db.lock();
                     if want.is_none() || !same {
-                        // A real change of account closes the last one's unconfirmed days.
                         store::connect(&conn, &user, now)
                     } else {
                         Ok(false)
@@ -717,7 +667,6 @@ async fn watch(app: &AppHandle, generation: u64, mut seen_login: bool) {
                     }
                 };
                 log::info!("Backloggd: signed in (another account than before: {changed}).");
-                // Shown as is: a switch of account must not go unnoticed.
                 state.set_phase(
                     Phase::Connected,
                     changed.then(|| ACCOUNT_CHANGED.to_string()),
@@ -744,7 +693,6 @@ async fn watch(app: &AppHandle, generation: u64, mut seen_login: bool) {
     }
 }
 
-/// Shows the window for the user: while signing in, or when they are needed.
 async fn show_window(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<BackloggdState>();
     let phase = state.phase();
@@ -774,15 +722,11 @@ async fn show_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Commands
-
 #[tauri::command]
 pub async fn backloggd_status(app: AppHandle) -> CmdResult<BackloggdStatus> {
     status_of(&app).map_err(err)
 }
 
-/// Opens the sign-in window (or brings it forward).
 #[tauri::command]
 pub async fn backloggd_connect(app: AppHandle) -> CmdResult<BackloggdStatus> {
     let state = app.state::<BackloggdState>();
@@ -790,7 +734,6 @@ pub async fn backloggd_connect(app: AppHandle) -> CmdResult<BackloggdStatus> {
         Phase::Connected => {}
         Phase::Connecting | Phase::NeedsYou(_) => show_window(&app).await?,
         Phase::Disconnected => {
-            // An old profile must be gone before a new sign-in starts in its folder.
             retry_profile_delete(&app);
             let pending =
                 store::account(&app.state::<AppState>().db.lock()).is_ok_and(|a| a.delete_profile);
@@ -824,7 +767,6 @@ pub async fn backloggd_connect(app: AppHandle) -> CmdResult<BackloggdStatus> {
     status_of(&app).map_err(err)
 }
 
-/// Cancels the running job, or the sign-in.
 #[tauri::command]
 pub async fn backloggd_cancel(app: AppHandle) -> CmdResult<BackloggdStatus> {
     let state = app.state::<BackloggdState>();
@@ -837,14 +779,11 @@ pub async fn backloggd_cancel(app: AppHandle) -> CmdResult<BackloggdStatus> {
     status_of(&app).map_err(err)
 }
 
-/// Disconnects: stops the job, closes the window, deletes its profile (signing it out) and
-/// forgets the connection. What was sent is kept, so reconnecting never logs a day twice.
 #[tauri::command]
 pub async fn backloggd_disconnect(app: AppHandle) -> CmdResult<BackloggdStatus> {
     let state = app.state::<BackloggdState>();
     state.cancel();
     driver::close(&app);
-    // The cancelled job ends within a step; wait for it so nothing is written afterwards.
     let _guard = tokio::time::timeout(Duration::from_secs(15), state.job.lock()).await;
     store::disconnect(&app.state::<AppState>().db.lock(), now_ms()).map_err(err)?;
     state.set_phase(Phase::Disconnected, None);
@@ -879,7 +818,6 @@ pub async fn backloggd_set_auto(app: AppHandle, enabled: bool) -> CmdResult<Back
     status_of(&app).map_err(err)
 }
 
-/// Shows the window while signing in or when the user is needed.
 #[tauri::command]
 pub async fn backloggd_show(app: AppHandle) -> CmdResult<BackloggdStatus> {
     show_window(&app).await?;
@@ -893,15 +831,12 @@ fn entry_id(id: &str) -> Result<i64, String> {
         .ok_or_else(|| "This entry no longer exists.".to_string())
 }
 
-/// Sends a failed day again, or looks for the page of a day that needs one. Harmless for days
-/// waiting, on their way or sent; refused for days waiting for the user's check.
 #[tauri::command]
 pub async fn backloggd_retry(app: AppHandle, id: String) -> CmdResult<BackloggdStatus> {
     let id = entry_id(&id)?;
     {
         let app_state = app.state::<AppState>();
         let conn = app_state.db.lock();
-        // An entry merged into another one (its game got the same page) is gone: nothing to do.
         if let Some(row) = store::entry(&conn, id).map_err(err)? {
             let now = now_ms();
             match plan::retry_action(row.state, row.in_flight()) {
@@ -922,8 +857,6 @@ pub async fn backloggd_retry(app: AppHandle, id: String) -> CmdResult<BackloggdS
     status_of(&app).map_err(err)
 }
 
-/// Settles a day waiting for the user's check: `logged` = it is on Backloggd; otherwise it is
-/// sent again.
 #[tauri::command]
 pub async fn backloggd_resolve(
     app: AppHandle,
@@ -973,8 +906,6 @@ pub async fn backloggd_game(
     game_of(&state.db.lock(), &game_id).map_err(err)
 }
 
-/// Sets the game's Backloggd page (a `https://backloggd.com/games/<slug>/` address or a bare
-/// slug; `null` for none) and whether it is excluded from Backloggd.
 #[tauri::command]
 pub async fn backloggd_set_game(
     app: AppHandle,
@@ -992,8 +923,6 @@ pub async fn backloggd_set_game(
         if !store::game_exists(&conn, &game_id).map_err(err)? {
             return Err("This game is not in the library.".into());
         }
-        // Sessions are looked at first, so one that just ended gets its right to be logged
-        // before the exclusion changes it.
         store::sight(&conn, localtime::local_day, now_ms()).map_err(err)?;
         store::set_game(&conn, &game_id, slug.as_deref(), excluded, now_ms()).map_err(err)?;
         game_of(&conn, &game_id).map_err(err)?
@@ -1002,9 +931,6 @@ pub async fn backloggd_set_game(
     notify(&app);
     Ok(game)
 }
-
-// ---------------------------------------------------------------------------
-// Past sessions chosen on a game's page
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1023,7 +949,6 @@ pub struct PastSessions {
     pub sessions: Vec<PastSession>,
 }
 
-/// Why a game's sessions can't be chosen now (`None`: they can).
 fn choose_refusal(
     conn: &rusqlite::Connection,
     game_id: &str,
@@ -1054,7 +979,6 @@ fn choose_refusal(
     Ok(None)
 }
 
-/// The game's finished sessions (newest first, at most 1000) and what each offers.
 #[tauri::command]
 pub async fn backloggd_past_sessions(app: AppHandle, game_id: String) -> CmdResult<PastSessions> {
     let app_state = app.state::<AppState>();
@@ -1079,9 +1003,6 @@ pub async fn backloggd_past_sessions(app: AppHandle, game_id: String) -> CmdResu
     Ok(PastSessions { sessions })
 }
 
-/// Sends the chosen past sessions of a game (each on its day, with the day's other time).
-/// They go through the same ledger and jobs as everything else; chosen ones are sent even
-/// while automatic logging is paused.
 #[tauri::command]
 pub async fn backloggd_add_sessions(
     app: AppHandle,
@@ -1120,8 +1041,6 @@ pub async fn backloggd_add_sessions(
     status_of(&app).map_err(err)
 }
 
-/// Whether an Add went through: something was taken, or everything asked for is already on its
-/// way (the same Add again, right after the first, is a harmless success).
 fn add_result(
     taken: usize,
     ids: &[i64],
@@ -1137,3 +1056,7 @@ fn add_result(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "mod.tests.rs"]
+mod tests;

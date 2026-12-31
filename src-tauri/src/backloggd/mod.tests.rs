@@ -9,11 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use url::Url;
 
 const H: i64 = 3_600_000;
-/// 2026-07-01 00:00 UTC.
 const JULY_1: i64 = 1_782_864_000_000;
-
-// ---------------------------------------------------------------------------
-// Pure rules
 
 #[test]
 fn sessions_are_matched_by_id_and_start_never_by_id_alone() {
@@ -36,44 +32,36 @@ fn sessions_are_matched_by_id_and_start_never_by_id_alone() {
         known(2, 11, 2000, "a"),
         known(3, 12, 3000, "b"),
     ];
-    // Same id and start; moved to another game (merge or split) is still the same session.
     assert_eq!(
         match_sessions(&[live(10, "z", 1000, false)], &ledger),
         vec![Some(1)]
     );
-    // A reused id with another start is a new session.
     assert_eq!(
         match_sessions(&[live(11, "a", 9000, false)], &ledger),
         vec![None]
     );
-    // An edited start keeps the session.
     assert_eq!(
         match_sessions(&[live(11, "a", 2500, true)], &ledger),
         vec![Some(2)]
     );
-    // A restored session (new id, same start) is the same one; by game first.
     assert_eq!(
         match_sessions(&[live(99, "b", 3000, false)], &ledger),
         vec![Some(3)]
     );
-    // Restored after a merge: the start alone, when only one row has it.
     assert_eq!(
         match_sessions(&[live(99, "q", 3000, false)], &ledger),
         vec![Some(3)]
     );
-    // A reused id and a restore at once: the old id goes to the restored start.
     let both = match_sessions(
         &[live(11, "a", 9000, false), live(50, "a", 2000, false)],
         &ledger,
     );
     assert_eq!(both, vec![None, Some(2)]);
-    // Two rows with one start and no game to tell them apart: no guess.
     let twins = [known(1, 10, 1000, "a"), known(2, 11, 1000, "b")];
     assert_eq!(
         match_sessions(&[live(77, "c", 1000, false)], &twins),
         vec![None]
     );
-    // A row is claimed once.
     assert_eq!(
         match_sessions(
             &[live(10, "a", 1000, false), live(10, "a", 1000, false)],
@@ -87,10 +75,8 @@ fn sessions_are_matched_by_id_and_start_never_by_id_alone() {
 fn owed_minutes_carry_remainders_exactly() {
     assert_eq!(owed(0, 59, 0), 0);
     assert_eq!(owed(0, 60, 0), 1);
-    // 90 s sent as one minute: the remaining 30 s carry; 30 s more make the second minute.
     assert_eq!(owed(90, 0, 1), 0);
     assert_eq!(owed(90, 30, 1), 1);
-    // Never negative.
     assert_eq!(owed(60, 0, 5), 0);
     assert_eq!(uncredited(100, 40), 60);
     assert_eq!(uncredited(30, 40), 0);
@@ -135,7 +121,6 @@ fn pauses_and_states_are_bounded() {
         retry_action(EntryState::NeedsGame, false),
         RetryAction::FindGame
     );
-    // An attempt in flight is only ever settled by reading the day back.
     assert_eq!(retry_action(EntryState::Failed, true), RetryAction::Noop);
     for s in [EntryState::Waiting, EntryState::Sending, EntryState::Sent] {
         assert_eq!(retry_action(s, false), RetryAction::Noop);
@@ -211,7 +196,6 @@ fn user_names_never_reach_the_log() {
         redact("backloggd.com/games/hades/"),
         "backloggd.com/games/hades/"
     );
-    // Every place that logs a page goes through it.
     let driver = include_str!("driver.rs");
     assert!(driver.contains("plan::redact(&devtools::place(url.as_str()))"));
     assert!(driver.contains("plan::redact(&line)"));
@@ -327,7 +311,6 @@ const ALL_WORDS: [(&str, u32); 5] = [
 
 #[test]
 fn no_status_needs_positive_evidence() {
-    // Nothing on: unknown, so a Completed game whose marker isn't recognised is never touched.
     assert_eq!(read_status(&controls(&ALL_WORDS, &[])), Status::Unknown);
     assert_eq!(
         read_status(&controls(&ALL_WORDS, &["backlog", "wishlist"])),
@@ -387,7 +370,6 @@ fn no_status_needs_positive_evidence() {
             status_not_set: false
         }
     );
-    // Playing with no start date and no earlier play is started (intended).
     let playing = first_plan(
         FirstEvidence {
             already_logged: false,
@@ -432,7 +414,6 @@ fn no_status_needs_positive_evidence() {
         &["2026-07-03".into(), "2026-07-04".into()],
         "2026-07-03"
     ));
-    // A missing start-date field counts as "not empty".
     assert!(script::PAGE_JS.contains("startedOnEmpty: !!started && value.trim() === ''"));
 }
 
@@ -442,9 +423,6 @@ fn an_attempt_with_an_unknown_outcome_is_settled_by_reading_the_day() {
     assert_eq!(resolve(30, 75, 30), Resolution::Retry);
     assert_eq!(resolve(30, 75, 90), Resolution::Check);
 }
-
-// ---------------------------------------------------------------------------
-// Script results are untrusted
 
 #[test]
 fn malicious_or_broken_script_results_are_refused() {
@@ -611,18 +589,12 @@ fn the_window_is_built_locked_down() {
         .find("#[cfg(not(windows))]\npub async fn execute")
         .unwrap()];
     assert!(!code.contains("\"Runtime."));
-    // The doc comment says what Tauri injects, and that every call from the window is refused.
-    assert!(source
-        .contains("Tauri injects\n//!   its core scripts (the IPC bridge) into every webview"));
+    assert!(source.contains("Tauri injects its core scripts (the IPC bridge) into every webview"));
     assert!(!crate::windows::is_main_label(driver::LABEL));
     assert!(include_str!("../idle.rs").contains("app.get_webview_window(MAIN)"));
     assert!(include_str!("../tray.rs").contains("if window.label() != MAIN"));
-    // The hidden page that waits for the user is closed after a while.
     assert!(include_str!("mod.rs").contains("now - watch_started > NEEDS_YOU_HIDDEN_MS"));
 }
-
-// ---------------------------------------------------------------------------
-// The simulated Backloggd
 
 const NAMES: [&str; 10] = [
     "consentDecline",
@@ -641,31 +613,24 @@ const NAMES: [&str; 10] = [
 enum SaveMode {
     #[default]
     Works,
-    /// Save does nothing and the editor stays open.
     Lost,
-    /// Save works but the editor stays open (the confirmation is lost).
     Silent,
 }
 
-/// Minutes on the simulated profile, by (account, page, day).
 type Profile = BTreeMap<(String, String, String), i64>;
 
 #[derive(Default)]
 struct Site {
     genuine: bool,
-    /// The account the window is signed in to ("" = signed out).
     user: String,
     consent: &'static str,
     decline_button: bool,
-    /// Pages with a log button; a moved page leads to another path.
     pages: HashSet<String>,
     moved: HashMap<String, String>,
     path: String,
     on_host: bool,
     editor_open: bool,
-    /// Reads of the open editor until its contents are there (the frame shows first).
     fill_after: u32,
-    /// The site's own four status switches are found.
     known: bool,
     counts: BTreeMap<String, u32>,
     active: Vec<String>,
@@ -681,15 +646,10 @@ struct Site {
     dialog_open: bool,
     dialog_wait: u32,
     dialog_never: bool,
-    /// A stray reply refills the dialog after this many reads once it is open.
     stray_load_after: Option<u32>,
-    /// Update puts the time on the next day instead.
     wrong_day: bool,
-    /// Only this day's Update goes to the next day.
     bad_day: Option<String>,
-    /// Names whose centre is covered by something else.
     covered: HashSet<&'static str>,
-    /// Names covered for this many looks only (an animation, a closing dialog).
     covered_for: HashMap<&'static str, u32>,
     loads: u32,
     hours: String,
@@ -702,17 +662,13 @@ struct Site {
     last_rect: Option<(String, Option<String>)>,
     clicks: Vec<String>,
     day_clicks_while_loading: u32,
-    /// Host calls until everything fails (a crash or a lost window).
     fail_after: Option<u32>,
-    /// The failure is a cancel or a closed window rather than a broken one.
     fail_cancel: bool,
     calls: u32,
-    /// The calendar renders late: the first read after a change still shows the old state.
     lag: bool,
     stale: Option<CalSnap>,
 }
 
-/// What the calendar shows, as a snapshot.
 #[derive(Clone, Debug)]
 struct CalSnap {
     ready: bool,
@@ -789,7 +745,6 @@ impl Site {
             Op::Editor => {
                 if self.editor_open && self.fill_after > 0 {
                     self.fill_after -= 1;
-                    // Only the frame: no controls, no start date field.
                     return json!({
                         "open": true, "filled": false, "startedOnEmpty": false,
                         "status": { "known": self.known, "counts": {}, "active": [] }
@@ -930,7 +885,6 @@ impl Site {
             "consentDecline" => self.consent = "none",
             "logButton" => {
                 self.editor_open = true;
-                // The editor opens on the month of the last play.
                 self.month = self
                     .entry_days_all()
                     .last()
@@ -1009,14 +963,12 @@ impl Site {
     }
 }
 
-/// The simulated site as a job's host; stores attempts in `db` like the real one.
 struct Sim<'a> {
     site: std::sync::Mutex<Site>,
     db: Option<&'a crate::db::Db>,
     plans: Vec<store::JobPlan>,
     persisted: std::sync::Mutex<Option<(i64, i64)>>,
     persist_fails: bool,
-    /// Something the user does between the start of the job and the stored attempt.
     on_persist: std::sync::Mutex<Option<Meanwhile>>,
 }
 
@@ -1056,7 +1008,6 @@ impl Host for Sim<'_> {
             path = to.clone();
         }
         s.path = path;
-        // Leaving the page discards everything unsaved.
         s.editor_open = false;
         s.journal = false;
         s.dialog_open = false;
@@ -1209,10 +1160,8 @@ fn no_switch_on_means_a_new_game_only_when_every_switch_was_found() {
         )
     };
     assert_eq!(read_status(&known(&[])), Status::None);
-    // A new game: Playing and Started.
     let new = decide(&[], false, false, true);
     assert!(new.first && new.set_playing && !new.status_not_set);
-    // A finished one is never touched, whatever else is on.
     for active in [
         &["played"][..],
         &["played", "backlog"],
@@ -1222,11 +1171,9 @@ fn no_switch_on_means_a_new_game_only_when_every_switch_was_found() {
             assert!(!decide(active, owed, owed, true).set_playing, "{active:?}");
         }
     }
-    // Logged before: the status is the user's, unless it could not be set then.
     assert!(!decide(&[], true, false, false).set_playing);
     let owed = decide(&[], true, true, false);
     assert!(owed.set_playing && !owed.first && !owed.status_not_set);
-    // No status but a start date: the user logged it before without one.
     assert!(!decide(&[], false, false, false).set_playing);
 }
 
@@ -1251,7 +1198,6 @@ async fn a_new_game_is_set_to_playing_and_started() {
     assert_eq!(s.active, ["playing"]);
     assert_eq!(s.started_days, ["2026-07-03"]);
 
-    // A Completed game shows only the "Played" switch on: the time is added, nothing else.
     let mut s = site();
     s.known = true;
     s.active = vec!["played".into()];
@@ -1357,7 +1303,6 @@ async fn the_editors_contents_are_waited_for_not_only_its_frame() {
     );
     assert_eq!(s.profile.values().sum::<i64>(), 10);
 
-    // Contents that never come: stopped before anything is clicked in the editor.
     let mut s = site();
     s.fill_after = u32::MAX;
     let (outcome, s, persisted) = run(s, &input(10)).await;
@@ -1405,7 +1350,6 @@ async fn a_covered_control_is_not_clicked() {
         "{outcome:?}"
     );
     assert!(!s.saved_clicked && s.profile.is_empty());
-    // The attempt was stored: it stays in flight (see the store tests).
     assert_eq!(persisted, Some((0, 10)));
 }
 
@@ -1456,7 +1400,6 @@ async fn pages_that_are_not_the_requested_one_are_not_written() {
         "{outcome:?}"
     );
     assert!(s.profile.is_empty());
-    // A page moved to another game page: the entry moves there first, nothing is written.
     let mut s = site();
     s.moved.insert("hades".into(), "/games/hades-2/".into());
     s.pages.insert("hades-2".into());
@@ -1523,9 +1466,6 @@ async fn an_unknown_outcome_is_read_back() {
     assert_eq!(day(&s, "2026-07-03"), Some(10));
 }
 
-// ---------------------------------------------------------------------------
-// The store, with the simulated site
-
 fn db() -> crate::db::Db {
     crate::db::Db::memory().unwrap()
 }
@@ -1561,7 +1501,6 @@ fn only_entry(conn: &Connection) -> store::EntryRow {
     all[0].clone()
 }
 
-/// Runs the next due job against `profile` and stores its outcome. Returns the outcome.
 async fn send(
     database: &crate::db::Db,
     profile: &mut Profile,
@@ -1631,7 +1570,6 @@ async fn a_failure_after_the_attempt_was_stored_keeps_it_in_flight() {
         refresh(&conn, JULY_1 + 2 * H);
     }
     let mut profile = Profile::new();
-    // Save is lost and unconfirmed: unknown, in flight.
     let o = send(&database, &mut profile, JULY_1 + 2 * H, |s| {
         s.save_mode = SaveMode::Lost
     })
@@ -1639,7 +1577,6 @@ async fn a_failure_after_the_attempt_was_stored_keeps_it_in_flight() {
     assert!(matches!(o, Some(Outcome::Unknown { .. })), "{o:?}");
     let e = only_entry(&database.lock());
     assert!(e.in_flight() && e.state == EntryState::Sending);
-    // An ordinary failure next (the window breaks on the game page) keeps the attempt.
     let later = JULY_1 + 5 * H;
     let o = send(&database, &mut profile, later, |s| s.fail_after = Some(3)).await;
     assert!(matches!(o, Some(Outcome::Failed { .. })), "{o:?}");
@@ -1648,7 +1585,6 @@ async fn a_failure_after_the_attempt_was_stored_keeps_it_in_flight() {
         (e.before, e.target, e.state),
         (Some(0), Some(30), EntryState::Sending)
     );
-    // Read back: not saved, so it is sent once.
     let o = send(&database, &mut profile, later + 2 * H, |_| {}).await;
     assert!(
         matches!(
@@ -1715,7 +1651,6 @@ async fn an_attempt_in_flight_is_never_moved_and_is_read_on_its_own_page() {
         refresh(&conn, JULY_1 + 2 * H);
     }
     let mut profile = Profile::new();
-    // Saved but unconfirmed.
     send(&database, &mut profile, JULY_1 + 2 * H, |s| {
         s.save_mode = SaveMode::Silent
     })
@@ -1724,7 +1659,6 @@ async fn an_attempt_in_flight_is_never_moved_and_is_read_on_its_own_page() {
     let id = only_entry(&database.lock()).id;
     {
         let conn = database.lock();
-        // Another page, an exclusion and back, a deleted session, a retry: nothing moves it.
         store::set_game(&conn, "a", Some("alpha"), false, 0).unwrap();
         store::set_game(&conn, "a", Some("alpha"), true, 0).unwrap();
         store::set_game(&conn, "a", Some("alpha"), false, 0).unwrap();
@@ -1739,7 +1673,6 @@ async fn an_attempt_in_flight_is_never_moved_and_is_read_on_its_own_page() {
         store::requeue(&conn, id, 0).unwrap();
         assert!(store::entry(&conn, id).unwrap().unwrap().in_flight());
     }
-    // Read back on the page it was saved to: done, counted once.
     let o = send(&database, &mut profile, JULY_1 + 4 * H, |_| {}).await;
     assert!(matches!(o, Some(Outcome::AlreadyLogged { .. })), "{o:?}");
     let e = store::entry(&database.lock(), id).unwrap().unwrap();
@@ -1798,21 +1731,18 @@ async fn merging_splitting_restoring_and_editing_never_count_sent_time_again() {
             .is_none());
     };
     let conn = database.lock();
-    // Merge into b (another page) and split back.
     conn.execute("UPDATE play_sessions SET gameId='b'", [])
         .unwrap();
     quiet(&conn, JULY_1 + 25 * H);
     conn.execute("UPDATE play_sessions SET gameId='a'", [])
         .unwrap();
     quiet(&conn, JULY_1 + 26 * H);
-    // Delete and restore (a new id, same start), even into the other game.
     conn.execute("DELETE FROM play_sessions WHERE id=?", [session])
         .unwrap();
     quiet(&conn, JULY_1 + 27 * H);
     add_game(&conn, "c");
     add_session(&conn, "b", JULY_1 + 23 * H, 1800);
     quiet(&conn, JULY_1 + 28 * H);
-    // An edited start (past midnight) and a time zone change keep its day.
     conn.execute(
         "UPDATE play_sessions SET startedAt=startedAt+2*3600000,endedAt=endedAt+2*3600000,edited=1",
         [],
@@ -1824,7 +1754,6 @@ async fn merging_splitting_restoring_and_editing_never_count_sent_time_again() {
             .unwrap()
             .is_none()
     );
-    // A reused id with another start is a new session.
     let ledger = store::ledger(&conn).unwrap();
     assert_eq!(ledger.len(), 1);
     assert_eq!(ledger[0].day, "2026-07-01");
@@ -1851,7 +1780,6 @@ async fn two_games_on_one_page_and_day_share_one_attempt() {
     assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 1);
     {
         let conn = database.lock();
-        // 30 s carried + 30 s more = the second minute.
         add_session(&conn, "a", JULY_1 + 4 * H, 30);
         refresh(&conn, JULY_1 + 5 * H);
     }
@@ -1875,7 +1803,7 @@ async fn reconnecting_on_the_same_day_loses_and_repeats_nothing() {
     {
         let conn = database.lock();
         store::disconnect(&conn, JULY_1 + 3 * H).unwrap();
-        add_session(&conn, "a", JULY_1 + 4 * H, 600); // while disconnected: never
+        add_session(&conn, "a", JULY_1 + 4 * H, 600);
         store::connect(&conn, "player", JULY_1 + 5 * H).unwrap();
         add_session(&conn, "a", JULY_1 + 6 * H, 30);
         refresh(&conn, JULY_1 + 7 * H);
@@ -1888,7 +1816,6 @@ async fn reconnecting_on_the_same_day_loses_and_repeats_nothing() {
 async fn a_status_that_could_not_be_set_is_set_with_the_next_session() {
     let database = one_game("hades", 600);
     let mut profile = Profile::new();
-    // The status switches were not recognised: logged, but not set to Playing.
     send(&database, &mut profile, JULY_1 + 7 * H, |s| {
         s.active.clear()
     })
@@ -1913,7 +1840,6 @@ async fn a_status_that_could_not_be_set_is_set_with_the_next_session() {
     let conn = database.lock();
     let e = only_entry(&conn);
     assert!(!e.status_not_set && e.first && e.state == EntryState::Sent);
-    // Settled: later sessions leave the status to the user.
     add_session(&conn, "a", JULY_1 + 10 * H, 300);
     refresh(&conn, JULY_1 + 11 * H);
     let plan = store::prepare(&conn, only_entry(&conn).id, JULY_1, true)
@@ -1943,7 +1869,6 @@ async fn another_account_closes_the_last_ones_unconfirmed_days() {
         let old = store::entries(&conn, "player").unwrap();
         assert_eq!(old[0].state, EntryState::Failed);
         assert!(store::entries(&conn, "other").unwrap().is_empty());
-        // Played before the new connection: never sent to the new account.
         refresh(&conn, JULY_1 + 4 * H);
         assert!(
             store::next_job(&conn, JULY_1 + 4 * H, &HashSet::new(), true)
@@ -1960,7 +1885,6 @@ async fn another_account_closes_the_last_ones_unconfirmed_days() {
         )
         .unwrap()
         .unwrap();
-        // "Logged before" belongs to the account.
         assert!(!plan.already_logged);
         assert_eq!((plan.account.as_str(), plan.add), ("other", 10));
     }
@@ -1989,7 +1913,6 @@ async fn hidden_and_excluded_play_is_never_logged_and_paused_play_waits() {
         add_session(&conn, g, JULY_1 + H, 3600);
     }
     refresh(&conn, JULY_1 + 2 * H);
-    // Shown and included again: what was played meanwhile stays out.
     conn.execute("UPDATE games SET hidden=0", []).unwrap();
     store::set_game(&conn, "x", Some("hades"), false, 0).unwrap();
     settings.tracking_excluded_game_ids.clear();
@@ -2000,7 +1923,6 @@ async fn hidden_and_excluded_play_is_never_logged_and_paused_play_waits() {
     .unwrap();
     refresh(&conn, JULY_1 + 3 * H);
     assert!(store::entries(&conn, "player").unwrap().is_empty());
-    // A running session whose game is hidden meanwhile is out for good.
     conn.execute(
         "INSERT INTO play_sessions(gameId,startedAt,seconds,source) VALUES('h',?,60,'launch')",
         [JULY_1 + 4 * H],
@@ -2019,7 +1941,6 @@ async fn hidden_and_excluded_play_is_never_logged_and_paused_play_waits() {
     .unwrap();
     refresh(&conn, JULY_1 + 6 * H);
     assert!(store::entries(&conn, "player").unwrap().is_empty());
-    // Paused: the session waits, and is sent once logging resumes.
     store::set_value(&conn, "auto", "0").unwrap();
     add_session(&conn, "t", JULY_1 + 7 * H, 600);
     refresh(&conn, JULY_1 + 8 * H);
@@ -2155,14 +2076,9 @@ fn the_status_shows_the_accounts_entries_with_string_ids() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Second review: regressions
-
 type Meanwhile = Box<dyn FnOnce(&Connection) + Send>;
-/// What that does to the test's own record.
 type WorldChange = Box<dyn FnOnce(&mut World)>;
 
-/// [`send`], with something the user does between the start of the job and its stored attempt.
 async fn send_meanwhile(
     database: &crate::db::Db,
     profile: &mut Profile,
@@ -2244,7 +2160,6 @@ async fn a_read_back_proving_not_saved_with_nothing_owed_lets_the_attempt_go() {
         })
     );
     let conn = database.lock();
-    // No false question for the user, nothing in flight, nothing sent.
     let left = store::entries(&conn, "player").unwrap();
     assert!(
         left.iter()
@@ -2256,7 +2171,6 @@ async fn a_read_back_proving_not_saved_with_nothing_owed_lets_the_attempt_go() {
         .unwrap()
         .iter()
         .all(|r| r.attempt == 0 && r.entry_id.is_none()));
-    // Only the attempt that was read back is let go.
     let e = only_entry_or_none(&conn);
     assert!(e.is_none());
 }
@@ -2293,7 +2207,6 @@ async fn a_stale_not_saved_answer_changes_nothing() {
 
 #[tokio::test]
 async fn what_is_owed_is_read_again_before_the_attempt_is_stored() {
-    // Excluded between the start of the job and the stored attempt.
     let database = one_game("hades", 1800);
     let mut profile = Profile::new();
     let o = send_meanwhile(
@@ -2311,7 +2224,6 @@ async fn what_is_owed_is_read_again_before_the_attempt_is_stored() {
         .unwrap()
         .iter()
         .all(|e| !e.in_flight()));
-    // Another page chosen meanwhile.
     let database = one_game("hades", 1800);
     let mut profile = Profile::new();
     let o = send_meanwhile(
@@ -2325,12 +2237,9 @@ async fn what_is_owed_is_read_again_before_the_attempt_is_stored() {
     .await;
     assert!(matches!(o, Some(Outcome::Failed { .. })), "{o:?}");
     assert!(profile.is_empty());
-    // The next job sends it to the new page, once.
     send(&database, &mut profile, JULY_1 + 5 * H, |_| {}).await;
     assert_eq!(minutes(&profile, "player", "alpha", "2026-07-01"), 30);
     assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 0);
-    // Two games on one page and day; one is excluded meanwhile: the entry still waits, but
-    // owes less, so nothing is stored and the next job sends only what is still owed.
     let database = db();
     {
         let conn = database.lock();
@@ -2359,7 +2268,6 @@ async fn what_is_owed_is_read_again_before_the_attempt_is_stored() {
     assert!(!e.in_flight() && e.pending == 30, "{e:?}");
     send(&database, &mut profile, JULY_1 + 5 * H, |_| {}).await;
     assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 30);
-    // A session deleted meanwhile.
     let database = one_game("hades", 1800);
     let mut profile = Profile::new();
     let o = send_meanwhile(
@@ -2388,7 +2296,6 @@ async fn a_backup_from_before_an_edit_does_not_log_again() {
     )
     .unwrap();
     refresh(&conn, JULY_1 + 3 * H);
-    // The backup still has the first start; restoring it gives the session a new id.
     conn.execute("DELETE FROM play_sessions", []).unwrap();
     add_session(&conn, "a", JULY_1 + H, 1800);
     refresh(&conn, JULY_1 + 4 * H);
@@ -2428,7 +2335,6 @@ async fn a_reused_id_that_is_then_edited_is_a_new_session() {
             (1800, 0, 900)
         );
     }
-    // The old session's sent time is not taken for the new one: 15 more minutes are owed.
     send(&database, &mut profile, JULY_1 + 7 * H, |_| {}).await;
     assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 45);
 }
@@ -2448,7 +2354,6 @@ async fn a_followed_move_is_not_the_users_link_and_a_busy_target_counts_attempts
         add_session(&conn, "b", JULY_1 + 2 * H, 600);
         refresh(&conn, JULY_1 + 3 * H);
     }
-    // alpha's day is in flight.
     let alpha = store::entries(&database.lock(), "player")
         .unwrap()
         .into_iter()
@@ -2476,7 +2381,6 @@ async fn a_followed_move_is_not_the_users_link_and_a_busy_target_counts_attempts
         0,
     )
     .unwrap();
-    // Its unsent time joins alpha's day, behind the attempt in flight; no retry loop.
     let left = store::entry(&conn, hades.id).unwrap();
     assert!(left.as_ref().is_none_or(|e| e.pending == 0), "{left:?}");
     let alpha_now = store::entry(&conn, alpha.id).unwrap().unwrap();
@@ -2488,7 +2392,6 @@ async fn a_followed_move_is_not_the_users_link_and_a_busy_target_counts_attempts
         let next = store::next_job(&conn, JULY_1 + 9 * 24 * H, &HashSet::new(), true).unwrap();
         assert!(next.is_none_or(|e| e.id != hades.id));
     }
-    // A busy target counts attempts when the entry stays (it has sent time of its own).
     conn.execute(
         "INSERT INTO backloggd_entries(account,unit,day,gameId,sentMinutes,pendingMinutes,state,updatedAt) VALUES('player','page:beta','2026-07-01','a',5,3,'waiting',0)",
         [],
@@ -2524,10 +2427,8 @@ async fn a_followed_move_is_not_the_users_link_and_a_busy_target_counts_attempts
         .unwrap();
         assert_eq!(store::entry(&conn, beta).unwrap().unwrap().attempts, n);
     }
-    // After a few it waits for the user instead of trying again on its own.
     let next = store::next_job(&conn, JULY_1 + 30 * 24 * H, &HashSet::new(), true).unwrap();
     assert!(next.is_none_or(|e| e.id != beta));
-    // The user's own link is still theirs; the move is followed on top of it.
     assert_eq!(
         store::game_prefs(&conn, "a").unwrap().page,
         Some(page_url("hades"))
@@ -2549,7 +2450,6 @@ async fn calendar_render_delays_are_waited_out() {
         "{outcome:?}"
     );
     assert_eq!(s.started_days, vec!["2026-07-03".to_string()]);
-    // A late month view does not hide an earlier play.
     let mut s = site();
     s.lag = true;
     s.profile
@@ -2569,16 +2469,11 @@ fn an_account_switch_is_shown_and_the_editors_form_is_described() {
     let js = script::PAGE_JS;
     assert!(js.contains("input[type=\"hidden\"][name=\"_method\"]"));
     assert!(js.contains("form.actionId = /\\/\\d+\\/?$/.test("));
-    // Only yes or no reach the log.
     assert!(script::structure(
         r#"{"items":[],"form":{"method":"PATCH","actionId":false,"remove":false}}"#
     )
     .is_err());
 }
-
-// ---------------------------------------------------------------------------
-// Randomised: many sequences against the simulated Backloggd, checked against an oracle the
-// code under test has no part in
 
 struct Rng(u64);
 
@@ -2597,27 +2492,20 @@ impl Rng {
     }
 }
 
-/// One play, as the test saw it happen.
 #[derive(Clone, Debug)]
 struct Played {
     account: Option<String>,
-    /// The local day when it was played (the test's own time zone).
     day: String,
     eligible: bool,
     seconds: i64,
     max_seconds: i64,
     game: String,
-    /// Every page its game had while it existed.
     pages: std::collections::BTreeSet<String>,
-    /// Never deleted, shortened, hidden, excluded, moved to another game, or left unsent
-    /// across a disconnect: all of it must arrive.
     clean: bool,
     open: bool,
     first_start: i64,
     first_seconds: i64,
-    /// Its start now.
     start: i64,
-    /// Chosen on the game's page for this account (it may count there instead).
     also: Option<String>,
 }
 
@@ -2629,7 +2517,6 @@ impl Played {
 
 const GAMES: [&str; 4] = ["g1", "g2", "g3", "g4"];
 const PAGES: [&str; 4] = ["alpha", "beta", "gamma", "delta"];
-/// Backloggd moved this page.
 const MOVED: (&str, &str) = ("delta", "epsilon");
 
 struct World {
@@ -2644,13 +2531,10 @@ struct World {
     backloggd_out: HashSet<String>,
     pages: HashMap<String, String>,
     played: Vec<Played>,
-    /// play_sessions id -> play.
     ids: HashMap<i64, usize>,
     deleted: Vec<usize>,
-    /// (account, page, day) the user answered a question about wrongly.
     wrong: HashSet<(String, String, String)>,
     outcomes: HashMap<&'static str, u32>,
-    /// Only plays, edits, time and failures: nothing that spoils the oracle.
     calm: bool,
 }
 
@@ -2668,8 +2552,6 @@ fn outcome_name(o: &Outcome) -> &'static str {
     }
 }
 
-/// The page a game starts on: the last one on the page Backloggd moved (so every sequence also
-/// follows a move).
 fn first_page(i: usize) -> &'static str {
     if i == GAMES.len() - 1 {
         MOVED.0
@@ -2756,7 +2638,6 @@ impl World {
         .unwrap();
     }
 
-    /// The game's sessions can't be counted on any more (hidden, excluded).
     fn spoil_game(&mut self, game: &str) {
         for i in self.live_of_game(game) {
             self.played[i].clean = false;
@@ -2849,7 +2730,6 @@ impl World {
             0..=15 => self.play(&game, 20 + rng.below(2400) as i64, false),
             16 | 17 => self.play(&game, 10 + rng.below(300) as i64, true),
             18 | 19 => {
-                // A running session runs on, or ends.
                 let open: Vec<i64> = self
                     .ids
                     .iter()
@@ -2879,7 +2759,6 @@ impl World {
                 }
             }
             20 => {
-                // Edit a finished session: its length, and sometimes its start.
                 if let Some(id) = self.random_id(rng, true) {
                     let i = self.ids[&id];
                     let seconds = 1 + rng.below(3000) as i64;
@@ -2910,8 +2789,6 @@ impl World {
                 }
             }
             22 | 23 => {
-                // Restore a deleted session from a backup: with its start then, or from a
-                // backup made before it was edited.
                 if !self.deleted.is_empty() {
                     let i = self
                         .deleted
@@ -2938,7 +2815,6 @@ impl World {
                 }
             }
             24 => {
-                // Merge another game's sessions into this one, or split one session off.
                 let moving: Vec<i64> = if rng.below(2) == 0 {
                     let other = rng.pick(&GAMES).to_string();
                     self.ids
@@ -3029,7 +2905,6 @@ impl World {
                 }
             }
             30 => {
-                // The window gets signed in to someone else (or back).
                 self.site_user = if self.site_user == "intruder" {
                     self.connected.clone().unwrap_or_else(|| "player".into())
                 } else {
@@ -3050,8 +2925,6 @@ impl World {
                 .unwrap();
             }
             34 => {
-                // The newest session is deleted, its id is reused by a new one, which is then
-                // edited.
                 if let Some(id) = self.ids.keys().copied().max() {
                     if !self.played[self.ids[&id]].open {
                         self.delete(id);
@@ -3081,7 +2954,6 @@ impl World {
         self.refresh();
     }
 
-    /// The user answers the questions waiting for them (sometimes wrongly while `rng` is given).
     fn answer_checks(&mut self, mut rng: Option<&mut Rng>) {
         let Some(user) = self.connected.clone() else {
             return;
@@ -3130,7 +3002,6 @@ impl World {
         let mut meanwhile: Option<(Meanwhile, WorldChange)> = None;
         let (mut timeout, mut crash) = (false, false);
         if let Some(rng) = rng {
-            // Batches of 1 to 20 days.
             plans.truncate(1 + rng.below(20) as usize);
             if rng.below(3) == 0 {
                 s.fail_after = Some(rng.below(150 + 60 * plans.len() as u64) as u32);
@@ -3146,7 +3017,6 @@ impl World {
             timeout = rng.below(10) == 0;
             crash = rng.below(8) == 0;
             if !self.calm && rng.below(12) == 0 {
-                // The user changes a day on Backloggd themselves.
                 let keys: Vec<(String, String, String)> = self.profile.keys().cloned().collect();
                 if !keys.is_empty() {
                     let key = keys[rng.below(keys.len() as u64) as usize].clone();
@@ -3155,8 +3025,6 @@ impl World {
                 }
             }
             if !self.calm && rng.below(6) == 0 {
-                // Something the user does while the job runs (it reaches the store step of the
-                // batch's first day; the other days are re-checked after it).
                 let game = rng.pick(&GAMES).to_string();
                 let now = self.now;
                 if rng.below(2) == 0 {
@@ -3231,7 +3099,6 @@ impl World {
         };
         let mut results = job::run(&fake, &job).await;
         self.profile = fake.site.into_inner().unwrap().profile;
-        // A command that the job did not reach happens now.
         if let Some(f) = shared.lock().unwrap().take() {
             f(&self.db.lock());
         }
@@ -3259,7 +3126,6 @@ impl World {
         {
             *self.outcomes.entry("batch").or_default() += 1;
         }
-        // A crash after Save, before the outcome was stored.
         let skip = crash
             && results.iter().any(|(_, o)| {
                 matches!(
@@ -3281,7 +3147,6 @@ impl World {
         true
     }
 
-    /// The user picks past sessions of a game on its page.
     fn choose_past(&mut self, rng: &mut Rng, game: &str) {
         let Some(user) = self.connected.clone() else {
             return;
@@ -3302,7 +3167,6 @@ impl World {
         if picked.is_empty() {
             return;
         }
-        // Twice the same id, too.
         let mut ids = picked.clone();
         ids.push(picked[0]);
         store::choose(
@@ -3318,7 +3182,6 @@ impl World {
             let i = self.ids[&id];
             let p = &mut self.played[i];
             if p.account.is_none() {
-                // Never seen before: its day is fixed now, from its start now.
                 p.day = day_at_offset(p.start, tz);
             }
             if p.account.as_deref() != Some(user.as_str()) {
@@ -3328,9 +3191,6 @@ impl World {
             p.clean = false;
         }
     }
-    /// No minute is ever counted twice: per account, page and day, the minutes on Backloggd
-    /// never exceed the whole minutes of the play that may be logged there (except where the
-    /// user answered a question wrongly).
     fn check_safety(&self) {
         for ((user, page, day), minutes) in &self.profile {
             if self
@@ -3389,8 +3249,6 @@ async fn randomised_sequences_never_count_a_minute_twice_and_deliver_the_rest() 
                 w.job(Some(&mut rng)).await;
             }
         }
-        // A calm stretch: the account connected, its games on pages that did not move, then
-        // plays, edits, time and jobs with failures, but nothing that spoils the oracle.
         if w.connected.is_none() {
             w.connect("player");
         }
@@ -3408,7 +3266,6 @@ async fn randomised_sequences_never_count_a_minute_twice_and_deliver_the_rest() 
                 .unwrap();
             }
         }
-        // Every game shown and included again (what was played meanwhile stays out).
         w.hidden.clear();
         w.tracking_out.clear();
         w.write_settings();
@@ -3422,7 +3279,6 @@ async fn randomised_sequences_never_count_a_minute_twice_and_deliver_the_rest() 
         w.refresh();
         w.site_user = w.connected.clone().unwrap();
         w.calm = true;
-        // On days of their own.
         w.now += 3 * 24 * H;
         for _ in 0..100 {
             w.step(&mut rng);
@@ -3430,8 +3286,6 @@ async fn randomised_sequences_never_count_a_minute_twice_and_deliver_the_rest() 
                 w.job(Some(&mut rng)).await;
             }
         }
-        // Failures stop: running sessions end, the user is signed in to their own account,
-        // logging is on, and time passes.
         let open: Vec<i64> = w
             .ids
             .iter()
@@ -3478,7 +3332,6 @@ async fn randomised_sequences_never_count_a_minute_twice_and_deliver_the_rest() 
             }
         }
         w.check_safety();
-        // The code's own books agree with Backloggd.
         let conn = w.db.lock();
         for e in store::entries(&conn, &user).unwrap() {
             let Some(slug) = e.unit.slug() else { continue };
@@ -3495,7 +3348,6 @@ async fn randomised_sequences_never_count_a_minute_twice_and_deliver_the_rest() 
             );
         }
         drop(conn);
-        // The oracle: for clean play, everything arrived, exactly.
         let mut groups: BTreeMap<(String, String), Vec<&Played>> = BTreeMap::new();
         for p in w.played.iter().filter(|p| p.counts_for(&user)) {
             for page in expand(&p.pages) {
@@ -3545,16 +3397,12 @@ async fn randomised_sequences_never_count_a_minute_twice_and_deliver_the_rest() 
     }
 }
 
-// ---------------------------------------------------------------------------
-// Past sessions chosen on a game's page, and batches
-
 const D: i64 = 24 * H;
 
 fn utc_tz(ms: i64) -> Option<String> {
     Some(day_at_offset(ms, 0))
 }
 
-/// Runs the next due batch against `profile` and stores what it did.
 async fn send_batch(
     database: &crate::db::Db,
     profile: &mut Profile,
@@ -3626,7 +3474,6 @@ fn last_site() -> Site {
     LAST_SITE.with(|l| l.borrow_mut().take().unwrap())
 }
 
-/// A game on `page` with sessions (start, seconds); connected at `connected`.
 fn library(page: &str, sessions: &[(i64, i64)], connected: i64) -> crate::db::Db {
     let database = db();
     {
@@ -3664,7 +3511,6 @@ async fn sessions_from_before_connecting_can_be_chosen_once() {
             (list[1].state, list[1].day.as_str()),
             (PastState::Available, "2026-07-01")
         );
-        // Twice the same id counts once.
         let id = list[1].id;
         assert_eq!(
             store::choose(&conn, "a", &[id, id], utc_tz, now).unwrap(),
@@ -3688,7 +3534,6 @@ async fn sessions_from_before_connecting_can_be_chosen_once() {
 #[tokio::test]
 async fn a_chosen_session_joins_its_days_remainder_exactly() {
     let now = JULY_1 + 10 * D;
-    // 90 s played before connecting, 90 s after: the second is sent as one minute (30 s carry).
     let database = library("hades", &[(JULY_1 + H, 90)], JULY_1 + 2 * H);
     let mut profile = Profile::new();
     {
@@ -3709,7 +3554,6 @@ async fn a_chosen_session_joins_its_days_remainder_exactly() {
         refresh(&conn, now);
     }
     send_batch(&database, &mut profile, now + H, true, |_| {}).await;
-    // 180 s in all: exactly three minutes.
     assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 3);
 }
 
@@ -3726,7 +3570,6 @@ async fn while_paused_only_the_chosen_session_goes() {
         assert!(store::next_job(&conn, now, &HashSet::new(), false)
             .unwrap()
             .is_none());
-        // The session played before connecting (the other one only waits for the pause).
         let list = past(&conn, now);
         assert!(list.iter().all(|s| s.state == PastState::Available));
         let id = list.iter().find(|s| s.started_at == JULY_1 + H).unwrap().id;
@@ -3735,7 +3578,6 @@ async fn while_paused_only_the_chosen_session_goes() {
     }
     send_batch(&database, &mut profile, now, false, |_| {}).await;
     assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 5);
-    // Nothing more while paused; the waiting session goes once logging resumes.
     refresh(&database.lock(), now + H);
     assert!(send_batch(&database, &mut profile, now + H, false, |_| {})
         .await
@@ -3757,7 +3599,6 @@ async fn chosen_then_edited_deleted_merged_or_split_never_doubles() {
         store::set_game(&conn, "b", Some("alpha"), false, 0).unwrap();
         let id = past(&conn, now)[0].id;
         store::choose(&conn, "a", &[id], utc_tz, now).unwrap();
-        // Edited longer before it was sent.
         conn.execute(
             "UPDATE play_sessions SET seconds=900,endedAt=startedAt+900000,edited=1 WHERE id=?",
             [id],
@@ -3791,7 +3632,6 @@ fn another_accounts_rows_and_the_games_state_decide_what_may_be_chosen() {
     let now = JULY_1 + 10 * D;
     let database = library("hades", &[(JULY_1 + H, 600), (JULY_1 + 2 * H, 600)], JULY_1);
     let conn = database.lock();
-    // The first session was sent to the other account, the second never.
     let rows = store::ledger(&conn).unwrap();
     conn.execute(
         "UPDATE backloggd_ledger SET account='other',credited=600 WHERE id=?",
@@ -3827,7 +3667,6 @@ fn another_accounts_rows_and_the_games_state_decide_what_may_be_chosen() {
         (after[1].account.as_str(), after[1].chosen),
         ("player", true)
     );
-    // Hiding the game undoes the choice (it isn't sent once shown again).
     conn.execute("UPDATE games SET hidden=1", []).unwrap();
     refresh(&conn, now);
     assert_eq!(
@@ -3905,7 +3744,6 @@ async fn past_months_go_in_one_batch_and_the_earliest_day_is_started() {
         );
     }
     assert_eq!(s.started_days, vec![day_at_offset(days[0], 0)]);
-    // The newest session is 17 days old: Playing.
     assert_eq!(s.active, vec!["playing".to_string()]);
 }
 
@@ -3999,7 +3837,6 @@ async fn a_bad_day_stops_the_batch_unsaved_and_then_goes_alone() {
     .await;
     assert!(profile.is_empty(), "nothing saved");
     assert!(!last_site().saved_clicked);
-    // Newest first: 07-03 was stored and stays in flight; 07-02 failed; 07-01 was not reached.
     let by_day: HashMap<String, Outcome> = results.into_iter().collect();
     assert!(matches!(
         by_day["2026-07-02"],
@@ -4010,7 +3847,6 @@ async fn a_bad_day_stops_the_batch_unsaved_and_then_goes_alone() {
         Outcome::Failed { step: "batch", .. }
     ));
     assert_eq!(by_day["2026-07-01"], Outcome::Cancelled);
-    // Everything arrives in the end; the bad day is sent alone.
     for k in 1..=8 {
         send_batch(&database, &mut profile, now + k * D, true, |_| {}).await;
     }
@@ -4032,7 +3868,6 @@ async fn a_day_excluded_mid_batch_drops_out_before_it_is_stored() {
         add_session(&conn, "a", JULY_1 + D + H, 600);
         refresh(&conn, now);
     }
-    // The first day stored (newest, game a) lets the command in: game b is excluded.
     let plans = {
         let conn = database.lock();
         let row = store::next_job(&conn, now, &HashSet::new(), true)
@@ -4086,15 +3921,11 @@ async fn a_day_excluded_mid_batch_drops_out_before_it_is_stored() {
     assert_eq!(s.profile.len(), 1);
 }
 
-// ---------------------------------------------------------------------------
-// Third review: regressions
-
 #[tokio::test]
 async fn a_batch_decides_the_status_once_and_keeps_the_warning() {
     let now = JULY_1 + 10 * D;
     let database = library("hades", &[(JULY_1 + H, 600), (JULY_1 + D + H, 600)], JULY_1);
     let mut profile = Profile::new();
-    // The status can't be read: the earliest day says so, the later one must not undo it.
     let results = send_batch(&database, &mut profile, now, true, |s| s.active.clear()).await;
     assert_eq!(
         results
@@ -4110,7 +3941,6 @@ async fn a_batch_decides_the_status_once_and_keeps_the_warning() {
         .filter(|e| e.status_not_set)
         .count();
     assert_eq!(flagged, 1);
-    // The next send of the page tries the status again.
     add_session(&conn, "a", JULY_1 + 2 * D + H, 600);
     refresh(&conn, now + H);
     let e = store::next_job(&conn, now + H, &HashSet::new(), true)
@@ -4134,7 +3964,6 @@ async fn sent_time_is_never_offered_again_after_a_merge_and_an_edit_between_two_
     let conn = database.lock();
     add_game(&conn, "b");
     store::set_game(&conn, "b", Some("hades"), false, 0).unwrap();
-    // Merged into b and its start edited, both before the next look.
     conn.execute(
         "UPDATE play_sessions SET gameId='b',startedAt=startedAt+600000,endedAt=endedAt+600000,edited=1",
         [],
@@ -4163,7 +3992,6 @@ fn a_batch_stores_every_day_it_can() {
     for p in &plans {
         store::begin_attempt(&conn, p, 0, 10, now).unwrap();
     }
-    // The first day's outcome does not match its stored attempt; the second is still stored.
     let saved = |before| Outcome::Saved {
         before,
         target: 10,
@@ -4194,7 +4022,6 @@ fn a_timeout_counts_only_the_days_that_were_tried() {
         .unwrap();
     let plans =
         store::prepare_batch(&conn, &row, now, &HashSet::new(), true, "2026-07-11").unwrap();
-    // Only the newer day was reached and stored.
     store::begin_attempt(&conn, &plans[1], 0, 10, now).unwrap();
     store::timed_out(&conn, &plans, now).unwrap();
     let lead = store::entry(&conn, plans[0].entry_id).unwrap().unwrap();
@@ -4212,7 +4039,6 @@ fn the_calendar_limit_of_a_batch_uses_the_local_day() {
     let row = store::next_job(&conn, now, &HashSet::new(), true)
         .unwrap()
         .unwrap();
-    // Seen from a local day 25 months on, the second day is beyond the calendar.
     let plans =
         store::prepare_batch(&conn, &row, now, &HashSet::new(), true, "2028-08-01").unwrap();
     assert_eq!(plans.len(), 1);
@@ -4245,7 +4071,6 @@ fn a_chosen_day_under_a_minute_is_offered_again() {
     let id = past(&conn, now)[0].id;
     store::choose(&conn, "a", &[id], utc_tz, now).unwrap();
     refresh(&conn, now);
-    // Nothing would be sent for it alone: not waiting forever.
     assert_eq!(past(&conn, now)[0].state, PastState::Available);
 }
 
@@ -4262,7 +4087,6 @@ fn the_same_add_right_after_the_first_is_harmless() {
     let taken = store::choose(&conn, "a", &[id], utc_tz, now).unwrap();
     assert_eq!(taken, 0);
     assert!(add_result(taken, &[id], &listed).is_ok());
-    // A session that really can't be sent is still an error.
     conn.execute("UPDATE backloggd_ledger SET credited=600", [])
         .unwrap();
     let listed: HashMap<i64, store::PastSession> =

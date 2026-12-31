@@ -1,3 +1,5 @@
+// Controls for a game's launch types (files the user picked and named).
+
 import { useEffect, useState } from 'react'
 import { ChevronDown, Plus, Settings2 } from 'lucide-react'
 import { routeRef } from '../shared/routes'

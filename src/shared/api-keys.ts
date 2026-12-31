@@ -2,7 +2,6 @@
 import type { IgdbCredentialStatus, RetroStatus, SteamOwnedStatus } from './types'
 
 export type KeyId = 'steamgriddb' | 'igdb' | 'steam' | 'retroachievements'
-/** `set`: working setup saved; `partial`: only some of the fields are saved; `unset`: nothing saved. */
 export type KeyState = 'set' | 'partial' | 'unset'
 export interface KeySummary { state: KeyState; label: string }
 

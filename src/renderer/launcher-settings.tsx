@@ -1,3 +1,5 @@
+// The Launchers section of Settings. New launchers with a program default to open-first.
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FolderPlus, ImagePlus } from 'lucide-react'
 import type { CustomLauncher, Game, LauncherInput, LauncherStartMode, LauncherTargetKind, LibraryRoot } from '../shared/types'
@@ -15,13 +17,10 @@ const kindHints: Record<LauncherTargetKind, string> = {
 }
 
 interface Draft extends LauncherInput {
-  /** Shown only; the path itself is never sent back. */
   executablePath: string
   workingDirPath: string
 }
 
-// New launchers with a program are opened first by default: most launchers people sign in to don't
-// take a game on their command line.
 const blankDraft = (): Draft => ({ name: '', iconKind: 'builtin', iconValue: 'gamepad-2', color: LAUNCHER_SWATCHES[0], argsTemplate: TARGET_PLACEHOLDER, targetKinds: ['file'], workingDir: 'executable', noProgram: false, startMode: 'openFirst', executablePath: '', workingDirPath: '' })
 const draftOf = (launcher: CustomLauncher): Draft => ({ id: launcher.id, name: launcher.name, iconKind: launcher.iconKind, iconValue: launcher.iconValue, color: launcher.color, argsTemplate: launcher.argsTemplate, targetKinds: launcherKinds(launcher), workingDir: launcher.workingDir ? 'folder' : 'executable', noProgram: isLabelOnly(launcher), startMode: isLabelOnly(launcher) ? undefined : startModeOf(launcher), executablePath: launcher.executable, workingDirPath: launcher.workingDir ?? '' })
 const startModes: Array<{ mode: LauncherStartMode; label: string; hint: string }> = [
@@ -51,7 +50,6 @@ function LauncherEditor({ initial, gameCount, onSaved, onCancel }: { initial: Dr
   const program = draft.executablePath ? fileName(draft.executablePath) : 'launcher.exe'
   const commandScript = draft.executablePath.toLowerCase().endsWith('.cmd')
   const colorOk = isHexColor(draft.color)
-  // The program can't be added or removed while the launcher has games or games folders.
   const programLocked = !isNew && gameCount > 0
   const submit = async () => {
     if (!colorOk) { setError('Enter a colour like #4f8cff.'); return }
@@ -139,7 +137,6 @@ function LauncherEditor({ initial, gameCount, onSaved, onCancel }: { initial: Dr
   </form>
 }
 
-/** A launcher's games folders: add (native picker), rescan and remove. */
 function GamesFolders({ launcher, roots, scan, onRoots, onError }: { launcher: CustomLauncher; roots: LibraryRoot[]; scan: LocalScan; onRoots(next: LibraryRoot[]): void; onError(text: string): void }) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)

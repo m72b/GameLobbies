@@ -1,3 +1,5 @@
+// IGDB credentials form with its paste cleaning, hints and connection test.
+
 import { useEffect, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import type { IgdbCredentialStatus } from '../shared/types'
@@ -10,7 +12,6 @@ const CATEGORY = 'Application Integration'
 
 export const cleanPaste = (value: string) => value.trim()
 
-/** A hint for a Client ID or Secret that looks wrong, or null. Twitch uses 30 lowercase letters and digits. */
 export function credentialHint(label: string, value: string): { text: string; blocking: boolean } | null {
   const v = cleanPaste(value)
   if (!v) return null

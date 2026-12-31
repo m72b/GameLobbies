@@ -23,7 +23,6 @@ test('App IDs are read from digits and from store addresses', () => {
 test('unlocked come first (newest first), locked keep the game order', () => {
   const list = [make('a'), make('b', { unlocked: true, unlockedAt: 100 }), make('c'), make('d', { unlocked: true, unlockedAt: 300 }), make('e', { unlocked: true, unlockedAt: 200 })]
   assert.deepEqual(orderAchievements(list).map(item => item.id), ['d', 'e', 'b', 'a', 'c'])
-  // unlocked without a date stay stable after the dated ones
   const same = [make('x', { unlocked: true }), make('y', { unlocked: true }), make('z', { unlocked: true, unlockedAt: 5 })]
   assert.deepEqual(orderAchievements(same).map(item => item.id), ['z', 'x', 'y'])
 })

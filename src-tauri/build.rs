@@ -2,6 +2,7 @@
 // a webview may only call a command when a capability grants its `allow-<command>` permission,
 // and capabilities/default.json grants them to the window labelled `main` only. Sign-in windows
 // (remote store pages) get no permission at all.
+
 include!("command_list.rs");
 
 fn main() {

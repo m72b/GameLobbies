@@ -2,6 +2,7 @@
 // Shared by build.rs, which builds the app manifest (one `allow-<command>` permission each), and
 // the tests in src/lib.rs, which check that this list, the handler and capabilities/default.json
 // agree. A command missing here would not be covered by the command ACL.
+
 pub const COMMANDS: &[&str] = &[
     "window_minimize",
     "window_toggle_maximize",

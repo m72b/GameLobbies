@@ -1,3 +1,5 @@
+// Settings page and its sections.
+
 import { Fragment, useEffect, useState } from 'react'
 import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Puzzle, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
 import type { IgdbBulkProgress, IgnoredPath, MotionPreference, Settings, SettingsSection, SteamGridDbStyle, StoreId, StoreStatus } from '../shared/types'
@@ -36,7 +38,6 @@ const sgdbStyleLabels: Record<SteamGridDbStyle, string> = { alternate: 'Alternat
 type Section = typeof sections[number][0]
 
 const sectionIds: Record<SettingsSection, Section> = { updates: 'About and updates', 'cover-art': 'Appearance', metadata: 'Playtime and stats', 'api-keys': 'API keys', accounts: 'Accounts' }
-/** Cards a deep link scrolls to once its section is shown. */
 const sectionAnchors: Partial<Record<SettingsSection, string>> = { 'cover-art': 'settings-cover-art', metadata: 'settings-metadata' }
 export const anchorFor = (id: string | null) => id !== null && Object.prototype.hasOwnProperty.call(sectionAnchors, id) ? sectionAnchors[id as SettingsSection] : undefined
 export const sectionFor = (id: string | null): Section | undefined => id !== null && Object.prototype.hasOwnProperty.call(sectionIds, id) ? sectionIds[id as SettingsSection] : undefined
@@ -48,7 +49,6 @@ function storeStatusText(store: StoreStatus) {
   return store.found > 0 ? 'Detected · ' + store.found + ' game' + (store.found === 1 ? '' : 's') : 'Not detected on this PC'
 }
 
-/** The switch for the built-in Wikipedia / Wikidata / Commons provider, with what it fetches. */
 function WikimediaToggle({ checked, onChange }: { checked: boolean; onChange(enabled: boolean): void }) {
   return <>
     <div className="toggle-row"><div><b>Use Wikipedia &amp; Wikidata (no key needed)</b><small>Facts from Wikidata (release date, platforms, developer, publisher, genres; CC0), the first paragraph of the English Wikipedia article when IGDB has no description (CC BY-SA, credited with a link), and free logos and covers from Wikimedia Commons with their author and licence. Never fair-use images. It only fills what is missing and never changes your own titles, genres, covers or logos.</small></div><input type="checkbox" aria-label="Use Wikipedia and Wikidata" checked={checked} onChange={event => onChange(event.target.checked)} /></div>
@@ -56,7 +56,6 @@ function WikimediaToggle({ checked, onChange }: { checked: boolean; onChange(ena
   </>
 }
 
-/** Programs the user told GameLobbies never to ask about; "Ask again" removes one. Hidden while the list is empty. */
 function IgnoredPrograms({ say }: { say(text: string): void }) {
   const [ignored, setIgnored] = useState<IgnoredPath[]>([])
   const [busyPath, setBusyPath] = useState<string | null>(null)
@@ -84,11 +83,6 @@ function IgnoredPrograms({ say }: { say(text: string): void }) {
 export type SettingsPage = Section
 export const defaultPage: SettingsPage = 'Libraries'
 
-/**
- * Settings, shown inside the main window in place of the library: its own section list on the
- * left, a Back control, and Escape (handled by App) to leave. `page` and `anchor` are owned by
- * App so that `settings.open(section)` can switch them.
- */
 export function SettingsView({ settings, onSettings, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
   settings: Settings
   onSettings(next: Settings): void
@@ -99,7 +93,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
   onRunSetup(): void
   page: SettingsPage
   onPage(page: SettingsPage): void
-  /** The card a deep link scrolls to once the page is shown. */
   anchor?: string
   onAnchorDone(): void
   onClose(): void

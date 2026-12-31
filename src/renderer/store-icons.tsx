@@ -1,10 +1,10 @@
+// Store and provider icons.
+
 import { siBattledotnet, siEa, siEpicgames, siGogdotcom, siItchdotio, siSteam, siUbisoft } from 'simple-icons'
 import { FolderOpen, Gamepad2, Joystick } from 'lucide-react'
 import type { AchievementProvider } from '../shared/types'
 import { PROVIDERS } from '../shared/achievements'
 
-// Brand icons come from simple-icons (CC0). Stores without a brand icon in the
-// installed version (Xbox, Amazon Games) fall back to a short text mark.
 const brandPaths: Record<string, string> = {
   Steam: siSteam.path,
   'Epic Games': siEpicgames.path,

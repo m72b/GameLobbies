@@ -1,16 +1,13 @@
+// Custom launcher constants and pure helpers shared by the renderer.
+
 import type { AssignTarget, CustomLauncher, Game, GameRoute, LauncherStartMode, LauncherTargetKind, LibraryRoot, LocalScanSummary } from './types'
 
-/**
- * Pure helpers for custom launchers. The Rust side (`launchers.rs`) is the authority: these only
- * mirror its rules so the editor can explain problems before saving.
- */
 
 export const LAUNCHER_SOURCE_PREFIX = 'launcher:'
 export const LAUNCHER_FILTER_PREFIX = 'launcher:'
 export const TARGET_PLACEHOLDER = '{target}'
 export const MAX_IDENTIFIER_CHARS = 200
 
-/** Built-in icon names (lucide, kebab-case). Keep in sync with `BUILTIN_ICONS` in launchers.rs. */
 export const LAUNCHER_ICONS = [
   'gamepad-2', 'joystick', 'rocket', 'swords', 'sword', 'shield', 'crown', 'castle',
   'ghost', 'skull', 'bot', 'puzzle', 'dices', 'trophy', 'star', 'heart',
@@ -30,10 +27,6 @@ export function launcherIdOf(route: Pick<GameRoute, 'sourceId'>): string | undef
   return id || undefined
 }
 
-/**
- * The launcher a route is run by (`launcher:<id>`) or labelled with (`launcherId`, a local or ROM
- * route found in a launcher's games folder), or undefined.
- */
 export function routeLauncherId(route: Pick<GameRoute, 'sourceId'> & { launcherId?: string }): string | undefined {
   return launcherIdOf(route) ?? (route.launcherId || undefined)
 }
@@ -60,17 +53,11 @@ export function launcherOfRoute(route: Pick<GameRoute, 'sourceId'> & { launcherI
 
 export const TARGET_KIND_ORDER: readonly LauncherTargetKind[] = ['file', 'folder', 'identifier']
 
-/** A launcher's allowed target kinds (`targetKinds`, or `targetKind` from older data). */
 export function launcherKinds(launcher: Pick<CustomLauncher, 'targetKind'> & { targetKinds?: LauncherTargetKind[] }): LauncherTargetKind[] {
   const kinds = launcher.targetKinds?.length ? launcher.targetKinds : [launcher.targetKind]
   return TARGET_KIND_ORDER.filter(kind => kinds.includes(kind))
 }
 
-/**
- * Turns a target kind on or off, keeping the canonical order (file, folder, identifier). The last
- * kind can't be turned off (a launcher needs at least one), and `locked` kinds (used by its games)
- * stay on.
- */
 export function toggleKind(kinds: readonly LauncherTargetKind[], kind: LauncherTargetKind, locked: readonly LauncherTargetKind[] = []): LauncherTargetKind[] {
   const on = kinds.includes(kind)
   if (on && (kinds.length === 1 || locked.includes(kind))) return TARGET_KIND_ORDER.filter(item => kinds.includes(item))
@@ -78,12 +65,10 @@ export function toggleKind(kinds: readonly LauncherTargetKind[], kind: LauncherT
   return TARGET_KIND_ORDER.filter(item => next.includes(item))
 }
 
-/** A launcher without a program: only a label for the games found in its folders, which run directly. */
 export function isLabelOnly(launcher: Pick<CustomLauncher, 'executable'>): boolean {
   return !launcher.executable
 }
 
-/** How Play starts a launcher's games (`through` when absent: launchers saved before start modes). */
 export function startModeOf(launcher: Pick<CustomLauncher, 'executable'> & { startMode?: LauncherStartMode }): LauncherStartMode {
   return !isLabelOnly(launcher) && launcher.startMode === 'openFirst' ? 'openFirst' : 'through'
 }
@@ -92,37 +77,26 @@ export function opensFirst(launcher: Pick<CustomLauncher, 'executable'> & { star
   return startModeOf(launcher) === 'openFirst'
 }
 
-/**
- * The target kinds a launcher may use in a start mode: an "open first" launcher starts each game
- * from its own file, so identifiers are dropped (file is kept when nothing else is left).
- */
 export function kindsForMode(kinds: readonly LauncherTargetKind[], mode: LauncherStartMode): LauncherTargetKind[] {
   if (mode !== 'openFirst') return TARGET_KIND_ORDER.filter(kind => kinds.includes(kind))
   const next = TARGET_KIND_ORDER.filter(kind => kind !== 'identifier' && kinds.includes(kind))
   return next.length ? next : ['file']
 }
 
-/** Whether a launcher's games folders can be scanned: no program, or it takes files or folders. */
 export function canScanFolders(launcher: Pick<CustomLauncher, 'executable' | 'targetKind'> & { targetKinds?: LauncherTargetKind[] }): boolean {
   return isLabelOnly(launcher) || launcherKinds(launcher).some(kind => kind !== 'identifier')
 }
 
-/** A launcher's games folders. */
 export function launcherRoots(roots: readonly LibraryRoot[], launcherId: string): LibraryRoot[] {
   return roots.filter(root => root.launcherId === launcherId)
 }
 
-/** Library folders proper (launcher games folders are listed with their launcher). */
 export function libraryRoots(roots: readonly LibraryRoot[]): LibraryRoot[] {
   return roots.filter(root => !root.launcherId)
 }
 
 const plural = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
 
-/**
- * The end-of-scan summary as label/value lines: games added, routes added to existing games,
- * emulators discovered, ROMs matched, items needing review, skipped items and errors.
- */
 export function scanSummaryLines(summary: LocalScanSummary): Array<[string, string]> {
   const g = summary.games
   const errors = summary.roots.filter(root => !root.ok).length + g.failed
@@ -150,10 +124,6 @@ export function displayStore(game: Pick<Game, 'store' | 'routes'>, launchers: re
   return gameLauncher(game, launchers)?.name ?? game.store
 }
 
-/**
- * Mirrors Rust's `check_identifier`: an error message, or '' when the identifier is fine. It is
- * passed to the launcher as one argument.
- */
 export function identifierProblem(raw: string): string {
   if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) return 'No tabs, line breaks or other control characters.'
   const id = raw.replace(/^ +| +$/g, '')
@@ -169,11 +139,6 @@ export function identifierProblem(raw: string): string {
   return ''
 }
 
-/**
- * Splits a template like Rust's `tokenize_template`: unquoted whitespace separates arguments,
- * "..." and '...' group text (quotes removed), backslashes are literal. Null when a quote is
- * left open.
- */
 export function tokenizeTemplate(template: string): string[] | null {
   const tokens: string[] = []
   let current = ''
@@ -198,11 +163,6 @@ export function tokenizeTemplate(template: string): string[] | null {
   return tokens
 }
 
-/**
- * The arguments a launch would pass (the program excluded), like Rust's `build_argv`: every
- * `{target}` argument becomes exactly the target, and the target is appended when the template
- * has none. Null when the template can't be used (open quote, or `{target}` glued to other text).
- */
 export function previewArgv(template: string, target: string): string[] | null {
   const tokens = tokenizeTemplate(template)
   if (!tokens) return null
@@ -242,7 +202,6 @@ export function assignedLauncherIds(game: Pick<Game, 'routes'>): string[] {
   return ids
 }
 
-/** How an assignment target reads in the game page's launcher picker: `File · hk.exe`, `Store id · 400 (Steam)`. */
 export function assignTargetLabel(target: AssignTarget, routes: readonly Pick<GameRoute, 'store'>[]): string {
   const base = target.target.split(/[\\/]/).filter(Boolean).pop() ?? target.target
   const store = routes[target.routeIndex]?.store
@@ -250,7 +209,6 @@ export function assignTargetLabel(target: AssignTarget, routes: readonly Pick<Ga
   return (target.kind === 'file' ? 'File · ' : 'Folder · ') + base
 }
 
-/** What "Link to launcher" says once a game is linked to `launcher` (its name cut to 64 characters). */
 export function linkedMessage(launcher: Pick<CustomLauncher, 'name' | 'executable'> & { startMode?: LauncherStartMode }): string {
   const name = launcher.name.length > 64 ? launcher.name.slice(0, 63) + '…' : launcher.name
   return isLabelOnly(launcher)
@@ -264,10 +222,6 @@ export function playsWithText(launcher: Pick<CustomLauncher, 'name' | 'executabl
   return opensFirst(launcher) ? 'Opens ' + launcher.name + ' first' : 'Plays through ' + launcher.name
 }
 
-/**
- * The launcher a Play button runs through (a `launcher:<id>` route of a launcher with a program),
- * to name it on the button; undefined for every other route.
- */
 export function playLauncher(route: Pick<GameRoute, 'sourceId'> | undefined, launchers: readonly CustomLauncher[]): CustomLauncher | undefined {
   const id = route ? launcherIdOf(route) : undefined
   const launcher = id ? launchers.find(item => item.id === id) : undefined

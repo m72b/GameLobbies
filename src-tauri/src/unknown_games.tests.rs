@@ -79,7 +79,6 @@ fn programs_that_look_like_games_pass_the_classifier() {
         classify_path(r"C:\Users\me\Downloads\bar.exe"),
         Some((Kind::Program, false))
     );
-    // A store library folder is a strong place and a store program.
     assert_eq!(
         classify_path(r"C:\Program Files (x86)\Steam\steamapps\common\Hades\Hades.exe"),
         Some((Kind::Store, true))
@@ -88,7 +87,6 @@ fn programs_that_look_like_games_pass_the_classifier() {
         classify_path(r"D:\XboxGames\Halo\Content\halo.exe"),
         Some((Kind::Store, true))
     );
-    // WindowsApps is a store too, but the place alone says little.
     assert_eq!(
         classify_path(r"C:\Program Files\WindowsApps\Studio.Game_1.0_x64__abc\game.exe"),
         Some((Kind::Store, false))
@@ -162,7 +160,6 @@ fn every_exclusion_group_is_refused() {
     ] {
         assert_eq!(classify_path(path), None, "{why}: {path}");
     }
-    // Every non-game group is named.
     for (stem, group) in [
         ("chrome", "browser"),
         ("discord", "chat"),
@@ -176,7 +173,6 @@ fn every_exclusion_group_is_refused() {
     ] {
         assert_eq!(non_game_group(stem), Some(group), "{stem}");
     }
-    // Names that only start like an excluded program are fine.
     for stem in ["codename-zero", "unityfall", "operation-x", "elementia"] {
         assert_eq!(non_game_group(stem), None, "{stem}");
     }
@@ -208,7 +204,6 @@ fn engine_classes_and_borderless_full_screen_are_the_window_signals() {
         window(2, "GLFW30", WindowInfo::default()),
         window(3, "SDL_app", WindowInfo::default()),
         window(4, "SomeGameWindow", fullscreen),
-        // Maximized: it fills the monitor, but has a title bar.
         window(
             5,
             "Notepad",
@@ -226,7 +221,6 @@ fn engine_classes_and_borderless_full_screen_are_the_window_signals() {
             },
         ),
         window(7, "Chrome_WidgetWin_1", fullscreen),
-        // Full screen but not the foreground window.
         window(
             8,
             "Other",
@@ -235,7 +229,6 @@ fn engine_classes_and_borderless_full_screen_are_the_window_signals() {
                 ..fullscreen
             },
         ),
-        // A tool window is no play window at all.
         window(
             9,
             "UnityWndClass",
@@ -325,7 +318,6 @@ fn engine_files_beside_the_program_are_found_without_a_disk() {
     assert!(engine_evidence(exe, has(&["steam_api64.dll"])));
     assert!(engine_evidence(exe, has(&["renpy"])));
     assert!(!engine_evidence(exe, has(&["readme.txt", "Bar_Data"])));
-    // Unreal is recognized by the path alone.
     assert!(engine_evidence(
         Path::new(r"D:\Games\Foo\Foo\Binaries\Win64\Foo-Win64-Shipping.exe"),
         has(&[])
@@ -354,9 +346,6 @@ fn titles_drop_build_suffixes() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// State machine
-
 fn seen(key: &str, strong: bool, weak: bool) -> Sighting {
     Sighting {
         key: n(&format!(r"D:\Games\{key}\{key}.exe")),
@@ -368,7 +357,6 @@ fn seen(key: &str, strong: bool, weak: bool) -> Sighting {
     }
 }
 
-/// Polls every 5 seconds from `from` to `to` (inclusive) with the same sightings.
 fn run(unknown: &mut Unknown, from: i64, to: i64, sightings: &[Sighting]) {
     let mut at = from;
     while at <= to {
@@ -396,7 +384,6 @@ fn a_strong_signal_makes_a_program_ready_after_a_minute() {
         ("a", true, T0, 60)
     );
     assert_eq!(list[0].kind, Kind::Program);
-    // The id is random, not made from the path.
     assert!(!list[0].id.contains('a') || list[0].id.len() == 36);
     assert_eq!(list[0].id.len(), 36);
 }
@@ -410,8 +397,6 @@ fn a_weak_signal_needs_three_minutes_that_add_up() {
     u.tick(T0 + WEAK_READY_MS, &weak);
     assert_eq!(u.list().len(), 1);
 
-    // Weak signal that comes and goes accumulates (not seen as a weak window while it is not
-    // in the foreground); nothing strong, so a minute is not enough.
     let mut u = Unknown::default();
     let on = [seen("b", false, true)];
     let off = [seen("b", false, false)];
@@ -419,9 +404,7 @@ fn a_weak_signal_needs_three_minutes_that_add_up() {
     run(&mut u, T0 + 65_000, T0 + 120_000, &off);
     assert!(u.list().is_empty());
     run(&mut u, T0 + 125_000, T0 + 245_000, &on);
-    // 60 s + 120 s of weak signal by now (the first sighting after a gap adds the gap too).
     assert_eq!(u.list().len(), 1);
-    // A program with no signal at all is never asked about.
     let mut u = Unknown::default();
     run(&mut u, T0, T0 + 600_000, &[seen("c", false, false)]);
     assert!(u.list().is_empty());
@@ -432,7 +415,6 @@ fn a_program_that_never_got_ready_is_forgotten_when_it_is_gone() {
     let mut u = Unknown::default();
     let a = [seen("a", true, false)];
     run(&mut u, T0, T0 + 30_000, &a);
-    // Gone, but within the grace period: still there.
     u.tick(T0 + 30_000 + EXIT_GRACE_MS, &[]);
     assert_eq!(u.entries.len(), 1);
     u.tick(T0 + 30_000 + EXIT_GRACE_MS + 1, &[]);
@@ -446,7 +428,6 @@ fn a_ready_program_stays_listed_after_it_quits() {
     let a = [seen("a", true, false)];
     run(&mut u, T0, T0 + 120_000, &a);
     assert!(u.list()[0].running);
-    // Quits: still running within the grace period, then listed as not running.
     u.tick(T0 + 120_000 + 20_000, &[]);
     assert!(u.list()[0].running);
     u.tick(T0 + 120_000 + EXIT_GRACE_MS + 5_000, &[]);
@@ -454,7 +435,6 @@ fn a_ready_program_stays_listed_after_it_quits() {
     assert_eq!(list.len(), 1);
     assert_eq!((list[0].running, list[0].seconds), (false, 120));
     assert_eq!(u.entries[0].past.len(), 1);
-    // And it can be answered afterwards.
     assert!(u.dismiss(&list[0].id, false, T0));
     assert!(u.list().is_empty() && u.entries.is_empty());
 }
@@ -464,7 +444,6 @@ fn a_gap_longer_than_the_grace_period_splits_the_run() {
     let mut u = Unknown::default();
     let a = [seen("a", true, false)];
     run(&mut u, T0, T0 + 90_000, &a);
-    // The PC slept for an hour: the first run is a past span, a new one starts.
     let later = T0 + 90_000 + 3_600_000;
     run(&mut u, later, later + 40_000, &a);
     let list = u.list();
@@ -484,12 +463,10 @@ fn a_gap_longer_than_the_grace_period_splits_the_run() {
             last_seen: later + 40_000
         })
     );
-    // A gap inside the grace period does not.
     let mut u = Unknown::default();
     run(&mut u, T0, T0 + 90_000, &a);
     u.tick(T0 + 90_000 + 25_000, &a);
     assert!(u.entries[0].past.is_empty());
-    // Runs shorter than a session are not remembered.
     let mut u = Unknown::default();
     let b = [seen("b", true, false)];
     run(&mut u, T0, T0 + 5_000, &b);
@@ -505,10 +482,8 @@ fn not_now_hides_a_running_program_until_it_is_started_again() {
     let id = u.list()[0].id.clone();
     assert!(u.dismiss(&id, false, T0 + 120_000));
     assert!(u.list().is_empty());
-    // Still running: nothing collects, nothing is asked.
     run(&mut u, T0 + 125_000, T0 + 600_000, &a);
     assert!(u.list().is_empty());
-    // It quits (forgotten) and is started again: asked after another minute of signal.
     u.tick(T0 + 600_000 + EXIT_GRACE_MS + 5_000, &[]);
     assert!(u.entries.is_empty());
     let again = T0 + 1_000_000;
@@ -516,8 +491,6 @@ fn not_now_hides_a_running_program_until_it_is_started_again() {
     assert!(u.list().is_empty());
     u.tick(again + 60_000, &a);
     assert_eq!(u.list().len(), 1);
-    // A restart inside the grace period of a dismissed entry... is the same run: still quiet.
-    // Unknown ids are refused.
     assert!(!u.dismiss("nope", false, T0));
 }
 
@@ -530,7 +503,6 @@ fn not_a_game_forgets_the_program_at_once() {
     assert!(u.dismiss(&id, true, T0));
     assert!(u.entries.is_empty());
     assert!(!u.dismiss(&id, true, T0));
-    // The caller keeps it out through the ignore list.
     assert!(u.set_ignored(u.ignored_generation(), HashSet::new()));
     u.add_ignored([n(r"D:\Games\a\a.exe")]);
     assert!(u.ignored().unwrap().contains(&n(r"D:\Games\a\a.exe")));
@@ -542,13 +514,9 @@ fn not_a_game_forgets_the_program_at_once() {
 fn a_dismissal_while_the_list_is_not_loaded_keeps_the_stored_list() {
     let stored = n(r"D:\Games\Old\old.exe");
     let new = n(r"D:\Games\New\new.exe");
-    // Before the first poll (or after an unignore) the list is not loaded: a dismissal must not
-    // make a partial list of just its own program, or `old` would be asked about again.
     let mut u = Unknown::default();
     u.add_ignored([new.clone()]);
     assert!(u.ignored().is_none(), "the next poll reads the whole list");
-    // A poll read the database just before a dismissal and stores what it read afterwards: that
-    // older list is refused, so the next poll reads the list again (with `new` in it).
     let generation = u.ignored_generation();
     let read_before = HashSet::from([stored.clone()]);
     u.add_ignored([new.clone()]);
@@ -556,12 +524,10 @@ fn a_dismissal_while_the_list_is_not_loaded_keeps_the_stored_list() {
     assert!(u.ignored().is_none());
     let generation = u.ignored_generation();
     assert!(u.set_ignored(generation, HashSet::from([stored.clone(), new.clone()])));
-    // Loaded: a dismissal adds to it and keeps everything already there.
     let third = n(r"D:\Games\Third\third.exe");
     u.add_ignored([third.clone()]);
     let list = u.ignored().unwrap();
     assert!(list.contains(&stored) && list.contains(&new) && list.contains(&third));
-    // The same race with an unignore: the list read before it is refused too.
     let generation = u.ignored_generation();
     u.forget_ignored();
     assert!(!u.set_ignored(generation, HashSet::from([stored.clone()])));
@@ -571,13 +537,11 @@ fn a_dismissal_while_the_list_is_not_loaded_keeps_the_stored_list() {
 #[test]
 fn entries_and_spans_are_bounded() {
     let mut u = Unknown::default();
-    // Many programs at once, all running: the extra ones are ignored.
     let many: Vec<Sighting> = (0..MAX_ENTRIES + 20)
         .map(|i| seen(&format!("g{i}"), true, false))
         .collect();
     u.tick(T0, &many);
     assert_eq!(u.entries.len(), MAX_ENTRIES);
-    // A program that is not running makes room.
     let mut u = Unknown::default();
     let first: Vec<Sighting> = (0..MAX_ENTRIES)
         .map(|i| seen(&format!("g{i}"), true, false))
@@ -585,12 +549,10 @@ fn entries_and_spans_are_bounded() {
     run(&mut u, T0, T0 + 60_000, &first);
     assert_eq!(u.list().len(), MAX_ENTRIES);
     let rest: Vec<Sighting> = vec![seen("g0", true, false), seen("new", true, false)];
-    // Everything but g0 quits (past the grace period), and a new program shows up.
     u.tick(T0 + 60_000 + EXIT_GRACE_MS + 5_000, &rest);
     assert!(u.entries.iter().any(|e| e.key.ends_with(r"\new\new.exe")));
     assert!(u.entries.len() <= MAX_ENTRIES);
 
-    // Past runs.
     let mut u = Unknown::default();
     let a = [seen("a", true, false)];
     let mut at = T0;
@@ -610,24 +572,17 @@ fn changes_are_announced_for_the_list_running_flags_and_full_minutes_only() {
     u.tick(T0 + 60_000, &a);
     assert!(u.take_changed(), "it became ready");
     assert!(!u.take_changed());
-    // Five-second polls inside the same minute are quiet...
     run(&mut u, T0 + 65_000, T0 + 115_000, &a);
     assert!(!u.take_changed());
-    // ...a new full minute is announced...
     u.tick(T0 + 120_000, &a);
     assert!(u.take_changed());
-    // ...and so is the program quitting.
     u.tick(T0 + 120_000 + EXIT_GRACE_MS + 5_000, &[]);
     assert!(u.take_changed());
     assert!(!u.take_changed());
-    // Turning the suggestions off clears it, which is a change too.
     assert!(u.clear());
     assert!(u.take_changed());
     assert!(!u.clear());
 }
-
-// ---------------------------------------------------------------------------
-// Claims and crediting
 
 fn db_with_game(id: &str) -> crate::db::Db {
     let db = crate::db::Db::memory().unwrap();
@@ -642,7 +597,6 @@ fn db_with_game(id: &str) -> crate::db::Db {
 fn ready_entry_with_runs() -> Unknown {
     let mut u = Unknown::default();
     let a = [seen("a", true, false)];
-    // A finished run of 90 s, then a run that is going on (40 s so far).
     run(&mut u, T0, T0 + 90_000, &a);
     let later = T0 + 3_600_000;
     run(&mut u, later, later + 40_000, &a);
@@ -653,7 +607,6 @@ fn owner_of_a(key: &str) -> Option<String> {
     key.ends_with(r"\a\a.exe").then(|| "game-a".to_string())
 }
 
-/// Writes the finished runs of one claimed program; whether anything was stored.
 fn credit(conn: &rusqlite::Connection, claim: &Claim) -> Result<bool> {
     Ok(credit_runs(
         conn,
@@ -666,7 +619,6 @@ fn credit(conn: &rusqlite::Connection, claim: &Claim) -> Result<bool> {
     .stored)
 }
 
-/// This poll's `seen` with game-a running.
 fn running_a() -> HashMap<String, String> {
     [("game-a".to_string(), r"D:\Games\a\a.exe".to_string())].into()
 }
@@ -686,7 +638,6 @@ fn playtime(db: &crate::db::Db, id: &str) -> i64 {
         .unwrap_or(0)
 }
 
-/// (start, seconds, end) of every stored session of a game, oldest first.
 fn stored(db: &crate::db::Db, id: &str) -> Vec<(i64, i64, Option<i64>)> {
     let mut rows: Vec<_> = crate::db::play_sessions(&db.lock(), id, 100)
         .unwrap()
@@ -699,9 +650,6 @@ fn stored(db: &crate::db::Db, id: &str) -> Vec<(i64, i64, Option<i64>)> {
 
 #[test]
 fn a_program_that_just_quit_is_credited_not_seeded() {
-    // Regression: the current run of a program that quit a moment ago (still inside the grace
-    // period) was seeded into Sessions; the next tick never saw it, dropped it unsaved and the
-    // whole run was lost.
     let db = db_with_game("game-a");
     let u = ready_entry_with_runs();
     let claims = u.claims(owner_of_a, |_| false);
@@ -744,8 +692,6 @@ fn sight(path: &str) -> Sighting {
 const LAUNCHER: &str = r"D:\Games\a\launcher.exe";
 const GAME: &str = r"D:\Games\a\a.exe";
 
-/// The launcher runs T0..T0+60 s, the game it starts T0+20 s..`game_until` (both seen in the
-/// same folder before the folder was added).
 fn launcher_and_game(game_until: i64, game_quits: bool) -> Unknown {
     let mut u = Unknown::default();
     run(&mut u, T0, T0 + 15_000, &[sight(LAUNCHER)]);
@@ -769,8 +715,6 @@ fn owner_of_folder(key: &str) -> Option<String> {
 
 #[test]
 fn overlapping_runs_of_one_game_are_credited_once() {
-    // Regression: a launcher and its game in one folder were both claimed for the same game and
-    // their overlapping time was credited twice (60 s + 580 s instead of 600 s).
     let db = db_with_game("game-a");
     let u = launcher_and_game(T0 + 600_000, true);
     let claims = u.claims(owner_of_folder, |_| false);
@@ -788,7 +732,6 @@ fn overlapping_runs_of_one_game_are_credited_once() {
     assert_eq!(settled.claimed.len(), 2, "both entries are settled");
     assert_eq!(stored(&db, "game-a"), [(T0, 600, Some(T0 + 600_000))]);
     assert_eq!(playtime(&db, "game-a"), 600);
-    // Settling the same claims again (a retry) adds nothing.
     let again = crate::tracker::settle_claims(
         &db.lock(),
         &mut sessions,
@@ -816,7 +759,6 @@ fn a_running_game_is_seeded_from_the_start_of_its_merged_run() {
         &running_a(),
         now,
     );
-    // The launcher's earlier start is the start of the one run of play.
     let snap = sessions.snapshot(now);
     assert_eq!((snap.len(), snap[0].started_at), (1, T0));
     assert!(
@@ -831,7 +773,6 @@ fn a_running_game_is_seeded_from_the_start_of_its_merged_run() {
 
 #[test]
 fn time_already_stored_or_tracked_is_cut_away() {
-    // A session stored for the game inside the claimed time (T0+100 s..T0+200 s).
     let db = db_with_game("game-a");
     {
         let conn = db.lock();
@@ -865,8 +806,6 @@ fn time_already_stored_or_tracked_is_cut_away() {
         "only the 500 s not stored before"
     );
 
-    // The game is tracked already (its run began at T0+250 s, not stored yet): the time before
-    // that run is credited as finished, the tracked run is left alone and nothing overlaps it.
     let db = db_with_game("game-a");
     let u = launcher_and_game(T0 + 300_000, false);
     let claims = u.claims(owner_of_folder, |_| false);
@@ -950,7 +889,6 @@ fn a_finished_run_is_credited_once() {
     );
     let g = crate::db::get_game(&conn, "game-a").unwrap().unwrap();
     assert_eq!((g.playtime_seconds, g.last_played), (Some(90), Some(T0)));
-    // The same claim again (a retry after a crash, say) adds nothing.
     assert!(!credit(&conn, &claim).unwrap());
     let g = crate::db::get_game(&conn, "game-a").unwrap().unwrap();
     assert_eq!(g.playtime_seconds, Some(90));
@@ -995,14 +933,12 @@ fn settling_credits_finished_runs_and_seeds_the_running_one() {
     );
     assert_eq!(settled.claimed, [claims[0].id.clone()]);
     assert!(settled.credited);
-    // The finished run is stored; the running one is a detected run backdated to its start.
     let snap = sessions.snapshot(now);
     assert_eq!(snap.len(), 1);
     assert_eq!(
         (snap[0].started_at, snap[0].session_seconds, snap[0].source),
         (T0 + 3_600_000, 45, crate::tracker::Source::Detected)
     );
-    // The next poll's tick stores its full length in one go.
     let seen_now: HashMap<String, String> =
         [("game-a".to_string(), r"D:\Games\a\a.exe".to_string())].into();
     let tick = sessions.tick(now + 5_000, &seen_now, &policy);
@@ -1019,7 +955,6 @@ fn settling_credits_finished_runs_and_seeds_the_running_one() {
         "90 s + 50 s, nothing counted twice"
     );
     drop(conn);
-    // Settling again with the same claim (not removed): no second credit, no second seed.
     let again = crate::tracker::settle_claims(
         &db.lock(),
         &mut sessions,
@@ -1039,7 +974,6 @@ fn a_run_that_goes_on_is_not_seeded_over_a_tracked_game_or_a_refusing_policy() {
     let u = ready_entry_with_runs();
     let claims = u.claims(owner_of_a, |_| false);
     let now = T0 + 3_600_000 + 45_000;
-    // Already tracked: the finished run is credited, the tracked run is left alone.
     let policy = Policy {
         detect_external: true,
         ..Default::default()
@@ -1060,7 +994,6 @@ fn a_run_that_goes_on_is_not_seeded_over_a_tracked_game_or_a_refusing_policy() {
         now,
     );
     assert_eq!(sessions.snapshot(now)[0].started_at, started);
-    // Detection off: nothing is seeded.
     let mut sessions = Sessions::default();
     assert!(!sessions.seed("game-a", T0, now, "x.exe", &Policy::default()));
     assert!(sessions.is_empty());
@@ -1101,7 +1034,6 @@ fn a_failed_write_keeps_the_entry_for_the_next_poll() {
         detect_external: true,
         ..Default::default()
     };
-    // Break the table the sessions go to.
     db.lock().execute("DROP TABLE play_sessions", []).unwrap();
     let mut sessions = Sessions::default();
     let settled = crate::tracker::settle_claims(
@@ -1182,7 +1114,6 @@ fn not_now_forgets_the_time_noticed_so_far() {
     let id = u.list()[0].id.clone();
     let now = T0 + 3_600_000 + 45_000;
     assert!(u.dismiss(&id, false, now));
-    // Added later by hand: only the time after the answer counts.
     let claims = u.claims(owner_of_a, |_| true);
     assert_eq!(claims.len(), 1);
     assert!(claims[0].past.is_empty());
@@ -1197,16 +1128,13 @@ fn not_now_forgets_the_time_noticed_so_far() {
 
 #[test]
 fn programs_without_a_game_signal_are_claimed_only_when_added_exactly() {
-    // Another tool with a window in a folder that was added: no signal, not the added program.
     let mut u = Unknown::default();
     let tool = [seen("a", false, false)];
     run(&mut u, T0, T0 + 300_000, &tool);
     assert!(u.list().is_empty());
     assert!(u.claims(owner_of_a, |_| false).is_empty());
-    // The very program that was added is credited even so.
     let key = n(r"D:\Games\a\a.exe");
     assert_eq!(u.claims(owner_of_a, |k| k == key).len(), 1);
-    // A signal, even one too short to ask about, is enough.
     let mut u = Unknown::default();
     run(&mut u, T0, T0 + 20_000, &[seen("a", false, true)]);
     assert!(u.list().is_empty());

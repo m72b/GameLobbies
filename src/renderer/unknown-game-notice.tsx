@@ -1,32 +1,23 @@
+// The notice that offers to add a program noticed as a game.
+
 import { useEffect, useMemo, useState } from 'react'
 import { CloudDownload, Gamepad2, Plus, X } from 'lucide-react'
 import type { AddedLocalGame, UnknownGame } from '../shared/types'
 import { moreText, neverAskNotice, pickUnknownGame, unknownGameText } from '../shared/unknown-games'
 
-/** How often and how many times the list is read after a scan, before saying it found nothing. */
 const CLAIM_CHECK_MS = 1000
 const CLAIM_CHECKS = 8
 
-/**
- * Offers to add a PC game that is being played but is not in the library. One entry at a time
- * (the running one first, then the longest played). The list comes from the backend: loaded at
- * startup and kept current by `unknownGames.onChanged`.
- */
 export function UnknownGameNotice({ enabled, scanning, say, onAdded, onScan }: {
-  /** `suggestUnknownGames` with tracking and outside-launch detection on. */
   enabled: boolean
   scanning: boolean
   say(text: string): void
-  /** The library after an add; the page is not changed. */
   onAdded(result: AddedLocalGame): void
-  /** App's library scan. Resolves when it is finished (it reports its own errors). */
   onScan(): Promise<void>
 }) {
   const [list, setList] = useState<UnknownGame[]>([])
   const [busy, setBusy] = useState(false)
-  // Store entries a scan was run for and that are still listed afterwards.
   const [missed, setMissed] = useState<string[]>([])
-  // Added here. The backend still lists an entry until its next check counts the time played.
   const [added, setAdded] = useState<string[]>([])
 
   useEffect(() => {
@@ -58,7 +49,6 @@ export function UnknownGameNotice({ enabled, scanning, say, onAdded, onScan }: {
     setBusy(true)
     try {
       await onScan()
-      // A game the scan found leaves the list at the backend's next check, a few seconds later.
       let next = await window.lobby.unknownGames.list()
       for (let check = 0; check < CLAIM_CHECKS && next.some(item => item.id === game.id); check++) {
         await new Promise(resolve => window.setTimeout(resolve, CLAIM_CHECK_MS))

@@ -142,10 +142,8 @@ test('assignments from the game page are told apart from a launcher\'s own games
   assert.equal(isAssignedRoute(game.routes[2]), false)
   assert.deepEqual(assignedLauncherIds(game), ['abc', 'app'])
   assert.deepEqual(assignedLauncherIds({ routes: [route('launcher:abc'), route('local', { launcherId: 'app' })] }), [], 'Add game and games folders are not assignments')
-  // The game shows under the launchers it was assigned to.
   assert.equal(gameMatchesFilter(game, launcherFilter('abc')), true)
   assert.equal(gameMatchesFilter(game, launcherFilter('app')), true)
-  // Play names the launcher it runs through; a label-only launcher runs nothing.
   assert.equal(playLauncher(game.routes[0], [withProgram, app])?.name, 'Heroic')
   assert.equal(playLauncher(game.routes[1], [withProgram, app]), undefined)
   assert.equal(playLauncher(route('launcher:app'), [app]), undefined)
@@ -178,7 +176,6 @@ test('start modes: older launchers run games through their program, new ones may
   assert.equal(linkedMessage({ ...program, startMode: 'openFirst' }), 'Linked to Game Hub. Play now opens Game Hub first, then starts the game from its own file.')
   assert.equal(playsWithText({ ...program, startMode: 'openFirst' }), 'Opens Game Hub first')
   assert.equal(playsWithText(program), 'Plays through Game Hub')
-  // Opened first, games start from their own file: no identifiers.
   assert.deepEqual(kindsForMode(['file', 'folder', 'identifier'], 'openFirst'), ['file', 'folder'])
   assert.deepEqual(kindsForMode(['identifier'], 'openFirst'), ['file'])
   assert.deepEqual(kindsForMode(['identifier', 'file'], 'through'), ['file', 'identifier'])

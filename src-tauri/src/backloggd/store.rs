@@ -1,18 +1,8 @@
-//! Backloggd tables (added by the idempotent migration; no `user_version` change; none of them
-//! is in backups):
-//!
-//! - `backloggd_account`: key/value: `connectedAt`, `username` (kept after a disconnect, to
-//!   tell a returning account from another one), `auto`, `deleteProfile`;
-//! - `backloggd_ledger`: one row per tracked session, made the first time it is seen: its local
-//!   day and account (fixed then), whether it may be logged, its seconds already on Backloggd
-//!   (`credited`), and its part of the attempt in flight (`attempt`, `entryId`). Rows are never
-//!   deleted: merging, splitting, editing, deleting or restoring sessions can't make their time
-//!   count again (see [`plan::match_sessions`]);
-//! - `backloggd_entries`: one row per account, unit (a Backloggd page, or a game whose page is
-//!   not known yet) and day: minutes sent, the state, and the attempt in flight
-//!   (`beforeMinutes`, `targetMinutes`). An entry with an attempt in flight is settled only by
-//!   reading its day back (or by the user, for `check`); nothing else moves it;
-//! - `backloggd_games`: the page the user chose, and the exclusion.
+// Backloggd tables, added by the idempotent migration (no `user_version` change, none in backups):
+// `backloggd_account`, `backloggd_ledger` (one row per tracked session, never deleted, so merging,
+// editing or restoring sessions can't make time count again), `backloggd_entries` (per account,
+// unit and day; an entry with an attempt in flight is settled only by reading its day back or by
+// the user) and `backloggd_games`.
 
 use super::job::Outcome;
 use super::plan::{self, EntryState, GameInfo, Live, Unit};
@@ -43,8 +33,6 @@ pub fn migrate(db: &Connection) -> Result<()> {
         )?;
     }
     if !columns.contains("chosen") {
-        // A session the user chose to send (on the game's page): allowed for the connected
-        // account, and sent even while automatic logging is paused.
         db.execute_batch(
             "ALTER TABLE backloggd_ledger ADD COLUMN chosen INTEGER NOT NULL DEFAULT 0;",
         )?;
@@ -55,20 +43,15 @@ pub fn migrate(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// The account
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Account {
     pub connected_at: Option<i64>,
-    /// The connected account, or the last one.
     pub username: Option<String>,
     pub auto: bool,
     pub delete_profile: bool,
 }
 
 impl Account {
-    /// The account connected now.
     pub fn current(&self) -> Option<(&str, i64)> {
         Some((self.username.as_deref()?, self.connected_at?))
     }
@@ -106,17 +89,12 @@ pub fn account(db: &Connection) -> Result<Account> {
     })
 }
 
-/// Connected now as `username`. Another account than the last one closes the last one's
-/// days that were on their way or waiting for a check, without sending them. Returns whether
-/// the account changed.
 pub fn connect(db: &Connection, username: &str, now: i64) -> Result<bool> {
     let tx = db.unchecked_transaction()?;
     let last = account(&tx)?.username;
     let changed = last.as_deref().is_some_and(|l| l != username);
     if let Some(old) = last.as_deref().filter(|_| changed) {
         close_account(&tx, old, now)?;
-        // The account coming back: its days that were closed while unconfirmed are read back
-        // again (reading never writes; a mismatch asks the user).
         tx.execute(
             "UPDATE backloggd_entries SET state='sending',nextAt=0,message=?2,updatedAt=?3 WHERE account=?1 AND beforeMinutes IS NOT NULL AND targetMinutes IS NOT NULL AND state='failed'",
             params![username, UNSURE, now],
@@ -129,7 +107,6 @@ pub fn connect(db: &Connection, username: &str, now: i64) -> Result<bool> {
     Ok(changed)
 }
 
-/// Another account is connected: nothing of `old` is sent any more.
 fn close_account(db: &Connection, old: &str, now: i64) -> Result<()> {
     db.execute(
         "UPDATE backloggd_ledger SET eligible=0 WHERE account=?",
@@ -147,7 +124,6 @@ fn close_account(db: &Connection, old: &str, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// Forgets the connection (keeps what was sent and the user name) and drops what was not sent.
 pub fn disconnect(db: &Connection, now: i64) -> Result<()> {
     let tx = db.unchecked_transaction()?;
     let account = account(&tx)?;
@@ -164,12 +140,8 @@ pub fn disconnect(db: &Connection, now: i64) -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Games
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GamePrefs {
-    /// The page the user chose (normalized).
     pub page: Option<String>,
     pub excluded: bool,
 }
@@ -200,8 +172,6 @@ pub fn game_exists(db: &Connection, game_id: &str) -> Result<bool> {
     )?)
 }
 
-/// Stores a game's page and exclusion. Excluding drops its time not sent yet, for good. A page
-/// chosen for a game whose days wait for one sends them.
 pub fn set_game(
     db: &Connection,
     game_id: &str,
@@ -232,7 +202,6 @@ pub fn set_game(
     Ok(())
 }
 
-/// The game's days that waited for a page go to its page, when it has one now.
 pub fn adopt_page(db: &Connection, game_id: &str, now: i64) -> Result<()> {
     let tx = db.unchecked_transaction()?;
     if let Some((user, _)) = account(&tx)?.current() {
@@ -243,8 +212,6 @@ pub fn adopt_page(db: &Connection, game_id: &str, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// Days that waited for a page keep their entry (and its id) when they can; when the page
-/// already has an entry that day, they join it.
 fn move_to_page(db: &Connection, user: &str, game_id: &str, now: i64) -> Result<()> {
     let Some((slug, _)) = resolve_slug(db, game_id)? else {
         return Ok(());
@@ -286,9 +253,6 @@ pub enum PageSource {
     Igdb,
 }
 
-/// The slug to log a game under: the user's page, else the IGDB page of its metadata, else
-/// the one IGDB id Wikidata gives (if exactly one), then followed through pages Backloggd
-/// moved (at most twice). Never guessed from the title.
 pub fn resolve_slug(db: &Connection, game_id: &str) -> Result<Option<(String, PageSource)>> {
     let Some((mut slug, source)) = own_slug(db, game_id)? else {
         return Ok(None);
@@ -309,7 +273,6 @@ pub fn resolve_slug(db: &Connection, game_id: &str) -> Result<Option<(String, Pa
     Ok(Some((slug, source)))
 }
 
-/// The game's own slug, before moves.
 fn own_slug(db: &Connection, game_id: &str) -> Result<Option<(String, PageSource)>> {
     if let Some(slug) = game_prefs(db, game_id)?
         .page
@@ -342,7 +305,6 @@ fn own_slug(db: &Connection, game_id: &str) -> Result<Option<(String, PageSource
     })
 }
 
-/// Games with what decides whether their sessions may be logged, and their titles.
 pub fn game_infos(db: &Connection) -> Result<HashMap<String, (String, GameInfo)>> {
     let tracking_excluded: HashSet<String> = crate::db::get_settings(db)?
         .tracking_excluded_game_ids
@@ -374,9 +336,6 @@ pub fn game_infos(db: &Connection) -> Result<HashMap<String, (String, GameInfo)>
     Ok(out)
 }
 
-// ---------------------------------------------------------------------------
-// The ledger
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LedgerRow {
     pub id: i64,
@@ -394,7 +353,6 @@ pub struct LedgerRow {
     pub credited: i64,
     pub attempt: i64,
     pub entry_id: Option<i64>,
-    /// Chosen by the user on the game's page.
     pub chosen: bool,
 }
 
@@ -431,9 +389,6 @@ struct LiveSession {
     seconds: i64,
 }
 
-/// Looks at the library's sessions and brings the ledger up to date: a session seen for the
-/// first time gets its day (in the time zone of now), its account and whether it may be logged;
-/// a known one gets its current game and length.
 pub fn sight(db: &Connection, local_day: impl Fn(i64) -> Option<String>, now: i64) -> Result<()> {
     let account = account(db)?;
     let Some((user, connected_at)) = account.current() else {
@@ -488,11 +443,8 @@ pub fn sight(db: &Connection, local_day: impl Fn(i64) -> Option<String>, now: i6
         let open = session.ended_at.is_none();
         match key.and_then(|k| by_key.get(&k)) {
             Some(row) => {
-                // A running session loses its right to be logged when its game is hidden or
-                // excluded meanwhile; a finished one keeps it.
                 let game_ok = game.is_some_and(GameInfo::eligible);
                 let mut eligible = row.eligible && (!open || row.account != user || game_ok);
-                // A choice is undone by hiding or excluding the game, like any unsent time.
                 let unchoose = row.chosen && row.account == user && !game_ok && row.attempt == 0;
                 if unchoose {
                     eligible = false;
@@ -527,9 +479,6 @@ pub fn sight(db: &Connection, local_day: impl Fn(i64) -> Option<String>, now: i6
                         l.game_id,
                         user,
                         day,
-                        // Sessions are seen while they run, before they can be edited: one seen
-                        // for the first time already edited was played before the connection
-                        // (or is a copy restored from a backup) and is never logged.
                         (!l.edited && plan::eligible_now(game, l.started_at, connected_at))
                             as i64,
                         session.seconds,
@@ -544,9 +493,6 @@ pub fn sight(db: &Connection, local_day: impl Fn(i64) -> Option<String>, now: i6
     tx.commit()?;
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// Entries
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntryRow {
@@ -571,7 +517,6 @@ pub struct EntryRow {
 }
 
 impl EntryRow {
-    /// An attempt whose outcome is not known yet: only reading the day back settles it.
     pub fn in_flight(&self) -> bool {
         self.before.is_some() && self.target.is_some()
     }
@@ -591,7 +536,6 @@ fn read_entry(r: &rusqlite::Row) -> rusqlite::Result<EntryRow> {
         title: r.get(5)?,
         sent: r.get(6)?,
         pending: r.get(7)?,
-        // An unknown state (a newer version's) is treated as needing the user.
         state: EntryState::parse(&state).unwrap_or(EntryState::Check),
         before: r.get(9)?,
         target: r.get(10)?,
@@ -619,7 +563,6 @@ pub fn entries(db: &Connection, account: &str) -> Result<Vec<EntryRow>> {
     Ok(rows)
 }
 
-/// The account's entries, newest first, at most `limit`.
 pub fn recent(db: &Connection, account: &str, limit: i64) -> Result<Vec<EntryRow>> {
     let mut stmt = db.prepare(&format!(
         "{ENTRY} WHERE e.account=? ORDER BY e.updatedAt DESC,e.id DESC LIMIT ?"
@@ -630,22 +573,17 @@ pub fn recent(db: &Connection, account: &str, limit: i64) -> Result<Vec<EntryRow
     Ok(rows)
 }
 
-/// What a page and day has: its credited seconds, the seconds that may still be sent, and the
-/// ledger rows (with their seconds) that would go with the next send.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pool {
     pub credited: i64,
     pub seconds: i64,
     pub rows: Vec<(i64, i64)>,
-    /// Games whose sessions are in it.
     pub games: HashSet<String>,
-    /// The part the user chose (sent even while automatic logging is paused).
     pub chosen_seconds: i64,
     pub chosen_rows: Vec<(i64, i64)>,
 }
 
 impl Pool {
-    /// The rows and seconds a send carries: everything, or only the chosen part.
     pub fn part(&self, chosen_only: bool) -> (Vec<(i64, i64)>, i64) {
         if chosen_only {
             (self.chosen_rows.clone(), self.chosen_seconds)
@@ -655,9 +593,6 @@ impl Pool {
     }
 }
 
-/// Every pool of an account, by (unit, day). A session counts for the entry it was sent with
-/// (or is on its way with), otherwise for its game's page now. Sessions not finished, not in the
-/// library any more, of games hidden or excluded now, or not allowed to be logged, add nothing.
 fn pools(db: &Connection, user: &str) -> Result<BTreeMap<(Unit, String), Pool>> {
     let games = game_infos(db)?;
     let entry_units: HashMap<i64, (Unit, String)> = entries(db, user)?
@@ -703,7 +638,6 @@ fn pools(db: &Connection, user: &str) -> Result<BTreeMap<(Unit, String), Pool>> 
     Ok(out)
 }
 
-/// Brings the connected account's entries up to date with its ledger.
 pub fn refresh_entries(db: &Connection, now: i64) -> Result<bool> {
     match account(db)?.current() {
         Some((user, _)) => refresh_entries_for(db, user, now),
@@ -763,7 +697,6 @@ fn refresh_entries_for(db: &Connection, user: &str, now: i64) -> Result<bool> {
                 changed = true;
             }
             None => {}
-            // On its way, or waiting for the user: only the minutes shown follow.
             Some(e)
                 if e.in_flight() || matches!(e.state, EntryState::Check | EntryState::Sending) =>
             {
@@ -811,7 +744,6 @@ fn refresh_entries_for(db: &Connection, user: &str, now: i64) -> Result<bool> {
     Ok(changed)
 }
 
-/// Looks at the sessions and updates the entries (when an account is connected).
 pub fn refresh(
     db: &Connection,
     local_day: impl Fn(i64) -> Option<String>,
@@ -821,7 +753,6 @@ pub fn refresh(
     refresh_entries(db, now)
 }
 
-/// The last end of each game's sessions, and the games with a session still open.
 pub fn session_ends(db: &Connection) -> Result<(HashMap<String, i64>, HashSet<String>)> {
     let mut ends = HashMap::new();
     let mut stmt = db.prepare(
@@ -838,10 +769,6 @@ pub fn session_ends(db: &Connection) -> Result<(HashMap<String, i64>, HashSet<St
     Ok((ends, open))
 }
 
-/// The entries that may be sent now, in order: ones on their way first (their outcome is read
-/// back), then the oldest day. Only pages (not games waiting for one), only when every game in
-/// it is settled; `failed` entries only for their first few attempts; while `auto` is off, only
-/// entries the user asked for (a retry, or chosen sessions).
 pub fn due(
     db: &Connection,
     now: i64,
@@ -861,7 +788,6 @@ pub fn due(
             m.entry(e).or_default().insert(g);
             m
         });
-    // Attempts in flight that carry chosen sessions are read back even while paused.
     let chosen_in_flight: HashSet<i64> = rows
         .iter()
         .filter(|r| r.chosen && r.attempt > 0)
@@ -881,8 +807,6 @@ pub fn due(
             _ => false,
         })
         .filter(|e| {
-            // While paused, only what the user asked for: a retry, or chosen sessions that are
-            // worth a minute by themselves (other sessions of that day don't slip along).
             let chosen = if e.in_flight() {
                 chosen_in_flight.contains(&e.id)
             } else {
@@ -911,7 +835,6 @@ pub fn due(
     Ok(candidates)
 }
 
-/// The next entry to send (see [`due`]).
 pub fn next_job(
     db: &Connection,
     now: i64,
@@ -921,7 +844,6 @@ pub fn next_job(
     Ok(due(db, now, running, auto)?.into_iter().next())
 }
 
-/// Everything one job needs, read when it starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobPlan {
     pub entry_id: i64,
@@ -931,18 +853,12 @@ pub struct JobPlan {
     pub add: i64,
     pub pending: Option<(i64, i64)>,
     pub already_logged: bool,
-    /// An earlier entry of this page could not be set to Playing.
     pub status_owed: bool,
-    /// The newest session of the entry's games is recent enough for Playing.
     pub playing_allowed: bool,
-    /// Only the chosen sessions go (automatic logging is paused).
     pub chosen_only: bool,
-    /// Ledger rows and seconds that go with this send.
     pub rows: Vec<(i64, i64)>,
 }
 
-/// The job for an entry, or `None` when there is nothing to do. While `auto` is off only the
-/// chosen sessions go, unless the user asked for this entry again.
 pub fn prepare(db: &Connection, entry_id: i64, now: i64, auto: bool) -> Result<Option<JobPlan>> {
     let Some(e) = entry(db, entry_id)? else {
         return Ok(None);
@@ -973,7 +889,6 @@ pub fn prepare(db: &Connection, entry_id: i64, now: i64, auto: bool) -> Result<O
         params![e.account, e.unit.encode()],
         |r| r.get(0),
     )?;
-    // Playing only for a game played in the last 30 days (a send of old days leaves it).
     let mut games: Vec<String> = pool.games.iter().cloned().collect();
     games.extend(
         ledger(db)?
@@ -1005,13 +920,8 @@ pub fn prepare(db: &Connection, entry_id: i64, now: i64, auto: bool) -> Result<O
     }))
 }
 
-/// Most days one save carries.
 pub const MAX_BATCH: usize = 20;
 
-/// The days one job sends: the lead entry and, when it is a fresh send, the other fresh days
-/// of the same page that may be sent now (oldest first, at most [`MAX_BATCH`]). A day that
-/// failed before only goes alone, as the lead, so one bad day can't hold the others back.
-/// Days whose attempt is in flight are read back one at a time.
 pub fn prepare_batch(
     db: &Connection,
     lead: &EntryRow,
@@ -1047,7 +957,6 @@ pub fn prepare_batch(
         }
     }
     out.sort_by(|a, b| a.day.cmp(&b.day));
-    // Playing and the status are decided once per batch, from what all its games say.
     let playing = out.iter().any(|d| d.playing_allowed);
     for d in &mut out {
         d.playing_allowed = playing;
@@ -1055,8 +964,6 @@ pub fn prepare_batch(
     Ok(out)
 }
 
-/// Whether a day of a batch still owes exactly what was planned (checked before its dialog is
-/// opened; [`begin_attempt`] checks again when the attempt is stored).
 pub fn still_owed(db: &Connection, plan: &JobPlan) -> Result<bool> {
     let Some(e) = entry(db, plan.entry_id)? else {
         return Ok(false);
@@ -1078,9 +985,6 @@ pub fn still_owed(db: &Connection, plan: &JobPlan) -> Result<bool> {
     Ok(rows == plan.rows && plan::owed(pool.credited, seconds, e.sent) == plan.add)
 }
 
-/// The attempt is stored before it is saved on Backloggd: the day's time before, the new
-/// total, and the sessions that go with it. An earlier attempt of the entry is replaced only
-/// when the job read it back as not saved (`plan.pending`).
 pub fn begin_attempt(
     db: &Connection,
     plan: &JobPlan,
@@ -1099,8 +1003,6 @@ pub fn begin_attempt(
         target - before == plan.add && plan.add > 0,
         "nothing to send"
     );
-    // What is owed is read again here: the game may have been excluded, hidden or moved to
-    // another page, or a session deleted, since the job started.
     anyhow::ensure!(
         account(&tx)?.current().map(|(u, _)| u) == Some(e.account.as_str()),
         "the account changed meanwhile"
@@ -1139,8 +1041,6 @@ pub fn begin_attempt(
     Ok(())
 }
 
-/// The attempt went through: its sessions are credited and `target - before` minutes more are
-/// sent.
 fn credit(db: &Connection, id: i64, now: i64) -> Result<()> {
     db.execute(
         "UPDATE backloggd_ledger SET credited=credited+attempt,attempt=0 WHERE entryId=?",
@@ -1159,14 +1059,10 @@ const CHECK: &str =
 const UNSURE_TOO_OFTEN: &str =
     "GameLobbies can't tell whether this day reached Backloggd. Check it there, then say whether it was logged.";
 
-/// Stores what a job did.
 pub fn apply_outcome(db: &Connection, id: i64, outcome: &Outcome, now: i64) -> Result<()> {
     apply_outcome_with(db, id, outcome, now, true)
 }
 
-/// [`apply_outcome`]; `settled`: the status of the page was dealt with by this job, so older
-/// "set the status yourself" flags of the page are cleared (once per batch, decided by the
-/// batch as a whole).
 fn apply_outcome_with(
     db: &Connection,
     id: i64,
@@ -1192,7 +1088,6 @@ fn apply_outcome_with(
             );
             credit(&tx, id, now)?;
             if !status_not_set && settled {
-                // The status is settled now: earlier days of the page no longer ask for it.
                 tx.execute(
                     "UPDATE backloggd_entries SET statusNotSet=0,message=NULL WHERE account=?1 AND unit=?2 AND statusNotSet<>0",
                     params![e.account, e.unit.encode()],
@@ -1216,8 +1111,6 @@ fn apply_outcome_with(
             );
             credit(&tx, id, now)?;
         }
-        // Read back as not saved with nothing left to send: the attempt is let go (only the
-        // one that was read back).
         Outcome::NotSaved { before, target } => {
             if e.before == Some(*before) && e.target == Some(*target) {
                 tx.execute(
@@ -1237,8 +1130,6 @@ fn apply_outcome_with(
                 params![id, CHECK, now],
             )?;
         }
-        // Stopped after the attempt was stored, or Save not confirmed: still in flight. Only
-        // reading the day back settles it; after a few tries the user is asked.
         Outcome::Failed { .. } | Outcome::Unknown { .. } if e.in_flight() => {
             let attempts = e.attempts + 1;
             if attempts >= plan::MAX_UNKNOWN_ATTEMPTS {
@@ -1273,10 +1164,6 @@ fn apply_outcome_with(
     Ok(())
 }
 
-/// The entry's page leads to another one (an edition to its base game, or a page Backloggd
-/// moved): the move is remembered, not stored as the user's own link, so every game on the old
-/// page is logged on the new one; the entry moves there (into the entry already there, when
-/// that one has no attempt in flight).
 fn redirect(db: &Connection, e: &EntryRow, slug: &str, now: i64) -> Result<()> {
     if let Some(old) = e.unit.slug().filter(|old| *old != slug) {
         db.execute(
@@ -1305,7 +1192,6 @@ fn redirect(db: &Connection, e: &EntryRow, slug: &str, now: i64) -> Result<()> {
             )?;
             db.execute("DELETE FROM backloggd_entries WHERE id=?", [e.id])?;
         }
-        // The page's entry that day is busy: counted like a failure, so it stops on its own.
         Some(_) => {
             let attempts = e.attempts + 1;
             db.execute(
@@ -1330,8 +1216,6 @@ fn redirect(db: &Connection, e: &EntryRow, slug: &str, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// The user asked to send a failed entry again (now, even while paused). Never for an entry
-/// with an attempt in flight.
 pub fn requeue(db: &Connection, id: i64, now: i64) -> Result<()> {
     db.execute(
         "UPDATE backloggd_entries SET state='waiting',attempts=0,nextAt=0,forced=1,message=NULL,updatedAt=?2 WHERE id=?1 AND beforeMinutes IS NULL",
@@ -1340,8 +1224,6 @@ pub fn requeue(db: &Connection, id: i64, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// Settles a `check` entry: `logged` = the attempt is on Backloggd; otherwise its sessions are
-/// let go and the day is sent again.
 pub fn resolve_check(db: &Connection, id: i64, logged: bool, now: i64) -> Result<()> {
     let tx = db.unchecked_transaction()?;
     let e = entry(&tx, id)?.ok_or_else(|| anyhow::anyhow!("the entry is gone"))?;
@@ -1363,10 +1245,6 @@ pub fn resolve_check(db: &Connection, id: i64, logged: bool, now: i64) -> Result
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Past sessions the user chooses on a game's page
-
-/// Most past sessions listed or chosen at once.
 pub const MAX_PAST: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1379,9 +1257,6 @@ pub struct PastSession {
     pub state: plan::PastState,
 }
 
-/// The game's finished sessions, newest first (at most [`MAX_PAST`]), with what each offers.
-/// The caller looks at the sessions first ([`sight`]), so a session's ledger row is the present
-/// one with its id.
 pub fn past_sessions(
     db: &Connection,
     game_id: &str,
@@ -1392,9 +1267,6 @@ pub fn past_sessions(
     let user = account.current().map(|(u, _)| u.to_string());
     let today = local_day(now).unwrap_or_else(|| plan::day_at_offset(now, 0));
     let all = ledger(db)?;
-    // Time that is on Backloggd or on its way, for any row, present or not, found by its id or
-    // by either of its starts: a session that matches is never offered (a new session wrongly
-    // shown as sent is acceptable; time sent twice is not).
     let touched: Vec<&LedgerRow> = all
         .iter()
         .filter(|r| r.credited > 0 || r.attempt > 0)
@@ -1409,8 +1281,6 @@ pub fn past_sessions(
         .filter(|r| r.present)
         .map(|r| (r.session_id, r))
         .collect();
-    // What would really be sent now: a session waits only when its day owes a minute with it
-    // (only chosen time counts while automatic logging is paused).
     let (pools, entries_by_key, entries_by_id) = match user.as_deref() {
         Some(u) => {
             let list = entries(db, u)?;
@@ -1434,7 +1304,6 @@ pub fn past_sessions(
             Some(k) => k.clone(),
             None => match resolve_slug(db, &r.game_id)? {
                 Some((slug, _)) => (Unit::Page(slug), r.day.clone()),
-                // Waiting for a page: it goes once one is chosen.
                 None => return Ok(true),
             },
         };
@@ -1493,10 +1362,6 @@ pub fn past_sessions(
     Ok(out)
 }
 
-/// Makes the chosen sessions of a game allowed for the connected account (a row is made for a
-/// session the ledger never saw, with its day fixed now as usual). Only sessions that are
-/// `available` are taken; the others are skipped. Another account's row that sent nothing
-/// moves to the connected account; one with sent time never does. Returns how many were taken.
 pub fn choose(
     db: &Connection,
     game_id: &str,
@@ -1549,16 +1414,12 @@ pub fn choose(
     tx.commit()?;
     Ok(taken)
 }
-/// Stores what a batch did, day by day (each day on its own, exactly once): a day the job did
-/// not report on is left as it was.
 pub fn apply_batch(
     db: &Connection,
     plans: &[JobPlan],
     results: &[(String, Outcome)],
     now: i64,
 ) -> Result<()> {
-    // One status decision per batch: when any saved day still owes the status, no day of
-    // this batch clears the page's flag.
     let settled = !results.iter().any(|(_, o)| {
         matches!(
             o,
@@ -1572,7 +1433,6 @@ pub fn apply_batch(
     for plan in plans {
         if let Some((_, outcome)) = results.iter().find(|(d, _)| *d == plan.day) {
             if let Err(e) = apply_outcome_with(db, plan.entry_id, outcome, now, settled) {
-                // Each day is stored on its own: one that fails doesn't keep the others back.
                 log::error!(
                     "Backloggd: could not store the outcome of {}: {e:#}",
                     plan.day
@@ -1587,8 +1447,6 @@ pub fn apply_batch(
     }
 }
 
-/// A job that ran out of time: only days whose attempt was stored (really tried) count a
-/// failure; they stay in flight and are read back. The others are left as they were.
 pub fn timed_out(db: &Connection, plans: &[JobPlan], now: i64) -> Result<()> {
     let failed = Outcome::Failed {
         message: "Backloggd took too long to answer.",

@@ -1,3 +1,5 @@
+// RetroAchievements account form.
+
 import { useEffect, useState } from 'react'
 import { Check, RefreshCw, X } from 'lucide-react'
 import type { RetroStatus } from '../shared/types'

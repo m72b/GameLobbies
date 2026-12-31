@@ -26,7 +26,6 @@ test('effective playtime is the larger figure and never below tracked', () => {
   assert.equal(effectiveSeconds(game('a', 40 * H), times), 165 * H)
   assert.equal(effectiveSeconds(game('b', 50 * H), times), 50 * H)
   assert.equal(effectiveSeconds(game('none', 7 * H), times), 7 * H)
-  // A stale map never lowers what the game itself tracked.
   assert.equal(effectiveSeconds(game('a', 200 * H), times), 200 * H)
   assert.equal(effectiveMinutes(game('a', 40 * H), times), 165 * 60)
 })

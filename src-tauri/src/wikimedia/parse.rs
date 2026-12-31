@@ -1,5 +1,5 @@
-//! Parsing of Wikidata, Wikipedia and SPARQL responses (pure). Every value is checked: ids
-//! against strict patterns, text through the IGDB sanitizers, dates against their precision.
+// Parsing of Wikidata, Wikipedia and SPARQL responses (pure). Every value is checked: ids
+// against strict patterns, text through the IGDB sanitizers, dates against their precision.
 
 use super::http::WikiError;
 use regex::Regex;
@@ -7,7 +7,6 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-/// Q-ids: `Q` and up to 12 digits, no leading zero.
 static QID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^Q[1-9][0-9]{0,11}$").unwrap());
 static STEAM_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[1-9][0-9]{0,11}$").unwrap());
 static SLUG: LazyLock<Regex> =
@@ -15,7 +14,6 @@ static SLUG: LazyLock<Regex> =
 static TIME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\+([0-9]{4})-([0-9]{2})-([0-9]{2})T00:00:00Z$").unwrap());
 
-/// Values kept per property (platform lists of old games run into dozens).
 pub const MAX_PER_PROPERTY: usize = 12;
 const MAX_FILES_PER_PROPERTY: usize = 3;
 
@@ -27,22 +25,18 @@ pub fn valid_steam_id(raw: &str) -> bool {
     STEAM_ID.is_match(raw)
 }
 
-/// IGDB, GOG and Epic slugs as Wikidata stores them (`papers-please`, `game/papers_please`).
 pub fn valid_slug(raw: &str) -> bool {
     SLUG.is_match(raw) && !raw.contains("..")
 }
 
-/// Wikidata's English Wikipedia sitelink title: plain text, sane length.
 fn valid_article_title(raw: &str) -> Option<String> {
     let title = crate::igdb::clean_name(raw)?;
     (title.len() <= 255 && !title.contains(['|', '#', '<', '>', '[', ']', '{', '}']))
         .then_some(title)
 }
 
-/// A release date at the precision Wikidata gives it: `YYYY-MM-DD`, `YYYY-MM` or `YYYY`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Release {
-    /// Precision: 11 day, 10 month, 9 year.
     pub precision: u8,
     pub year: i32,
     pub month: u8,
@@ -59,20 +53,15 @@ impl Release {
     }
 }
 
-/// One Wikidata item with the claims GameLobbies uses.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Entity {
     pub qid: String,
     pub label: Option<String>,
     pub description: Option<String>,
     pub aliases: Vec<String>,
-    /// The English Wikipedia article (sitelink).
     pub enwiki: Option<String>,
-    /// P31 instance of.
     pub classes: Vec<String>,
-    /// P629 edition or translation of.
     pub edition_of: Vec<String>,
-    /// P577, see [`best_release`].
     pub release: Option<Release>,
     pub platforms: Vec<String>,
     pub developers: Vec<String>,
@@ -83,13 +72,10 @@ pub struct Entity {
     pub epic: Vec<String>,
     pub igdb: Vec<String>,
     pub mobygames: Vec<String>,
-    /// P154 logo files, P18 image files (Commons file names).
     pub logos: Vec<String>,
     pub images: Vec<String>,
 }
 
-/// The statements of a property worth using: the preferred ones when there are any, else the
-/// normal ones; deprecated statements and "no value"/"unknown value" snaks never.
 fn best_statements<'a>(claims: &'a Value, property: &str) -> Vec<&'a Value> {
     let all: Vec<&Value> = claims
         .get(property)
@@ -161,7 +147,6 @@ fn valid_file(raw: &str) -> bool {
         && !raw.contains(['|', '#', '<', '>', '[', ']', '{', '}', '/'])
 }
 
-/// Parses a Wikidata time value (`+2024-01-26T00:00:00Z`, precision 9–11).
 pub fn parse_time(time: &str, precision: u64) -> Option<Release> {
     let caps = TIME.captures(time)?;
     let year: i32 = caps[1].parse().ok()?;
@@ -185,8 +170,6 @@ pub fn parse_time(time: &str, precision: u64) -> Option<Release> {
     })
 }
 
-/// The first release: among the best-ranked P577 statements, the most precise ones win (so a
-/// stray year-only or month-only claim never beats a full date), then the earliest of those.
 pub fn best_release(claims: &Value) -> Option<Release> {
     let dates: Vec<Release> = best_statements(claims, "P577")
         .into_iter()
@@ -202,7 +185,6 @@ pub fn best_release(claims: &Value) -> Option<Release> {
         .min_by_key(|d| (d.year, d.month, d.day))
 }
 
-/// `labels.en.value` (with `languagefallback` this may be the language-neutral `mul` label).
 fn text_of(entity: &Value, field: &str) -> Option<String> {
     entity
         .get(field)
@@ -272,7 +254,6 @@ pub fn parse_entity(entity: &Value) -> Option<Entity> {
     })
 }
 
-/// A JSON body; an API error body (`{"error":{"code":...}}`) is an `Err`.
 pub(crate) fn json(body: &str) -> Result<Value, WikiError> {
     let value: Value =
         serde_json::from_str(body).map_err(|_| WikiError::Invalid("the response is not JSON."))?;
@@ -286,8 +267,6 @@ pub(crate) fn json(body: &str) -> Result<Value, WikiError> {
     Ok(value)
 }
 
-/// `wbgetentities` → the items, keyed by the id asked for (a redirected item is returned under
-/// the id that was asked for, with its new id in `qid`).
 pub fn parse_entities(body: &str) -> Result<HashMap<String, Entity>, WikiError> {
     let value = json(body)?;
     let entities = value
@@ -403,8 +382,6 @@ impl Ord for IdKind {
     }
 }
 
-/// The batched id lookup: every item whose Steam app id (P1733) or IGDB id (P5794) is one of
-/// the given values. Values are validated again here, so nothing else can reach the query.
 pub fn sparql_query(steam: &[String], igdb: &[String]) -> Option<String> {
     let steam: Vec<String> = steam
         .iter()
@@ -438,19 +415,15 @@ pub fn sparql_query(steam: &[String], igdb: &[String]) -> Option<String> {
     ))
 }
 
-/// The first paragraph of a Wikipedia lead section.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Extract {
-    /// The article's final title (after redirects).
     pub title: String,
     pub text: String,
 }
 
 pub const MAX_EXTRACT_BYTES: usize = 1500;
-/// Shorter "paragraphs" are stubs or disambiguation lines and are not shown.
 const MIN_EXTRACT_CHARS: usize = 40;
 
-/// The first paragraph of a plain-text lead, sanitized, cut at a sentence end when long.
 pub fn first_paragraph(extract: &str) -> Option<String> {
     let para = extract.split('\n').map(str::trim).find(|p| !p.is_empty())?;
     let text = crate::igdb::clean_text(para, MAX_EXTRACT_BYTES * 2)?.replace('\n', " ");
@@ -470,8 +443,6 @@ pub fn first_paragraph(extract: &str) -> Option<String> {
     (text.chars().count() >= MIN_EXTRACT_CHARS).then_some(text)
 }
 
-/// `action=query&prop=extracts|pageprops` (formatversion 2) → the extract per requested title
-/// (following `normalized` and `redirects`); disambiguation and missing pages are left out.
 pub fn parse_extracts(body: &str) -> Result<HashMap<String, Extract>, WikiError> {
     let value = json(body)?;
     let query = value
@@ -525,7 +496,6 @@ pub fn parse_extracts(body: &str) -> Result<HashMap<String, Extract>, WikiError>
         };
         pages.insert(title.clone(), Extract { title, text });
     }
-    // Map each requested title through normalization and redirects to its page.
     let mut out = pages.clone();
     for (from, to) in normalized.iter().chain(redirects.iter()) {
         let mut target = to.clone();
@@ -546,7 +516,6 @@ pub fn parse_extracts(body: &str) -> Result<HashMap<String, Extract>, WikiError>
     Ok(out)
 }
 
-/// `https://en.wikipedia.org/wiki/<Title_with_underscores>`, path-encoded.
 pub fn article_url(title: &str) -> String {
     let mut url = url::Url::parse("https://en.wikipedia.org/wiki/").unwrap();
     url.path_segments_mut()
@@ -556,184 +525,10 @@ pub fn article_url(title: &str) -> String {
     url.to_string()
 }
 
-/// `https://www.wikidata.org/wiki/Q…` for a valid id.
 pub fn item_url(qid: &str) -> Option<String> {
     valid_qid(qid).then(|| format!("https://www.wikidata.org/wiki/{qid}"))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    const ENTITIES: &str = include_str!("testdata/entities.json");
-    const LABELS: &str = include_str!("testdata/labels.json");
-    const SEARCH: &str = include_str!("testdata/search_doom.json");
-    const SPARQL: &str = include_str!("testdata/sparql.json");
-    const EXTRACTS: &str = include_str!("testdata/extracts.json");
-
-    #[test]
-    fn entities_parse_with_best_ranks_and_clean_values() {
-        let entities = parse_entities(ENTITIES).unwrap();
-        let hl2 = &entities["Q193581"];
-        assert_eq!(hl2.label.as_deref(), Some("Half-Life 2"));
-        assert_eq!(hl2.enwiki.as_deref(), Some("Half-Life 2"));
-        assert_eq!(hl2.classes, vec!["Q7889"]);
-        assert_eq!(hl2.steam, vec!["220"]);
-        assert_eq!(hl2.igdb, vec!["half-life-2"]);
-        assert_eq!(hl2.developers, vec!["Q193559"]);
-        assert_eq!(hl2.logos, vec!["Half-Life 2 text logo.svg"]);
-        assert_eq!(hl2.release.as_ref().unwrap().text(), "2004-11-16");
-        // A deprecated statement and a "no value" snak are skipped; a bad id is refused.
-        assert!(!hl2.platforms.contains(&"Q999999999".to_string()));
-        assert!(!hl2.genres.iter().any(|g| g.contains("evil")));
-        // Labels only in `mul` still come through.
-        let doom = &entities["Q189784"];
-        assert_eq!(doom.label.as_deref(), Some("Doom"));
-        assert_eq!(doom.release.as_ref().unwrap().text(), "1993-12-10");
-        assert_eq!(doom.gog, vec!["game/the_ultimate_doom", "game/doom_1993"]);
-        // An edition points at its game.
-        let goty = &entities["Q108022844"];
-        assert_eq!(goty.classes, vec!["Q60997816"]);
-        assert_eq!(goty.edition_of, vec!["Q221164"]);
-        // A missing item is left out.
-        assert!(!entities.contains_key("Q4"));
-    }
-
-    #[test]
-    fn release_dates_prefer_precise_and_early_claims() {
-        let claims = |dates: &[(&str, u64, &str)]| {
-            json!({ "P577": dates.iter().map(|(t, p, rank)| json!({
-                "rank": rank,
-                "mainsnak": {"snaktype": "value", "datavalue": {"value": {"time": t, "precision": p}}}
-            })).collect::<Vec<_>>() })
-        };
-        // Tears of the Kingdom: stray year-only claims lose to the full date.
-        let totk = claims(&[
-            ("+2022-00-00T00:00:00Z", 9, "normal"),
-            ("+2023-00-00T00:00:00Z", 9, "normal"),
-            ("+2023-05-12T00:00:00Z", 11, "normal"),
-        ]);
-        assert_eq!(best_release(&totk).unwrap().text(), "2023-05-12");
-        // The earliest full date wins.
-        let cairn = claims(&[
-            ("+2026-01-29T00:00:00Z", 11, "normal"),
-            ("+2026-01-01T00:00:00Z", 11, "normal"),
-            ("+2027-00-00T00:00:00Z", 9, "normal"),
-        ]);
-        assert_eq!(best_release(&cairn).unwrap().text(), "2026-01-01");
-        // Preferred rank wins over earlier normal claims; deprecated ones are ignored.
-        let ranked = claims(&[
-            ("+2001-03-04T00:00:00Z", 11, "normal"),
-            ("+2003-05-06T00:00:00Z", 11, "preferred"),
-            ("+1999-01-01T00:00:00Z", 11, "deprecated"),
-        ]);
-        assert_eq!(best_release(&ranked).unwrap().text(), "2003-05-06");
-        // Year and month precision are kept as such.
-        assert_eq!(
-            best_release(&claims(&[("+1985-00-00T00:00:00Z", 9, "normal")]))
-                .unwrap()
-                .text(),
-            "1985"
-        );
-        assert_eq!(
-            best_release(&claims(&[("+2003-11-00T00:00:00Z", 10, "normal")]))
-                .unwrap()
-                .text(),
-            "2003-11"
-        );
-        // Out of range, decade precision, odd strings: none.
-        for (t, p) in [
-            ("+1200-01-01T00:00:00Z", 11),
-            ("+1990-00-00T00:00:00Z", 8),
-            ("+2020-13-01T00:00:00Z", 11),
-            ("-2020-01-01T00:00:00Z", 11),
-            ("2020-01-01", 11),
-        ] {
-            assert_eq!(parse_time(t, p), None, "{t}");
-        }
-    }
-
-    #[test]
-    fn labels_search_and_sparql_parse() {
-        let labels = parse_labels(LABELS).unwrap();
-        assert_eq!(labels["Q193559"], "Valve Corporation");
-        assert_eq!(labels["Q19610114"], "Nintendo Switch");
-        assert!(!labels.contains_key("Q0"));
-        let hits = parse_search(SEARCH).unwrap();
-        assert_eq!(hits[0].qid, "Q189784");
-        assert_eq!(hits[0].description.as_deref(), Some("1993 video game"));
-        assert!(hits.iter().all(|h| valid_qid(&h.qid)));
-        let rows = parse_sparql(SPARQL).unwrap();
-        assert!(rows.contains(&(IdKind::Steam, "220".into(), "Q193581".into())));
-        // One Steam id on two items: both rows are kept (the caller never guesses).
-        assert_eq!(
-            rows.iter()
-                .filter(|(k, id, _)| *k == IdKind::Steam && id == "22370")
-                .count(),
-            2
-        );
-        assert!(rows.contains(&(IdKind::Igdb, "doom".into(), "Q189784".into())));
-        // Rows with odd values are dropped.
-        assert!(!rows.iter().any(|(_, id, _)| id.contains(' ')));
-        assert!(parse_sparql("<html>").is_err());
-        assert!(matches!(
-            parse_entities(r#"{"error":{"code":"maxlag","info":"x"}}"#),
-            Err(WikiError::Api(code)) if code == "maxlag"
-        ));
-    }
-
-    #[test]
-    fn sparql_queries_take_only_valid_ids() {
-        let q = sparql_query(
-            &["220".into(), "22\" } DROP".into(), "0".into()],
-            &["half-life-2".into(), "x\"y".into(), "a b".into()],
-        )
-        .unwrap();
-        assert_eq!(
-            q,
-            "SELECT ?i ?steam ?igdb WHERE { { VALUES ?steam { \"220\" } ?i wdt:P1733 ?steam . } UNION { VALUES ?igdb { \"half-life-2\" } ?i wdt:P5794 ?igdb . } } LIMIT 2000"
-        );
-        assert_eq!(sparql_query(&["abc".into()], &[]), None);
-    }
-
-    #[test]
-    fn extracts_follow_redirects_and_keep_the_first_paragraph() {
-        let extracts = parse_extracts(EXTRACTS).unwrap();
-        let doom = &extracts["Doom (1993 video game)"];
-        assert_eq!(doom.title, "Doom (1993 video game)");
-        assert!(doom.text.starts_with("Doom is a 1993 first-person shooter"));
-        assert!(!doom.text.contains('\n'));
-        // Asked for under a redirect and a non-normalized title.
-        assert_eq!(extracts["Half-life 2"].title, "Half-Life 2");
-        assert_eq!(extracts["HL2"].title, "Half-Life 2");
-        // Disambiguation and missing pages are left out.
-        assert!(!extracts.contains_key("Doom"));
-        assert!(!extracts.contains_key("No such game"));
-        assert_eq!(first_paragraph("\n\nShort.\nMore"), None);
-        let long = format!("{} End.", "A sentence here. ".repeat(200));
-        let cut = first_paragraph(&long).unwrap();
-        assert!(cut.len() <= MAX_EXTRACT_BYTES && cut.ends_with('.'));
-        assert_eq!(
-            article_url("Doom (1993 video game)"),
-            "https://en.wikipedia.org/wiki/Doom_(1993_video_game)"
-        );
-        assert_eq!(
-            article_url("Papers, Please?"),
-            "https://en.wikipedia.org/wiki/Papers,_Please%3F"
-        );
-        assert_eq!(
-            item_url("Q42").as_deref(),
-            Some("https://www.wikidata.org/wiki/Q42")
-        );
-        assert_eq!(item_url("Q42/../x"), None);
-    }
-
-    #[test]
-    fn ids_are_strict() {
-        assert!(valid_qid("Q7889") && !valid_qid("Q0") && !valid_qid("q7889") && !valid_qid("Q1 "));
-        assert!(valid_steam_id("1778820") && !valid_steam_id("01") && !valid_steam_id("1e3"));
-        assert!(valid_slug("game/papers_please") && valid_slug("cairn--3"));
-        assert!(!valid_slug("a b") && !valid_slug("../x") && !valid_slug("A") && !valid_slug(""));
-    }
-}
+#[path = "parse.tests.rs"]
+mod tests;

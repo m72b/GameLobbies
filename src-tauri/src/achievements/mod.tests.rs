@@ -12,9 +12,6 @@ const MIN: i64 = 60_000;
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
 
-// ---------------------------------------------------------------------------
-// Fixtures
-
 fn game(id: &str, app: Option<&str>, installed: bool, owned: bool) -> Game {
     Game {
         id: id.into(),
@@ -223,9 +220,6 @@ fn assert_no_credentials(text: &str) {
     assert!(!text.contains("key="), "query leaked: {text}");
 }
 
-// ---------------------------------------------------------------------------
-// Math and views
-
 #[test]
 fn completion_is_rounded_down_and_full_only_when_everything_is_unlocked() {
     assert_eq!(completion(0, 0), 0);
@@ -242,7 +236,6 @@ fn completion_is_rounded_down_and_full_only_when_everything_is_unlocked() {
 async fn a_refresh_stores_everything_and_the_view_shows_it() {
     let fx = Fx::new();
     let (base, seen) = good("570").await;
-    // Nothing cached yet.
     let v = fx.view("steam:570");
     assert_eq!(
         (v.checked, v.total, v.progress, v.updated_at),
@@ -271,10 +264,8 @@ async fn a_refresh_stores_everything_and_the_view_shows_it() {
         ),
         (1, 1, 1)
     );
-    // Fresh: nothing is asked again.
     assert!(!fx.run(&base, "570", Mode::Auto).await);
     assert_eq!(seen.lock().unwrap().len(), 3);
-    // Progress goes stale first.
     fx.advance(16 * MIN);
     assert!(fx.run(&base, "570", Mode::Auto).await);
     assert_eq!(
@@ -285,7 +276,6 @@ async fn a_refresh_stores_everything_and_the_view_shows_it() {
         ),
         (1, 2, 1)
     );
-    // A day later percentages are stale too; a week later the definitions.
     fx.advance(DAY);
     assert!(fx.run(&base, "570", Mode::Auto).await);
     assert_eq!(
@@ -402,10 +392,8 @@ fn the_view_json_has_the_documented_shape() {
         assert!(json.get(k).is_some(), "{k}");
     }
     assert_eq!(json["achievements"], serde_json::json!([]));
-    // No app: no source.
     let json = serde_json::to_value(fx.view("local:x")).unwrap();
     assert!(json["source"].is_null());
-    // Missing credentials are computed from what is stored.
     let conn = fx.db.lock();
     let v = build_view(&conn, &fx.state, "steam:570", false, false, T0).unwrap();
     assert_eq!(
@@ -441,9 +429,6 @@ fn messages_are_plain_and_never_use_dashes() {
     let debug = format!("{:?}", Fx::creds());
     assert_no_credentials(&debug);
 }
-
-// ---------------------------------------------------------------------------
-// Cache
 
 #[test]
 fn migration_adds_the_tables_to_an_existing_library_without_touching_games() {
@@ -506,7 +491,6 @@ fn the_cache_round_trips_and_unreadable_json_reads_as_absent() {
         (c.definitions_at, c.percents_at, c.progress_at),
         (10, 20, 30)
     );
-    // One app, one row; other apps are separate.
     assert_eq!(
         load_cache(&conn, Provider::Steam, "730").unwrap(),
         Cache::default()
@@ -569,7 +553,6 @@ fn plans_follow_the_freshness_rules() {
     assert_eq!(plan(Mode::Auto, &empty, true), p(true, true, true));
     assert_eq!(plan(Mode::Auto, &empty, false), p(true, true, false));
     assert_eq!(plan(Mode::Auto, &fresh_cache, true), Plan::default());
-    // Each part goes stale on its own.
     let stale = |d: i64, c: i64, g: i64| cache_with(Some((2, T0 - d)), Some(T0 - c), Some(T0 - g));
     assert_eq!(
         plan(Mode::Auto, &stale(DAY, HOUR, 16 * MIN), true),
@@ -583,27 +566,20 @@ fn plans_follow_the_freshness_rules() {
         plan(Mode::Auto, &stale(8 * DAY, HOUR, MIN), true),
         p(true, false, false)
     );
-    // A play session always refreshes progress, the rest only when stale.
     assert_eq!(
         plan(Mode::Session, &fresh_cache, true),
         p(false, false, true)
     );
     assert_eq!(plan(Mode::Session, &fresh_cache, false), Plan::default());
-    // The button: progress and percentages always, definitions when over an hour old.
     assert_eq!(plan(Mode::Manual, &fresh_cache, true), p(true, true, true));
     let recent = cache_with(Some((2, T0 - 30 * MIN)), Some(T0 - MIN), Some(T0 - MIN));
     assert_eq!(plan(Mode::Manual, &recent, true), p(false, true, true));
-    // A game known to have no achievements has nothing else to ask for.
     let none = cache_with(Some((0, T0 - DAY)), None, None);
     assert_eq!(plan(Mode::Auto, &none, true), Plan::default());
     assert_eq!(plan(Mode::Session, &none, true), Plan::default());
-    // Clock went backwards: everything is stale.
     let future = cache_with(Some((2, T0 + 5_000)), Some(T0 + 5_000), Some(T0 + 5_000));
     assert_eq!(plan(Mode::Auto, &future, true), p(true, true, true));
 }
-
-// ---------------------------------------------------------------------------
-// Refreshing
 
 #[tokio::test]
 async fn a_failed_request_keeps_the_cache_and_is_not_retried_for_ten_minutes() {
@@ -627,7 +603,6 @@ async fn a_failed_request_keeps_the_cache_and_is_not_retried_for_ten_minutes() {
     assert_eq!(fx.cache("570").progress_at, before.progress_at);
     assert_no_credentials(&serde_json::to_string(&v).unwrap());
     let asked = seen.lock().unwrap().len();
-    // Held back for ten minutes, then tried again.
     fx.advance(9 * MIN);
     assert!(!fx.run(&bad, "570", Mode::Auto).await);
     assert_eq!(seen.lock().unwrap().len(), asked);
@@ -673,7 +648,6 @@ async fn an_empty_schema_does_not_replace_cached_definitions() {
         assert_eq!(seen.lock().unwrap().len(), 1, "nothing else is asked");
         fx.advance(HOUR);
     }
-    // A smaller list is fine.
     let (smaller, _) = server(
         "570",
         ok(&schema_body(2), ""),
@@ -698,7 +672,6 @@ async fn a_game_without_achievements_is_remembered_and_asks_nothing_else() {
     assert_eq!(problem(&v), None);
     assert_eq!(v.progress, ProgressState::Unknown);
     assert!(!fx.run(&base, "570", Mode::Auto).await);
-    // Steam's own answer for such games: 403 with an empty object.
     let (base, _) = server("730", reply(403, "{}"), reply(403, "{}"), reply(403, "{}")).await;
     assert!(fx.run(&base, "730", Mode::Auto).await);
     assert_eq!(fx.cache("730").definitions, Some(Vec::new()));
@@ -718,7 +691,6 @@ async fn rate_limits_pause_every_game_and_manual_refreshes_less_so() {
         Some(ProblemKind::RateLimited)
     );
     let (base, seen) = good("730").await;
-    // Automatic: another game waits ten minutes; manual: a minute.
     fx.advance(MIN - 1);
     assert!(!fx.run(&base, "730", Mode::Manual).await);
     fx.advance(2);
@@ -727,7 +699,6 @@ async fn rate_limits_pause_every_game_and_manual_refreshes_less_so() {
     assert!(seen.lock().unwrap().is_empty());
     assert!(fx.run(&base, "730", Mode::Manual).await);
     assert!(!seen.lock().unwrap().is_empty());
-    // The page of the game that loaded no longer shows the limit; the others still do.
     assert_eq!(problem(&fx.view("steam:730")), None);
     assert_eq!(
         problem(&fx.view("steam:570")),
@@ -750,16 +721,13 @@ async fn a_rejected_key_stops_automatic_requests_until_the_credentials_change() 
     assert_eq!(problem(&v), Some(ProblemKind::Rejected));
     assert_no_credentials(&serde_json::to_string(&v).unwrap());
     let (base, seen) = good("730").await;
-    // Every game's automatic refresh is blocked, however much time passes.
     fx.advance(30 * DAY);
     assert!(!fx.run(&base, "730", Mode::Auto).await);
     assert!(!fx.run(&base, "730", Mode::Session).await);
     assert!(seen.lock().unwrap().is_empty());
-    // Saving credentials forgets it.
     credentials_changed(&fx.state, &fx.db.lock(), false).unwrap();
     assert_eq!(problem(&fx.view("steam:570")), None);
     assert!(fx.run(&base, "730", Mode::Auto).await);
-    // A manual refresh goes through (and clears the memory when it works).
     let (rejected, _) = server("570", reply(401, ""), reply(401, ""), reply(401, "")).await;
     fx.run(&rejected, "570", Mode::Auto).await;
     assert_eq!(problem(&fx.view("steam:730")), Some(ProblemKind::Rejected));
@@ -775,7 +743,6 @@ async fn the_manual_refresh_ignores_freshness_but_is_throttled() {
     fx.run(&base, "570", Mode::Auto).await;
     fx.advance(1_000);
     assert!(fx.run(&base, "570", Mode::Manual).await);
-    // Definitions are under an hour old: only progress and percentages.
     assert_eq!(
         (
             count(&seen, SCHEMA),
@@ -784,14 +751,12 @@ async fn the_manual_refresh_ignores_freshness_but_is_throttled() {
         ),
         (1, 2, 2)
     );
-    // Within five seconds the cache answers, without an error.
     fx.advance(3_000);
     assert!(!fx.run(&base, "570", Mode::Manual).await);
     assert_eq!(seen.lock().unwrap().len(), 5);
     fx.advance(3_000);
     assert!(fx.run(&base, "570", Mode::Manual).await);
     assert_eq!(count(&seen, PLAYER), 3);
-    // After an hour the definitions are fetched again too.
     fx.advance(HOUR + 1);
     assert!(fx.run(&base, "570", Mode::Manual).await);
     assert_eq!(count(&seen, SCHEMA), 2);
@@ -830,7 +795,6 @@ async fn concurrent_callers_share_one_fetch() {
 #[tokio::test]
 async fn a_cancelled_refresh_frees_the_app() {
     let fx = Fx::new();
-    // A server that never answers.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let hung = format!("http://{}", listener.local_addr().unwrap());
     let started = tokio::time::timeout(
@@ -866,7 +830,6 @@ async fn percentages_failing_never_fail_the_rest() {
     assert_eq!(v.unlocked, 1);
     assert_eq!(v.achievements[0].global_percent, None);
     assert_eq!(fx.cache("570").percents, None);
-    // Not retried at once; ten minutes later only the percentages are asked again.
     fx.advance(MIN);
     assert!(!fx.run(&base, "570", Mode::Auto).await);
     fx.advance(10 * MIN);
@@ -927,13 +890,11 @@ async fn a_game_with_no_recorded_stats_has_nothing_unlocked() {
 async fn missing_credentials_are_reported_and_a_missing_steam_id_still_loads_the_schema() {
     let fx = Fx::new();
     let (base, seen) = good("570").await;
-    // No key: nothing is requested at all.
     assert!(
         !fx.run_with(&base, "570", &Credentials::default, Mode::Manual)
             .await
     );
     assert!(seen.lock().unwrap().is_empty());
-    // A key without a SteamID: definitions and percentages, no player request.
     let key_only = || Credentials {
         key: Some(KEY.into()),
         steam_id: None,
@@ -964,21 +925,16 @@ async fn the_global_request_never_carries_the_key() {
     assert!(!global.lines().next().unwrap().contains("key"));
 }
 
-// ---------------------------------------------------------------------------
-// Accounts
-
 #[tokio::test]
 async fn an_account_change_drops_progress_and_a_stale_fetch_is_discarded() {
     let fx = Fx::new();
     let (base, _) = good("570").await;
     fx.run(&base, "570", Mode::Auto).await;
     assert!(fx.cache("570").progress.is_some());
-    // Only the key changed: progress stays.
     let g0 = fx.state.generation();
     credentials_changed(&fx.state, &fx.db.lock(), false).unwrap();
     assert_eq!(fx.state.generation(), g0);
     assert!(fx.cache("570").progress.is_some());
-    // The SteamID changed: progress goes, definitions and percentages stay.
     credentials_changed(&fx.state, &fx.db.lock(), true).unwrap();
     assert_ne!(fx.state.generation(), g0);
     let c = fx.cache("570");
@@ -986,7 +942,6 @@ async fn an_account_change_drops_progress_and_a_stale_fetch_is_discarded() {
     assert!(c.definitions.is_some() && c.percents.is_some());
     assert_eq!(fx.view("steam:570").progress, ProgressState::Unknown);
 
-    // The account changes while a fetch runs: it stores no progress.
     fx.advance(DAY);
     let changed_meanwhile = || {
         credentials_changed(&fx.state, &fx.db.lock(), true).unwrap();
@@ -997,13 +952,11 @@ async fn an_account_change_drops_progress_and_a_stale_fetch_is_discarded() {
             .await
     );
     assert_eq!(fx.cache("570").progress, None);
-    // One that reads the current one does.
     fx.advance(MIN);
     assert!(fx.run(&base, "570", Mode::Manual).await);
     assert!(fx.cache("570").progress.is_some());
 }
 
-/// A fetch still using the old key or account says nothing about the new one.
 #[tokio::test]
 async fn failures_of_replaced_credentials_are_forgotten() {
     let private = r#"{"playerstats":{"error":"Profile is not public","success":false}}"#;
@@ -1019,14 +972,12 @@ async fn failures_of_replaced_credentials_are_forgotten() {
         };
         assert!(fx.run_with(&old, "570", &saved_meanwhile, Mode::Auto).await);
         assert_eq!(problem(&fx.view("steam:570")), None);
-        // Automatic requests go on with the new credentials.
         let (base, _) = good("570").await;
         assert!(fx.run(&base, "570", Mode::Auto).await);
         assert_eq!(fx.view("steam:570").unlocked, 1);
     }
 }
 
-/// One refresh of app 570 with the given player answer and Steam client folder.
 async fn ask(dir: &std::path::Path, fx: &Fx, player: String, mode: Mode) {
     let (base, _) = server("570", ok(&schema_body(3), ""), player, ok(PERCENTS, "")).await;
     let api = steam::Api::new(steam::Endpoint::local(&base)).unwrap();
@@ -1042,7 +993,6 @@ async fn ask(dir: &std::path::Path, fx: &Fx, player: String, mode: Mode) {
         .unwrap();
 }
 
-/// Family sharing: the Web API calls the game private, the Steam client has the progress.
 #[tokio::test]
 async fn a_borrowed_game_uses_what_the_steam_client_recorded() {
     use steam_local::tests as files;
@@ -1051,13 +1001,11 @@ async fn a_borrowed_game_uses_what_the_steam_client_recorded() {
         r#"{"playerstats":{"success":true,"achievements":[{"apiname":"A1","achieved":0}]}}"#;
     let tmp = files::TempDir::new();
     let put = |name: String, bytes: Vec<u8>| std::fs::write(tmp.0.join(name), bytes).unwrap();
-    // No local record either: the problem is shown.
     let fx = Fx::new();
     ask(&tmp.0, &fx, reply(403, private), Mode::Auto).await;
     let v = fx.view("steam:570");
     assert_eq!(problem(&v), Some(ProblemKind::Private));
     assert_eq!(v.progress_origin, None);
-    // Only another account ran it here.
     put("UserGameStatsSchema_570.bin".into(), files::schema("570"));
     put(
         "UserGameStats_9_570.bin".into(),
@@ -1070,7 +1018,6 @@ async fn a_borrowed_game_uses_what_the_steam_client_recorded() {
     assert_eq!(v.progress_origin, Some(Origin::OtherAccount));
     assert_eq!((v.unlocked, v.achievements[1].unlocked), (1, true));
     assert_eq!(v.achievements[1].unlocked_at, Some(1_700_000_000_000));
-    // Played once on the own account, nothing unlocked: the other account's progress goes.
     let own = format!("UserGameStats_{}_570.bin", files::OWN);
     put(own.clone(), files::empty_user());
     fx.advance(HOUR);
@@ -1080,7 +1027,6 @@ async fn a_borrowed_game_uses_what_the_steam_client_recorded() {
         (v.progress, v.progress_origin, problem(&v)),
         (ProgressState::None, Some(Origin::ThisPc), None)
     );
-    // The own account's record wins, also when the Web API answers that nothing is unlocked.
     put(own.clone(), files::user(0b101, &[]));
     for player in [reply(403, private), ok(all_locked, "")] {
         fx.advance(HOUR);
@@ -1091,19 +1037,16 @@ async fn a_borrowed_game_uses_what_the_steam_client_recorded() {
             (2, Some(Origin::ThisPc), None)
         );
     }
-    // The own file is gone (Steam reinstalled): another account doesn't replace what is known.
     std::fs::remove_file(tmp.0.join(&own)).unwrap();
     fx.advance(HOUR);
     ask(&tmp.0, &fx, reply(403, private), Mode::Auto).await;
     let v = fx.view("steam:570");
     assert_eq!((v.unlocked, v.progress_origin), (2, Some(Origin::ThisPc)));
-    // Online progress is preferred as soon as Steam gives any.
     fx.advance(HOUR);
     let online = ok(&player_body(&[("A1", 1_700_000_000)]), "");
     ask(&tmp.0, &fx, online, Mode::Auto).await;
     let v = fx.view("steam:570");
     assert_eq!((v.unlocked, v.progress_origin), (1, Some(Origin::Account)));
-    // Never unlocked anything: nothing recorded, not a privacy problem.
     let fresh = Fx::new();
     put(own, files::empty_user());
     ask(&tmp.0, &fresh, reply(403, private), Mode::Auto).await;
@@ -1111,7 +1054,6 @@ async fn a_borrowed_game_uses_what_the_steam_client_recorded() {
     assert_eq!((v.progress, problem(&v)), (ProgressState::None, None));
 }
 
-/// The first test builds created the cache table without the origin column.
 #[test]
 fn an_older_cache_table_gains_the_origin_column() {
     let fx = Fx::new();
@@ -1130,7 +1072,6 @@ fn an_older_cache_table_gains_the_origin_column() {
     );
 }
 
-/// A caller that waited for its turn uses the credentials saved by then.
 #[tokio::test]
 async fn credentials_are_read_when_it_is_the_callers_turn() {
     let fx = Fx::new();
@@ -1176,7 +1117,6 @@ async fn answers_without_data_keep_the_cached_progress_and_percentages() {
         (1, Some(ProblemKind::Unavailable))
     );
     assert_eq!(v.achievements[0].global_percent, Some(50.5));
-    // Everything locked again is a real answer.
     let locked =
         r#"{"playerstats":{"success":true,"achievements":[{"apiname":"A1","achieved":0}]}}"#;
     let (reset, _) = server(
@@ -1207,9 +1147,6 @@ fn a_damaged_choice_reads_as_none_and_stays_out_of_backups() {
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].game_id, "local:x");
 }
-
-// ---------------------------------------------------------------------------
-// Choosing the app
 
 #[test]
 fn app_ids_are_canonical_u32_numbers() {
@@ -1289,11 +1226,9 @@ fn the_chosen_app_wins_and_clearing_goes_back_to_the_games_own() {
         ("570", false, Provider::Steam)
     );
     assert_eq!(source("local:x"), None);
-    // A local copy of a game owned elsewhere can show Steam's list.
     set_source(&conn, "local:x", "https://store.steampowered.com/app/220/").unwrap();
     let s = source("local:x").unwrap();
     assert_eq!((s.external_id.as_str(), s.manual), ("220", true));
-    // The choice wins over the Steam route.
     set_source(&conn, "steam:570", "730").unwrap();
     assert_eq!(source("steam:570").unwrap().external_id, "730");
     set_source(&conn, "steam:570", "731").unwrap();
@@ -1302,12 +1237,10 @@ fn the_chosen_app_wins_and_clearing_goes_back_to_the_games_own() {
     assert_eq!(source("steam:570").unwrap().external_id, "570");
     clear_source(&conn, "local:x").unwrap();
     assert_eq!(source("local:x"), None);
-    // Bad input and unknown games are errors, and nothing is stored.
     assert!(set_source(&conn, "local:x", "nonsense").is_err());
     assert!(set_source(&conn, "nope", "570").is_err());
     assert!(clear_source(&conn, "nope").is_err());
     assert!(export_sources(&conn).unwrap().is_empty());
-    // A Steam route with an app id that is not canonical is not used.
     put(&conn, &game("odd", Some("0570"), true, false));
     put(&conn, &game("big", Some("4294967296"), true, false));
     assert_eq!(source("odd"), None);
@@ -1320,7 +1253,6 @@ async fn a_chosen_app_for_a_local_game_shows_steams_list_through_the_cache() {
     set_source(&fx.db.lock(), "local:x", "570").unwrap();
     let (base, _) = good("570").await;
     fx.run(&base, "570", Mode::Auto).await;
-    // Two entries of one app share the cache.
     let (a, b) = (fx.view("steam:570"), fx.view("local:x"));
     assert_eq!(a.achievements, b.achievements);
     assert!(!a.source.unwrap().manual);
@@ -1335,7 +1267,6 @@ fn removing_a_game_removes_its_choice_and_a_choice_counts_as_user_data() {
     set_source(&conn, "local:x", "570").unwrap();
     db::remove_game(&conn, "local:x").unwrap();
     assert!(export_sources(&conn).unwrap().is_empty());
-    // An owned game that is not installed goes when it is dropped, unless the user set an app.
     for (id, app, choose) in [("steam:20", "20", false), ("steam:30", "30", true)] {
         put(&conn, &game(id, Some(app), false, true));
         if choose {
@@ -1347,9 +1278,6 @@ fn removing_a_game_removes_its_choice_and_a_choice_counts_as_user_data() {
     assert!(db::get_game(&conn, "steam:20").unwrap().is_none());
     assert!(db::get_game(&conn, "steam:30").unwrap().is_some());
 }
-
-// ---------------------------------------------------------------------------
-// Backup
 
 fn backup_json(games: &[&str], extra: serde_json::Value) -> serde_json::Value {
     let list: Vec<_> = games
@@ -1404,16 +1332,13 @@ fn choices_survive_a_backup_and_old_backups_still_import() {
         db::restore_backup(&mut conn, &parsed).unwrap();
         assert_eq!(export_sources(&conn).unwrap(), exported);
     }
-    // The cache is never part of it.
     assert!(!json.to_string().contains("achievement_cache"));
-    // An old backup has no section and keeps what the library has.
     let old =
         crate::validation::backup(&backup_json(&["steam:570"], serde_json::Value::Null)).unwrap();
     assert!(old.game_achievement_sources.is_none());
     let mut conn = fresh.lock();
     db::restore_backup(&mut conn, &old).unwrap();
     assert_eq!(export_sources(&conn).unwrap(), exported);
-    // Rows for games that are not in the library are skipped, unless parked.
     let section = serde_json::json!([
         { "gameId": "steam:570", "provider": "steam", "externalId": "10" },
         { "gameId": "ghost", "provider": "steam", "externalId": "20" },
