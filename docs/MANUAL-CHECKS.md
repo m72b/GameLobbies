@@ -75,6 +75,18 @@ Use an account you can afford to test with, and a game you haven't logged. Stop 
 7. Turn off the network, play, turn it back on. The entry is logged later, for the day it was played.
 8. On a game's page choose **Add past sessions…**, pick two days from different months, one of them with two sessions. Each day gets one entry with its whole time, everything else on the game's page stays, and the days then show **On Backloggd** in the list.
 
+## PlayStation account
+
+Use your own PlayStation account and an installer build. Stop at the first wrong result; the log lines start with PlayStation.
+
+1. **Settings → Accounts → Sign in to PlayStation**. A small window opens, titled Sign in to PlayStation – my.account.sony.com (or ca.account.sony.com). The log lists each page as host and path; if it says a page outside the sign-in hosts was blocked, note the host.
+2. Sign in with e-mail and password and Sony's two-step check if you use it. When playstation.com appears, the window closes by itself within a few seconds, GameLobbies comes forward and the row says **Signed in**. If the window stays on playstation.com, check the log for "could not be checked yet" lines and note the error.
+3. Within a minute the row shows <n> owned games on PlayStation · <n> added. Compare with the **Purchased** tab of library.playstation.com: PS4 and PS5 games are there once each (a game you own on both is one entry), PS Plus monthly games only when you played them, no pre-orders.
+4. Choose **PlayStation** in the side menu: the games are there, with the PlayStation icon, marked not installed. Press **Play** on one: the message says it is a PlayStation console game. Nothing starts, no browser opens.
+5. If you own the same game on Steam, it stays a separate entry, and **Settings → Health** does not suggest combining the two.
+6. **Sync now** gives the same count. **Use → Off** asks first and removes the PlayStation games; **Account** brings them back.
+7. Wait a few days (or sign out of all devices on Sony's site): the row says **Sign in again**, no game was removed. Signing in again restores syncing.
+8. **Sign out** removes the games it added; one you favourited stays. **Copy diagnostics** and the log contain no cookie, account name or address with a query.
 ## Save backups
 
 The tests cover the copying, restoring, clean-up and import with temporary folders. These need a real desktop. Use a build with `GAME_LOBBY_DATA_DIR` set to a throwaway folder and a **made-up save folder** first; use real saves only after copying them somewhere safe yourself.

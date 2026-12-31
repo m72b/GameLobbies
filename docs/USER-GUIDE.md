@@ -27,8 +27,8 @@ When GameLobbies starts with an empty library (no games and no library folders),
 
 1. **Welcome**: what GameLobbies does without any account.
 2. **Your stores**: pick the stores you use.
-3. **How to use each store**: for Steam, GOG and Battle.net, **Sign in**, **Installed files only** or **Skip**. Xbox and Epic Games are marked *sign-in coming soon* and can be set to installed files only; EA app, Ubisoft Connect and itch.io are installed files only. Amazon Games, Rockstar, Riot and the other stores, and emulators, need no setup.
-4. **Sign in** (only when you chose to sign in somewhere): one card per store. Steam: sign in through Steam, then add a free Steam Web API key in the same form as under **Settings → API keys** (see [Steam games you own](#steam-games-you-own-but-havent-installed)). GOG: see [Signing in to GOG](#signing-in-to-gog). Battle.net: see [Signing in to Battle.net](#signing-in-to-battlenet).
+3. **How to use each store**: for Steam, GOG and Battle.net, **Sign in**, **Installed files only** or **Skip**. PlayStation: **Sign in** or **Skip** (it has no installed files on a PC). Xbox, Epic Games, EA app, Ubisoft Connect and itch.io are installed files only. Amazon Games, Rockstar, Riot and the other stores, and emulators, need no setup.
+4. **Sign in** (only when you chose to sign in somewhere): one card per store. Steam: sign in through Steam, then add a free Steam Web API key in the same form as under **Settings → API keys** (see [Steam games you own](#steam-games-you-own-but-havent-installed)). GOG: see [Signing in to GOG](#signing-in-to-gog). Battle.net: see [Signing in to Battle.net](#signing-in-to-battlenet). PlayStation: see [Signing in to PlayStation](#signing-in-to-playstation).
 5. **Library folders**: add folders with PC games, ROMs or emulators.
 6. **Optional keys**: SteamGridDB and IGDB, as in [API keys](#api-keys).
 7. **All set**: **Finish and scan** scans your stores and folders.
@@ -37,7 +37,7 @@ A library that already has games shows an **Add store accounts** banner above th
 
 ### Accounts
 
-**Settings → Accounts** lists the store accounts. Steam shows whether you are signed in, the last sync, and **Sign in through Steam**, **Sync now**, **Sign out** and **Use**: **Account** (owned games and Steam playtime) or **Installed files only** (asks first; keeps the sign-in, removes the not-installed games it added and stops asking Steam until you choose Account again). Signing in to a different Steam account than before removes the previous account's not-installed games first. **Sign out** forgets the SteamID and the Steam Web API key and removes the not-installed games they added; games you favourited, played, rated or customized stay. GOG and Battle.net work the same way with **Sign in to …** (below); if a saved sign-in stops working, the row says **Sign in again**. Xbox and Epic Games are listed as coming in a later version; their installed games are found as before.
+**Settings → Accounts** lists the store accounts. Steam shows whether you are signed in, the last sync, and **Sign in through Steam**, **Sync now**, **Sign out** and **Use**: **Account** (owned games and Steam playtime) or **Installed files only** (asks first; keeps the sign-in, removes the not-installed games it added and stops asking Steam until you choose Account again). Signing in to a different Steam account than before removes the previous account's not-installed games first. **Sign out** forgets the SteamID and the Steam Web API key and removes the not-installed games they added; games you favourited, played, rated or customized stay. GOG, Battle.net and PlayStation work the same way with **Sign in to …** (below; for PlayStation, **Use** is **Account** or **Off**); if a saved sign-in stops working, the row says **Sign in again**. Xbox and Epic Games are listed as coming in a later version; their installed games are found as before.
 
 ### Signing in through Steam
 
@@ -65,9 +65,19 @@ A library that already has games shows an **Add store accounts** banner above th
 - **Your sign-in**: the window is private (InPrivate) and keeps nothing after it closes. GameLobbies keeps only Battle.net's session cookies, encrypted for your Windows user. **Sign out** deletes them and removes the not-installed games it added.
 - **If the sign-in doesn't finish** (the page doesn't show its sign-in form, or stays on a page after you signed in): close the window; after 10 minutes the sign-in stops by itself. GameLobbies's log lists the pages the window showed and the kind of each problem the page ran into (for example a script error such as TypeError, a blocked request or an HTTP error), as sites and paths only: never the page's messages or anything you typed. That helps find the cause. Choose **Installed files only** for Battle.net meanwhile.
 
-### What the GOG and Battle.net accounts add
+### Signing in to PlayStation
 
-Games you already have (installed games found on this PC, or a game of the same store with the same title) are left exactly as they are; new ones are added as not installed. Games that leave your account later are removed again unless you played, rated or customized them; a sudden much shorter list is held back until a second sync agrees, and an empty list after a full one is never believed. Accounts are synced with library scans at most every 6 hours (30 minutes after an error, up to an hour when the store asks to slow down), and at once with **Sync now**.
+**Sign in to PlayStation** opens a small GameLobbies window titled *Sign in to PlayStation – <site>* with Sony's own sign-in page (my.account.sony.com). Sign in as usual, with Sony's two-step check if you use it. When playstation.com appears, GameLobbies checks the session with PlayStation, closes the window, says **Signed in to PlayStation** and lists your games.
+
+- **What is read**, from Rust, never from the page: the PS4 and PS5 games you bought (the **Purchased** list of your PlayStation game library) and the games you played recently. PS Plus monthly games, pre-orders and expired items are left out, unless you played them. The PS4 and PS5 versions of one game become one entry. PS3, PS Vita and PS Plus streaming games are not listed.
+- **Console games**: they can't run on a PC, so they are listed as not installed and **Play** says *… is a PlayStation console game, so it can't be started on this PC*. GameLobbies never starts anything for them. A PC version of the same game (for example on Steam) stays a separate entry.
+- **Unofficial**: Sony has no public interface for this; GameLobbies reads the data PlayStation's own library website uses, with your web session, so it can stop working or ask you to sign in again at any time. It does not use the PlayStation app's sign-in.
+- **Your sign-in**: the window is private (InPrivate) and keeps nothing after it closes. GameLobbies keeps only the playstation.com session cookies, encrypted for your Windows user, and never your Sony account cookie. When the session expires, the row says **Sign in again**. **Sign out** deletes the cookies and removes the games it added; games you favourited, rated or customized stay.
+- **If the sign-in doesn't finish**: close the window; after 10 minutes the sign-in stops by itself. The log lists the pages the window showed, as sites and paths only.
+
+### What the GOG, Battle.net and PlayStation accounts add
+
+Games you already have (installed games found on this PC, or a game of the same store with the same title) are left exactly as they are; new ones are added as not installed. Games that leave your account later are removed again unless you played, rated or customized them (for PlayStation only when its whole list of played games could be read, so a long play history keeps every game until you sign out); a sudden much shorter list is held back until a second sync agrees, and an empty list after a full one is never believed. Accounts are synced with library scans at most every 6 hours (30 minutes after an error, up to an hour when the store asks to slow down), and at once with **Sync now**.
 
 ## Store libraries
 

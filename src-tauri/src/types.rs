@@ -3,13 +3,14 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const STORES: [&str; 22] = [
+pub const STORES: [&str; 23] = [
     "Steam",
     "Epic Games",
     "GOG",
     "EA app",
     "Battle.net",
     "Xbox",
+    "PlayStation",
     "Ubisoft",
     "Emulator",
     "itch.io",

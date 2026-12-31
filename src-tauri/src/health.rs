@@ -352,7 +352,15 @@ fn relocated(
 fn game_systems(game: &Game) -> BTreeSet<String> {
     game.routes
         .iter()
-        .map(|r| r.system.clone().unwrap_or_else(|| "pc".into()))
+        .map(|r| {
+            r.system.clone().unwrap_or_else(|| {
+                if r.source_id == "playstation-account" {
+                    "playstation".into()
+                } else {
+                    "pc".into()
+                }
+            })
+        })
         .collect()
 }
 

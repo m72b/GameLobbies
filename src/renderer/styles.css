@@ -146,7 +146,6 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .sort-control{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.sort-control select{height:32px;padding:0 8px;font-size:13px;color:var(--text-2)}
 .route-name small{display:block;color:var(--muted);font-size:12px;margin-top:2px;font-weight:400}
 .app-shell,.settings-shell{background-color:var(--bg);background-image:linear-gradient(180deg,color-mix(in srgb,var(--bg) 58%,transparent),var(--bg)),var(--background-image);background-position:center;background-size:cover}
-.coming-soon{color:var(--muted);font-size:12px}
 .game-card[tabindex="0"]:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:var(--radius)}
 .edit-modal textarea{min-height:72px;resize:vertical}.menu-item-disabled{opacity:.5;cursor:not-allowed!important}
 :root[data-animations="off"] *, :root[data-animations="off"] *::before, :root[data-animations="off"] *::after{scroll-behavior:auto!important;animation-duration:0s!important;transition-duration:0s!important}:root[data-animations="off"] .game-card:hover .poster,:root[data-animations="off"] .recent-card:hover .poster{transform:none!important}
@@ -705,7 +704,7 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .setup-store{display:flex;align-items:center;gap:12px;height:48px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:14px;text-align:left;transition:border-color var(--dur-fast) var(--ease-out),background var(--dur-fast) var(--ease-out)}
 .setup-store:hover{border-color:var(--line-strong)}.setup-store.picked{border-color:var(--accent);background:var(--surface-2)}
 .setup-store b{flex:1;font-weight:500}.setup-check{color:var(--accent)}
-.setup-choice-head{display:flex;align-items:center;gap:12px;font-size:14px}.setup-choice-head .coming-soon{margin-left:auto}
+.setup-choice-head{display:flex;align-items:center;gap:12px;font-size:14px}.setup-choice-head .setup-note{margin-left:auto;color:var(--muted);font-size:12px}
 .setup-choice .muted-text{margin:8px 0 4px}
 .setup-ok{display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:13px;margin:4px 0}.setup-ok svg{color:var(--accent)}
 .setup-foot{display:flex;align-items:center;gap:12px;padding:12px 24px;border-top:1px solid var(--line);flex:none}

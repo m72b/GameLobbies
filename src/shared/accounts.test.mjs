@@ -1,7 +1,7 @@
 // Run with `npm run test:web` (Node strips the TypeScript types of accounts.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountLine, canSync, choicesFor, defaultChoice, setupSteps, signInStores } from './accounts.ts'
+import { accountLine, canSync, choicesFor, defaultChoice, setupOptions, setupSteps, signInStores } from './accounts.ts'
 
 const steam = { store: 'steam', name: 'Steam', available: true, mode: 'account', signedIn: true, keySet: true, signingIn: false, last: null, notice: null }
 
@@ -11,7 +11,7 @@ test('account lines follow sign-in, mode and the Steam key', () => {
   assert.equal(accountLine({ ...steam, mode: 'installed' }).pill, 'Installed only')
   assert.equal(accountLine({ ...steam, signedIn: false, mode: 'installed' }).state, 'off')
   assert.equal(accountLine({ ...steam, signingIn: true }).pill, 'Signing in')
-  assert.equal(accountLine({ ...steam, store: 'gog', name: 'GOG', available: false, signedIn: false }).state, 'soon')
+  assert.equal(accountLine({ ...steam, store: 'gog', name: 'GOG', available: false, signedIn: false }).state, 'installed')
 })
 
 test('sync needs a signed-in account, the account mode and (Steam) the key', () => {
@@ -61,4 +61,16 @@ test('cookie stores: their own lines, sign in again, and the setup lists them', 
     { id: 'epic', name: 'Epic Games', signIn: false, note: '' }
   ]
   assert.deepEqual(signInStores(stores, { steam: 'installed', gog: 'signin', epic: 'signin' }).map(s => s.id), ['gog'])
+})
+
+test('PlayStation lists console games and has no installed-files mode', () => {
+  const ps = { ...steam, store: 'playstation', name: 'PlayStation' }
+  assert.equal(accountLine(ps).label, 'Signed in · PS4 and PS5 games you bought or played are listed (console only)')
+  assert.equal(accountLine({ ...ps, mode: 'installed' }).pill, 'Off')
+  assert.equal(accountLine({ ...ps, signingIn: true }).label, 'Finish signing in to PlayStation in its sign-in window')
+  assert.equal(accountLine({ ...ps, last: { ok: false, message: 'x', checkedAt: 1, needsSignIn: true } }).pill, 'Sign in again')
+  assert.equal(canSync(ps), true)
+  assert.deepEqual(setupOptions({ id: 'playstation', name: 'PlayStation', signIn: true, note: '' }), ['signin', 'skip'])
+  assert.deepEqual(setupOptions({ id: 'gog', name: 'GOG', signIn: true, note: '' }), ['signin', 'installed', 'skip'])
+  assert.deepEqual(setupOptions({ id: 'ea', name: 'EA app', signIn: false, note: '' }), ['installed', 'skip'])
 })

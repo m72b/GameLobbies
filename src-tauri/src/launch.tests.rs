@@ -17,6 +17,24 @@ fn owned_only_routes_never_launch() {
 }
 
 #[test]
+fn console_games_say_so_when_play_is_pressed() {
+    let console = owned_only_message(
+        "Synthetic Saga",
+        "PlayStation",
+        "owned-only:playstation:concept-1",
+    );
+    assert!(console.contains("PlayStation console game"), "{console}");
+    let other = owned_only_message(
+        "Synthetic Saga",
+        "Battle.net",
+        "owned-only:battlenet:title-x",
+    );
+    assert!(other.contains("owned on Battle.net"), "{other}");
+    let source = include_str!("launch.rs");
+    assert!(source.contains("bail!(owned_only_message(&game.title, &route.store, target));"));
+}
+
+#[test]
 fn launch_links_are_limited_to_store_schemes() {
     assert_eq!(
         validate_launch_uri("steam://run/570").unwrap(),

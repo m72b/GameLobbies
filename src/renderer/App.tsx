@@ -68,7 +68,7 @@ type MenuAction = 'Play' | 'Edit metadata' | 'Set custom cover' | 'Find cover on
 
 const withoutRoutes = ({ routes: _routes, ...game }: Game): Omit<Game, 'routes'> => game
 const isInstalled = (game: Game) => game.routes.some(route => route.installed === true)
-const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Rockstar Games', 'Riot Games', 'HoYoPlay', 'Wargaming', 'IndieGala', 'Legacy Games', 'Big Fish Games', 'Game Jolt', 'Meta Quest', 'Google Play Games', 'Custom']
+const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'PlayStation', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Rockstar Games', 'Riot Games', 'HoYoPlay', 'Wargaming', 'IndieGala', 'Legacy Games', 'Big Fish Games', 'Game Jolt', 'Meta Quest', 'Google Play Games', 'Custom']
 
 export default function App() {
   const [games, setGames] = useState<Game[]>([])

@@ -1,6 +1,7 @@
 // Store sign-in; one at a time, ended by its result, by cancel or after ten minutes. The renderer
 // only ever sees an `AccountStatus`.
-// Steam signs in in the user's default browser (OpenID, `steam_openid`). Other stores use a locked
+// Steam signs in in the user's default browser (OpenID, `steam_openid`), GOG by a pasted address.
+// Battle.net and PlayStation use a locked
 // down window showing the store's real page, so the password goes only to the store: label
 // `signin-<store>`, no capability names it (it can call no command, local protocols answer 403),
 // WebView2 InPrivate (refuse to open otherwise), top-level navigation only to the store's https
@@ -41,6 +42,7 @@ pub fn login_hosts(store: AccountStore) -> &'static [&'static str] {
         AccountStore::Steam => &["steamcommunity.com"],
         AccountStore::Gog => &["gog.com", "login.gog.com", "auth.gog.com"],
         AccountStore::Battlenet => &["battle.net", "blizzard.com"],
+        AccountStore::Playstation => super::playstation::LOGIN_HOSTS,
         AccountStore::Xbox => &[
             "login.live.com",
             "login.microsoftonline.com",

@@ -10,6 +10,7 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 - **Collections**: group games into collections of your own and use them as tags. Make them from the side menu or **Settings → Collections**, add a game from its menu or its page (**Add to collection…**), see one by picking it in the side menu, and see a game's collections on its page. A game can be in several collections, they follow linking, unlinking and removing games, and they are part of the library backup. Sorting, search and drag order keep working inside a collection.
 - **Grid density**: **Settings → Appearance → Grid density** chooses Comfortable, Default or Compact spacing between posters and under their titles. Default looks as before.
 - **Theme repository**: **Settings → Appearance → Theme repository** lists ready-made themes with colour previews and applies one with a click. Five new dark themes are included, and you can point it at another HTTPS theme index. Nothing from an index is run.
+- **PlayStation account** (unofficial): sign in under **Settings → Accounts** or in the setup, in a private window showing Sony's own sign-in page, and your PS4 and PS5 games (bought or played) are listed. The PS4 and PS5 versions of a game are one entry. They are console games, so they are listed as not installed and Play explains that they can't be started on this PC. GameLobbies keeps only the playstation.com session, encrypted by Windows; Sony can change its website at any time, and then the account asks you to sign in again.
 - **Arrange the library yourself**: drag a game on the main page to move it, or press **Ctrl** with an arrow key. Your order is kept under **Sort → Custom**, and works in every store, launcher and favorites list. Newly added games go to the end.
 - **Ten more stores**: installed games from Rockstar Games, Riot Games, HoYoPlay, Wargaming, Humble App, IndieGala, Legacy Games, Big Fish Games, Game Jolt and Meta Quest (PC VR) are found automatically. Each can be turned off under **Settings → Libraries**. No accounts or keys are needed.
 - **Google Play Games**: installed Android games from Google Play Games on PC are found and started like the other stores. Google runs every game in the same program, so their playtime is not tracked.
@@ -21,6 +22,7 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 
 ### Changed
 - The side menu lists every store that has games, not only the first eight.
+- Xbox and Epic Games are shown as **Installed games only** instead of promising a sign-in later.
 
 ### Removed
 - The **Plugins / Add-ons** settings page. It only stored a name that nothing used, and its link to the Playnite catalog suggested that Playnite add-ons work in GameLobbies. They don't: they are programs made for Playnite.

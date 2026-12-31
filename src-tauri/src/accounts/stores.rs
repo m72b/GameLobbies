@@ -1,4 +1,4 @@
-// The store accounts synced from Rust (GOG, Battle.net): hosts, the probe that decides whether a
+// The store accounts synced from Rust (GOG, Battle.net, PlayStation): hosts, the probe that decides whether a
 // session works, and syncing (scans, "Sync now", after sign-in).
 // A sync loads the sealed session, fetches with `StoreHttp` (host allowlist, redirect policy, caps,
 // pacing), applies the result and seals the session again. It runs under the scan lock, so the
@@ -7,7 +7,7 @@
 use super::apply::{self, FetchOutcome};
 use super::http::{FetchError, StoreHttp};
 use super::session::{self, Session};
-use super::{battlenet, gog, AccountMode, AccountStore, SyncStatus};
+use super::{battlenet, gog, playstation, AccountMode, AccountStore, SyncStatus};
 use crate::state::AppState;
 use crate::types::now_ms;
 use anyhow::Result;
@@ -19,7 +19,11 @@ const REFRESH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 const FETCH_MARGIN: std::time::Duration = std::time::Duration::from_secs(60);
 const TOKEN_MARGIN_MS: i64 = 5 * 60 * 1000;
 
-pub const SYNCED_STORES: [AccountStore; 2] = [AccountStore::Gog, AccountStore::Battlenet];
+pub const SYNCED_STORES: [AccountStore; 3] = [
+    AccountStore::Gog,
+    AccountStore::Battlenet,
+    AccountStore::Playstation,
+];
 
 pub fn is_synced_store(store: AccountStore) -> bool {
     SYNCED_STORES.contains(&store)
@@ -29,6 +33,7 @@ pub fn api_hosts(store: AccountStore) -> &'static [&'static str] {
     match store {
         AccountStore::Gog => gog::API_HOSTS,
         AccountStore::Battlenet => battlenet::API_HOSTS,
+        AccountStore::Playstation => playstation::API_HOSTS,
         _ => &[],
     }
 }
@@ -39,6 +44,7 @@ pub fn cookie_urls(store: AccountStore) -> Vec<String> {
             "https://account.battle.net/api/games-and-subs",
             "https://account.battle.net/api/classic-games",
         ],
+        AccountStore::Playstation => &[playstation::GRAPHQL_URL],
         _ => return Vec::new(),
     };
     let mut urls: Vec<String> = api_hosts(store)
@@ -52,6 +58,7 @@ pub fn cookie_urls(store: AccountStore) -> Vec<String> {
 pub fn cookie_domains(store: AccountStore) -> &'static [&'static str] {
     match store {
         AccountStore::Battlenet => battlenet::COOKIE_DOMAINS,
+        AccountStore::Playstation => playstation::COOKIE_DOMAINS,
         _ => &[],
     }
 }
@@ -59,6 +66,7 @@ pub fn cookie_domains(store: AccountStore) -> &'static [&'static str] {
 pub fn start_url(store: AccountStore) -> Option<Url> {
     match store {
         AccountStore::Battlenet => Url::parse(battlenet::START_URL).ok(),
+        AccountStore::Playstation => Url::parse(playstation::START_URL).ok(),
         _ => None,
     }
 }
@@ -66,6 +74,7 @@ pub fn start_url(store: AccountStore) -> Option<Url> {
 pub fn signed_in_page(store: AccountStore, url: &Url) -> bool {
     match store {
         AccountStore::Battlenet => battlenet::signed_in_page(url),
+        AccountStore::Playstation => playstation::signed_in_page(url),
         _ => false,
     }
 }
@@ -73,6 +82,7 @@ pub fn signed_in_page(store: AccountStore, url: &Url) -> bool {
 pub async fn probe(store: AccountStore, http: &StoreHttp) -> Result<Option<String>, FetchError> {
     match store {
         AccountStore::Battlenet => battlenet::probe(http).await,
+        AccountStore::Playstation => playstation::probe(http, &playstation::graphql()).await,
         _ => Err(FetchError::Invalid("this store has no sign-in window.")),
     }
 }
@@ -132,6 +142,9 @@ async fn fetch(
             .await
         }
         (AccountStore::Battlenet, Session::Cookies { .. }) => battlenet::fetch(http).await,
+        (AccountStore::Playstation, Session::Cookies { .. }) => {
+            playstation::fetch(http, &playstation::graphql()).await
+        }
         _ => Err(FetchError::Rejected),
     }
 }

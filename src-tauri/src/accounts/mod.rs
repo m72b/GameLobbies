@@ -10,6 +10,7 @@ pub mod devtools;
 pub mod gog;
 pub mod http;
 pub mod launcher_clients;
+pub mod playstation;
 pub mod session;
 pub mod setup;
 pub mod signin;
@@ -39,15 +40,17 @@ pub enum AccountStore {
     Steam,
     Gog,
     Battlenet,
+    Playstation,
     Xbox,
     Epic,
 }
 
 impl AccountStore {
-    pub const ALL: [AccountStore; 5] = [
+    pub const ALL: [AccountStore; 6] = [
         Self::Steam,
         Self::Gog,
         Self::Battlenet,
+        Self::Playstation,
         Self::Xbox,
         Self::Epic,
     ];
@@ -57,6 +60,7 @@ impl AccountStore {
             Self::Steam => "steam",
             Self::Gog => "gog",
             Self::Battlenet => "battlenet",
+            Self::Playstation => "playstation",
             Self::Xbox => "xbox",
             Self::Epic => "epic",
         }
@@ -67,13 +71,17 @@ impl AccountStore {
             Self::Steam => "Steam",
             Self::Gog => "GOG",
             Self::Battlenet => "Battle.net",
+            Self::Playstation => "PlayStation",
             Self::Xbox => "Xbox",
             Self::Epic => "Epic Games",
         }
     }
 
     pub fn available(self) -> bool {
-        matches!(self, Self::Steam | Self::Gog | Self::Battlenet)
+        matches!(
+            self,
+            Self::Steam | Self::Gog | Self::Battlenet | Self::Playstation
+        )
     }
 
     fn unavailable(self) -> String {
