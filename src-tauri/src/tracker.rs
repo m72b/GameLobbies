@@ -219,6 +219,8 @@ impl PathGuard {
                 ("hoyoplay", &["games"][..]),
                 ("oculus", &["software"][..]),
                 ("meta horizon", &["software"][..]),
+                ("google\\play games", &[][..]),
+                ("google\\play games services", &[][..]),
             ] {
                 guard
                     .launchers

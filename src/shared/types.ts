@@ -4,12 +4,12 @@
 // and a session's `seconds` are seconds; IGDB time to beat is seconds; `bytes` absent means unknown;
 // `percent` runs 0 to 100; a `day` is a local `YYYY-MM-DD`; a session under 10 s is never stored.
 
-export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Rockstar Games' | 'Riot Games' | 'HoYoPlay' | 'Wargaming' | 'IndieGala' | 'Legacy Games' | 'Big Fish Games' | 'Game Jolt' | 'Meta Quest' | 'Custom'
+export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Rockstar Games' | 'Riot Games' | 'HoYoPlay' | 'Wargaming' | 'IndieGala' | 'Legacy Games' | 'Big Fish Games' | 'Game Jolt' | 'Meta Quest' | 'Google Play Games' | 'Custom'
 export interface GameRoute { sourceId: string; store: Store; appId?: string; launchTarget: string; launchArgs?: string; installPath?: string; owned?: boolean; installed?: boolean; installStates?: Record<string, boolean>; playtimeMinutes?: number; lastPlayed?: number; emulatorId?: string; system?: string;  launcherId?: string;  assigned?: boolean;  name?: string }
 export interface Game { id: string; title: string; cover?: string; defaultCover?: string; store: Store; genre?: string; playtimeMinutes: number; playtimeSeconds?: number; lastPlayed?: number; hidden: boolean; favorite: boolean; routes: GameRoute[] }
 export interface LibraryStats { total: number; imported?: number; errors?: string[]; scannedAt?: number; local?: LocalScanSummary }
 export interface StoreStatus { id: StoreId; name: string; enabled: boolean; found?: number; error?: string; scannedAt?: number }
-export const storeIds = ['steam', 'epic', 'gog', 'ea', 'battlenet', 'ubisoft', 'amazon', 'itch', 'xbox', 'rockstar', 'riot', 'hoyoplay', 'wargaming', 'humble', 'indiegala', 'legacy', 'bigfish', 'gamejolt', 'meta'] as const
+export const storeIds = ['steam', 'epic', 'gog', 'ea', 'battlenet', 'ubisoft', 'amazon', 'itch', 'xbox', 'rockstar', 'riot', 'hoyoplay', 'wargaming', 'humble', 'indiegala', 'legacy', 'bigfish', 'gamejolt', 'meta', 'googleplay'] as const
 export type StoreId = typeof storeIds[number]
 export interface ThemeTokens { name: string; bg: string; surface: string; surface2: string; accent: string; text: string; muted: string; radius: string; gap: string; font: string; hover: string; backgroundImage?: string }
 export interface Settings { scanIntervalHours: number; posterWidth: number; showBadges: boolean; animations: boolean; tracking: boolean; theme: ThemeTokens; themeUrl?: string; themeName?: string;  steamGridDbAutoFetch: boolean
@@ -86,7 +86,6 @@ export interface LinkPreviewGame { id: string; title: string; store: string; cov
 export interface LinkPreviewRoute { gameId: string; store: Store; sourceId: string; name?: string; suggested: boolean; installed?: boolean; owned?: boolean; target: string }
 export interface LinkPreview { games: LinkPreviewGame[]; routes: LinkPreviewRoute[]; conflicts: { title: boolean; cover: boolean; hero: boolean; notes: boolean; igdb: boolean; favorite: boolean }; defaults: LinkChoices; playtimeSeconds: number; sessions: number }
 export interface UnlinkPreview { title: string; routes: string[]; remaining: string[]; restores: boolean; sessions: number; playtimeSeconds: number }
-export interface PluginManifest { id: string; name: string; version: string; kind: 'library'; store: Store; manifestFolder?: string }
 export interface SteamGridDbCover { id: number; url: string; thumb: string; width: number; height: number; style?: string; score?: number; upvotes?: number; downvotes?: number; author?: string }
 export interface SteamGridDbFetchSummary { updated: number; notFound: number; errors: string[] }
 export interface SteamGridDbKeyTest { ok: boolean; message: string }
@@ -444,7 +443,6 @@ export interface LobbyAPI {
   health: HealthAPI
   backup: { export(): Promise<string | null>; import(): Promise<number> }
   saveBackups: SaveBackupsAPI
-  plugins: { list(): Promise<PluginManifest[]>; install(): Promise<PluginManifest[]> }
   steamGridDb: SteamGridDbAPI
   steamOwned: SteamOwnedAPI
   accounts: AccountsAPI

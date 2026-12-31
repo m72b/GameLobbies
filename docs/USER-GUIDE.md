@@ -18,7 +18,6 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Save backups](#save-backups)
 - [Statistics](#statistics)
 - [Themes](#themes)
-- [Extensions](#extensions)
 - [Local data](#local-data)
 
 ## First-time setup
@@ -85,6 +84,7 @@ The Windows scanners support these sources:
 | HoYoPlay, Legacy Games, Big Fish Games | Installed games from the Windows registry |
 | Humble App, IndieGala, Game Jolt | Installed games from each app's own list |
 | Meta Quest | Installed PC VR games from the Meta Horizon Link (Oculus) libraries |
+| Google Play Games | Installed Android games, from the Start menu shortcuts Google Play Games on PC makes. A game whose shortcut you delete there counts as not installed. They start through Google Play Games, which runs every game in the same program, so their playtime is not tracked |
 | Xbox / Microsoft Store | Best-effort installed game-package scan; package-name matching can miss games |
 
 Riot Games, HoYoPlay and Wargaming games start through their own launcher, and playtime counts from the game's folder, not the launcher. If a store's games are on a drive that isn't connected, that store's scan reports it and its entries stay as they are.
@@ -438,22 +438,6 @@ The **Save backups** section on a game's page copies that game's save files so y
 GameLobbies ships with a built-in dark fallback theme. Additional themes can be loaded from HTTPS JSON or token-only CSS URLs and applied without restarting the app. Theme values are validated design tokens; remote CSS is not injected as executable stylesheet content. A theme may define its name, colors, font, corner radius, spacing, hover effect, and an HTTPS background image. Loaded theme data is cached locally for offline use.
 
 Theme JSON example: [`themes/example.json`](../themes/example.json). CSS themes should define supported `--token-name` values inside a `:root` block.
-
-## Extensions
-
-Library integrations live in `src-tauri/src/importers/`. Each importer discovers games in the Rust backend and returns normalized game records with one or more launch routes. Scans are orchestrated in `src-tauri/src/scan.rs`.
-
-Community integrations are intended to use declarative manifests for identity and metadata. A manifest does not make downloaded code safe: third-party JavaScript should not be downloaded and executed inside the renderer or main process.
-
-```json
-{
-  "id": "example-library",
-  "name": "Example Library",
-  "version": "1.0.0",
-  "kind": "library",
-  "store": "Custom"
-}
-```
 
 ## Local data
 

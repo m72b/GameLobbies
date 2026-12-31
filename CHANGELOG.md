@@ -9,6 +9,7 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 ### Added
 - **Arrange the library yourself**: drag a game on the main page to move it, or press **Ctrl** with an arrow key. Your order is kept under **Sort → Custom**, and works in every store, launcher and favorites list. Newly added games go to the end.
 - **Ten more stores**: installed games from Rockstar Games, Riot Games, HoYoPlay, Wargaming, Humble App, IndieGala, Legacy Games, Big Fish Games, Game Jolt and Meta Quest (PC VR) are found automatically. Each can be turned off under **Settings → Libraries**. No accounts or keys are needed.
+- **Google Play Games**: installed Android games from Google Play Games on PC are found and started like the other stores. Google runs every game in the same program, so their playtime is not tracked.
 - **Save backups** on the game page: back up a game's save folders, see every backup with its date, size and reason, and restore one after a preview of exactly which files would be added or replaced. The files you have now are always backed up first, other files in the folder are left alone, and a restore that fails puts everything back. One game can have several save folders, and linked versions of a game keep theirs apart.
 - **Finding save folders**: GameLobbies suggests save folders for about 10,000 Steam and GOG games, recognized by their store number and never by title alone. Most come from the community-made [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest) list (source: [PCGamingWiki](https://www.pcgamingwiki.com/)), and you confirm the folder before it is used. For every other game, choose the folder yourself.
 - **Automatic save backups** after a tracked game has closed. They are off until you turn them on under **Settings → Backup and sync**, and each game can have its own choice. Saves that haven't changed make no new backup.
@@ -17,6 +18,9 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 
 ### Changed
 - The side menu lists every store that has games, not only the first eight.
+
+### Removed
+- The **Plugins / Add-ons** settings page. It only stored a name that nothing used, and its link to the Playnite catalog suggested that Playnite add-ons work in GameLobbies. They don't: they are programs made for Playnite.
 
 ### Fixed
 - Games from stores that start from their own program (EA app, Ubisoft Connect, Amazon Games, itch.io and others) now start in their own folder, so games that look for their files there no longer fail to open.

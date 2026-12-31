@@ -85,8 +85,6 @@
     "allow-launchers-link",
     "allow-launchers-assign-check",
     "allow-launchers-unassign",
-    "allow-plugins-list",
-    "allow-plugins-install",
     "allow-backup-export",
     "allow-backup-import",
     "allow-notes-get",

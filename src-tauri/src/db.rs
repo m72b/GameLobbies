@@ -1634,25 +1634,6 @@ pub fn set_routes(db: &Connection, id: &str, routes: Vec<GameRoute>) -> Result<(
     Ok(())
 }
 
-pub fn plugins(db: &Connection) -> Result<Vec<Value>> {
-    let mut stmt = db.prepare("SELECT manifest FROM plugins")?;
-    let rows = stmt
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|s| serde_json::from_str(&s).ok())
-        .collect())
-}
-
-pub fn save_plugin(db: &Connection, manifest: &PluginManifest) -> Result<Vec<Value>> {
-    db.execute(
-        "INSERT OR REPLACE INTO plugins(id,manifest) VALUES(?,?)",
-        params![manifest.id, serde_json::to_string(manifest)?],
-    )?;
-    plugins(db)
-}
-
 pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     let games: Vec<Game> = backup
         .games

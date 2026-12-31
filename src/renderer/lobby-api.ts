@@ -155,10 +155,6 @@ const api: LobbyAPI = {
     onProgress: callback => subscribe<SaveJob>('save-backups:progress', callback),
     onNotice: callback => subscribe<SaveBackupNotice>('save-backups:notice', callback)
   },
-  plugins: {
-    list: () => call('plugins_list'),
-    install: () => call('plugins_install')
-  },
   steamGridDb: {
     status: () => call('steamgriddb_status'),
     saveKey: key => call('steamgriddb_save_key', { key }),

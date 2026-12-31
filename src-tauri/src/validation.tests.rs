@@ -349,7 +349,7 @@ fn disabled_stores_must_be_known_and_distinct() {
 }
 
 #[test]
-fn settings_emulator_and_plugin_enforce_bounds_and_known_fields() {
+fn settings_and_emulator_enforce_bounds_and_known_fields() {
     assert_eq!(
         settings_patch(&json!({ "posterWidth": 220, "tracking": false })).unwrap()["posterWidth"],
         220
@@ -472,9 +472,6 @@ fn settings_emulator_and_plugin_enforce_bounds_and_known_fields() {
     }
     assert!(emulator(&json!({ "id": "x", "name": "X", "executable": "d:/emu/X.EXE", "args": "", "romFolders": [], "extensions": [] })).is_ok());
     assert!(emulator(&json!({ "id": "bad", "name": "Bad", "executable": "", "args": "", "romFolders": [], "extensions": ["iso"] })).is_err());
-    let manifest = json!({ "id": "sample-library", "name": "Sample", "version": "1.2.3", "kind": "library", "store": "Custom" });
-    assert_eq!(plugin_manifest(&manifest).unwrap().name, "Sample");
-    assert!(plugin_manifest(&with(manifest, "id", json!("../bad"))).is_err());
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const STORES: [&str; 21] = [
+pub const STORES: [&str; 22] = [
     "Steam",
     "Epic Games",
     "GOG",
@@ -24,6 +24,7 @@ pub const STORES: [&str; 21] = [
     "Big Fish Games",
     "Game Jolt",
     "Meta Quest",
+    "Google Play Games",
     "Custom",
 ];
 
@@ -342,18 +343,6 @@ fn manual_source() -> String {
     "manual".into()
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginManifest {
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    pub kind: String,
-    pub store: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manifest_folder: Option<String>,
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionValues {
@@ -381,6 +370,7 @@ pub const STORE_SOURCES: &[(&str, &str)] = &[
     ("bigfish", "Big Fish Games"),
     ("gamejolt", "Game Jolt"),
     ("meta", "Meta Quest"),
+    ("googleplay", "Google Play Games"),
 ];
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

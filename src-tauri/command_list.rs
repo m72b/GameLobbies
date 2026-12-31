@@ -79,8 +79,6 @@ pub const COMMANDS: &[&str] = &[
     "launchers_link",
     "launchers_assign_check",
     "launchers_unassign",
-    "plugins_list",
-    "plugins_install",
     "backup_export",
     "backup_import",
     "notes_get",

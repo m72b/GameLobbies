@@ -1,7 +1,7 @@
 // Settings page and its sections.
 
 import { Fragment, useEffect, useState } from 'react'
-import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Puzzle, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
+import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
 import type { IgdbBulkProgress, IgnoredPath, MotionPreference, Settings, SettingsSection, SteamGridDbStyle, StoreId, StoreStatus } from '../shared/types'
 import { steamGridDbStyles } from '../shared/types'
 import { osPrefersReducedMotion } from './motion'
@@ -30,7 +30,6 @@ const sections = [
   ['Collections and tags', 'Organize the library into collections', Blocks],
   ['Backup and sync', 'Export your library and back up game saves', Cloud],
   ['Keyboard shortcuts', 'Browse available keyboard controls', Keyboard],
-  ['Plugins / Add-ons', 'Install declarative community library plugins', Puzzle],
   ['About and updates', 'Version, project information and updates', CircleHelp]
 ] as const
 
@@ -107,7 +106,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
     return () => media!.removeEventListener?.('change', change)
   }, [])
   const setSettings = onSettings
-  const [plugins, setPlugins] = useState<any[]>([])
   const localScan = useLocalScan()
   const [themeUrl, setThemeUrl] = useState('')
   const [repoUrl, setRepoUrl] = useState('')
@@ -119,7 +117,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
   useEffect(() => {
     const offIgdb = window.lobby.igdb.onProgress(setIgdbProgress)
     void Promise.all([
-      window.lobby.plugins.list().then(setPlugins),
       window.lobby.library.stores().then(setStores).catch(() => undefined),
       window.lobby.igdb.progress().then(next => { if (next.total > 0 || next.running) setIgdbProgress(next) }).catch(() => undefined)
     ])
@@ -173,11 +170,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
     if (path) say('Backup saved to ' + path)
   }
   const importBackup = async () => say('Imported ' + await window.lobby.backup.import() + ' games')
-  const installPlugin = async () => {
-    const list = await window.lobby.plugins.install()
-    setPlugins(list)
-    say('Plugin manifest added')
-  }
   const toggleStore = (id: StoreId, enabled: boolean) => {
     const current = settings.disabledStores ?? []
     const next = enabled ? current.filter(item => item !== id) : [...current.filter(item => item !== id), id]
@@ -343,12 +335,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             ['Ctrl + K', 'Focus search'], ['Ctrl + ,', 'Open Settings'], ['Enter', 'Launch focused game'], ['Escape', 'Close Settings, a sheet, detail or modal'],
             ['Arrow keys', 'Move grid focus and scroll'], ['Right click', 'Open game menu']
           ].map(([key, action]) => <div className="feature-row" key={key}><kbd>{key}</kbd><span>{action}</span></div>)}
-        </div>}
-
-        {section === 'Plugins / Add-ons' && <div className="settings-card">
-          <div className="card-heading"><div><h3>Community plugins</h3><p>Install declarative JSON manifests. Plugin JavaScript is not downloaded or executed.</p></div><button className="secondary-button" onClick={() => void installPlugin()}><Puzzle size={16} /> Add manifest</button></div>
-          {plugins.map(plugin => <div className="feature-row" key={plugin.id}>{plugin.name}<span className="status-pill">v{plugin.version}</span></div>)}
-          <a className="external-link" href="https://playnite.link/addons.html">Browse the Playnite add-on catalog</a>
         </div>}
 
         {section === 'About and updates' && <UpdatesSection autoCheck={settings.autoCheckUpdates} onAutoCheckChange={enabled => void save({ autoCheckUpdates: enabled })} />}

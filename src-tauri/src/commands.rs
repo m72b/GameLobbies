@@ -497,29 +497,11 @@ pub async fn theme_reset(app: AppHandle, state: State<'_, AppState>) -> CmdResul
     Ok(notify_settings(&app, saved))
 }
 
-#[tauri::command]
-pub async fn plugins_list(state: State<'_, AppState>) -> CmdResult<Vec<Value>> {
-    db::plugins(&state.db.lock()).map_err(err)
-}
-
 pub(crate) fn read_limited_json(path: &Path, max: u64, what: &str) -> anyhow::Result<Value> {
     if std::fs::metadata(path)?.len() > max {
         anyhow::bail!("{what} is too large.");
     }
     Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
-}
-
-#[tauri::command]
-pub async fn plugins_install(
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-) -> CmdResult<Vec<Value>> {
-    if let Some(path) = pick_file(&window, "Plugin manifests", &["json"]).await {
-        let raw = read_limited_json(&path, 64 * 1024, "Plugin manifest").map_err(err)?;
-        let manifest = validation::plugin_manifest(&raw).map_err(err)?;
-        db::save_plugin(&state.db.lock(), &manifest).map_err(err)?;
-    }
-    db::plugins(&state.db.lock()).map_err(err)
 }
 
 #[tauri::command]

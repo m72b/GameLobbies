@@ -1,6 +1,6 @@
 // Store and provider icons.
 
-import { siBattledotnet, siEa, siEpicgames, siGamejolt, siGogdotcom, siHumblebundle, siItchdotio, siLegacygames, siMeta, siMihoyo, siRiotgames, siRockstargames, siSteam, siUbisoft } from 'simple-icons'
+import { siBattledotnet, siEa, siEpicgames, siGamejolt, siGogdotcom, siGoogleplay, siHumblebundle, siItchdotio, siLegacygames, siMeta, siMihoyo, siRiotgames, siRockstargames, siSteam, siUbisoft } from 'simple-icons'
 import { FolderOpen, Gamepad2, Joystick } from 'lucide-react'
 import type { AchievementProvider } from '../shared/types'
 import { PROVIDERS } from '../shared/achievements'
@@ -19,7 +19,8 @@ const brandPaths: Record<string, string> = {
   HoYoPlay: siMihoyo.path,
   'Legacy Games': siLegacygames.path,
   'Game Jolt': siGamejolt.path,
-  'Meta Quest': siMeta.path
+  'Meta Quest': siMeta.path,
+  'Google Play Games': siGoogleplay.path
 }
 
 const textMarks: Record<string, string> = { Xbox: 'X', 'Amazon Games': 'a' }

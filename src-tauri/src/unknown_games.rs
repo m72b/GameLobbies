@@ -462,6 +462,7 @@ const STORES: &[&str] = &[
     "legacy games launcher",
     "bfgclient",
     "oculusclient",
+    "crosvm",
     "twitch",
     "curseforge",
     "modrinth",

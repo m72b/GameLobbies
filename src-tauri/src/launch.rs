@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-const LAUNCH_SCHEMES: [&str; 9] = [
+const LAUNCH_SCHEMES: [&str; 10] = [
     "steam",
     "com.epicgames.launcher",
     "goggalaxy",
@@ -24,6 +24,7 @@ const LAUNCH_SCHEMES: [&str; 9] = [
     "uplay",
     "xbox",
     "ms-xbox-gamepass",
+    "googleplaygames",
 ];
 
 pub const OWNED_ONLY_PREFIX: &str = "owned-only:";

@@ -352,8 +352,6 @@ pub fn run() {
             launcher_commands::launchers_link,
             launcher_commands::launchers_assign_check,
             launcher_commands::launchers_unassign,
-            commands::plugins_list,
-            commands::plugins_install,
             commands::backup_export,
             commands::backup_import,
             notes::notes_get,
