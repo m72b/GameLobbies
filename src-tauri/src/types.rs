@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const STORES: [&str; 12] = [
+pub const STORES: [&str; 21] = [
     "Steam",
     "Epic Games",
     "GOG",
@@ -15,6 +15,15 @@ pub const STORES: [&str; 12] = [
     "itch.io",
     "Amazon Games",
     "Humble",
+    "Rockstar Games",
+    "Riot Games",
+    "HoYoPlay",
+    "Wargaming",
+    "IndieGala",
+    "Legacy Games",
+    "Big Fish Games",
+    "Game Jolt",
+    "Meta Quest",
     "Custom",
 ];
 
@@ -362,6 +371,16 @@ pub const STORE_SOURCES: &[(&str, &str)] = &[
     ("amazon", "Amazon Games"),
     ("itch", "itch.io"),
     ("xbox", "Xbox / Microsoft Store"),
+    ("rockstar", "Rockstar Games"),
+    ("riot", "Riot Games"),
+    ("hoyoplay", "HoYoPlay"),
+    ("wargaming", "Wargaming"),
+    ("humble", "Humble"),
+    ("indiegala", "IndieGala"),
+    ("legacy", "Legacy Games"),
+    ("bigfish", "Big Fish Games"),
+    ("gamejolt", "Game Jolt"),
+    ("meta", "Meta Quest"),
 ];
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

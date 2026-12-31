@@ -10,6 +10,7 @@ import { EmulatorsSection, LibraryFoldersSection, useLocalScan } from './library
 import { ReviewSection } from './review-panel'
 import { LaunchersSection } from './launcher-settings'
 import { UpdatesSection } from './updates-section'
+import { SaveBackupsSettings } from './save-backups-settings'
 import { IgdbAttribution } from './igdb-details'
 import { ApiKeysSection, KeyStatusLine, type ApiKeys } from './api-keys'
 import { AccountsSection, type Accounts } from './accounts'
@@ -27,7 +28,7 @@ const sections = [
   ['Startup and behavior', 'Choose how the app opens and closes', Settings2],
   ['Playtime and stats', 'Playtime tracking, game details from IGDB, and the cover cache', Star],
   ['Collections and tags', 'Organize the library into collections', Blocks],
-  ['Backup and sync', 'Export or restore your local library', Cloud],
+  ['Backup and sync', 'Export your library and back up game saves', Cloud],
   ['Keyboard shortcuts', 'Browse available keyboard controls', Keyboard],
   ['Plugins / Add-ons', 'Install declarative community library plugins', Puzzle],
   ['About and updates', 'Version, project information and updates', CircleHelp]
@@ -329,11 +330,13 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
           <button className="secondary-button coming-soon-control" disabled>Manage collections · Coming soon</button>
         </div>}
 
-        {section === 'Backup and sync' && <div className="settings-card">
-          <h3>Local backup</h3><p>Export titles, routes, settings and emulator profiles to JSON. Image files are not included: covers and your screenshots stay in GameLobbies's local data folder, and screenshots must be added again on another PC.</p>
-          <div className="settings-actions"><button className="primary-button" onClick={() => void exportBackup()}>Export library</button><button className="secondary-button" onClick={() => void importBackup()}>Import backup</button></div>
-          <div className="feature-row"><span>Automatic backup</span><span className="coming-soon">Coming soon</span></div>
-        </div>}
+        {section === 'Backup and sync' && <>
+          <div className="settings-card">
+            <h3>Local backup</h3><p>Export titles, routes, settings and emulator profiles to JSON. Image files are not included: covers and your screenshots stay in GameLobbies's local data folder, and screenshots must be added again on another PC.</p>
+            <div className="settings-actions"><button className="primary-button" onClick={() => void exportBackup()}>Export library</button><button className="secondary-button" onClick={() => void importBackup()}>Import backup</button></div>
+          </div>
+          <SaveBackupsSettings say={say} />
+        </>}
 
         {section === 'Keyboard shortcuts' && <div className="settings-card shortcuts">
           {[

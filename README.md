@@ -33,7 +33,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 ## Highlights
 
 **One library**
-- Finds installed games from Steam, Epic Games, GOG, Xbox / Microsoft Store, EA app, Battle.net, Ubisoft Connect, Amazon Games and itch.io automatically.
+- Finds installed games from Steam, Epic Games, GOG, Xbox / Microsoft Store, EA app, Battle.net, Ubisoft Connect, Amazon Games, itch.io, Rockstar Games, Riot Games, HoYoPlay, Wargaming, Humble App, IndieGala, Legacy Games, Big Fish Games, Game Jolt and Meta Quest automatically.
 - Optional store sign-ins add the games you own but haven't installed, with their playtime: **Steam** (in your browser), **GOG** (in your browser) and **Battle.net**.
 - Scans your own game folders and emulator folders: 23 known emulators and 24 systems, with ROMs matched to the right emulator.
 - Custom launchers with your own name, icon, colour and start mode, including launchers that must be open and signed in before a game starts.
@@ -140,6 +140,11 @@ RetroAchievements only receives your username, your key and game numbers. GameLo
 | Battle.net | Installed games from Windows records; with a sign-in, every game on your account |
 | EA app, Ubisoft Connect, Amazon Games | Installed games from Windows registry and uninstall records |
 | itch.io | Installed games from the itch app folders |
+| Rockstar Games, Wargaming | Installed games from Windows uninstall records |
+| Riot Games | Installed games from the Riot Client's records |
+| HoYoPlay, Legacy Games, Big Fish Games | Installed games from the Windows registry |
+| Humble App, IndieGala, Game Jolt | Installed games from each app's own list |
+| Meta Quest | Installed PC VR games from the Meta Horizon Link (Oculus) libraries |
 | Xbox / Microsoft Store | Installed game packages (best effort) |
 
 Each store can be turned off in **Settings → Libraries**.
@@ -210,11 +215,12 @@ GameLobbies is licensed under the [GNU General Public License v3.0](LICENSE) (GP
 
 ## Trademarks
 
-GameLobbies is an independent project. It is not affiliated with or endorsed by Valve, Epic Games, GOG, Microsoft, Ubisoft, Electronic Arts, Blizzard, Amazon, itch.io, Twitch, IGDB, SteamGridDB, the Wikimedia Foundation, Playnite, One Game Launcher, or any emulator project. Store names and logos are trademarks of their owners and are used only to identify the stores GameLobbies works with. Store icons come from [Simple Icons](https://simpleicons.org/) (CC0).
+GameLobbies is an independent project. It is not affiliated with or endorsed by Valve, Epic Games, GOG, Microsoft, Ubisoft, Electronic Arts, Blizzard, Amazon, itch.io, Rockstar Games, Riot Games, HoYoverse, Wargaming, Humble Bundle, IndieGala, Legacy Games, Big Fish Games, Game Jolt, Meta, Twitch, IGDB, SteamGridDB, the Wikimedia Foundation, Playnite, One Game Launcher, or any emulator project. Store names and logos are trademarks of their owners and are used only to identify the stores GameLobbies works with. Store icons come from [Simple Icons](https://simpleicons.org/) (CC0).
 
 ## Acknowledgements
 
 - [Playnite](https://playnite.link/) inspired the idea of one library for every store. GameLobbies includes none of its code or assets.
 - Cover art comes from the [SteamGridDB](https://www.steamgriddb.com/) community, and game details from [IGDB.com](https://www.igdb.com/), [Wikidata](https://www.wikidata.org/), [Wikipedia](https://en.wikipedia.org/) and [Wikimedia Commons](https://commons.wikimedia.org/).
+- Save folder suggestions: source [PCGamingWiki](https://www.pcgamingwiki.com/) and its contributors, through the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest) by Matthew T. Kennerly and, for a few more games, the [extra manifests](https://github.com/BloodShed-Oni/ludusavi-extra-manifests) by BloodShed (both [MIT License](docs/THIRD-PARTY-NOTICES.md)).
 - The [Quantico](https://fonts.google.com/specimen/Quantico) font by Matthew Desmond is bundled through [`@fontsource/quantico`](https://fontsource.org/fonts/quantico) under the [SIL Open Font License 1.1](https://openfontlicense.org/).
 - The app icon uses letter shapes from [Roboto](https://fonts.google.com/specimen/Roboto) (Apache License 2.0).

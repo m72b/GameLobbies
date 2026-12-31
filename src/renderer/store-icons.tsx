@@ -1,6 +1,6 @@
 // Store and provider icons.
 
-import { siBattledotnet, siEa, siEpicgames, siGogdotcom, siItchdotio, siSteam, siUbisoft } from 'simple-icons'
+import { siBattledotnet, siEa, siEpicgames, siGamejolt, siGogdotcom, siHumblebundle, siItchdotio, siLegacygames, siMeta, siMihoyo, siRiotgames, siRockstargames, siSteam, siUbisoft } from 'simple-icons'
 import { FolderOpen, Gamepad2, Joystick } from 'lucide-react'
 import type { AchievementProvider } from '../shared/types'
 import { PROVIDERS } from '../shared/achievements'
@@ -12,10 +12,17 @@ const brandPaths: Record<string, string> = {
   'EA app': siEa.path,
   'Battle.net': siBattledotnet.path,
   Ubisoft: siUbisoft.path,
-  'itch.io': siItchdotio.path
+  'itch.io': siItchdotio.path,
+  Humble: siHumblebundle.path,
+  'Rockstar Games': siRockstargames.path,
+  'Riot Games': siRiotgames.path,
+  HoYoPlay: siMihoyo.path,
+  'Legacy Games': siLegacygames.path,
+  'Game Jolt': siGamejolt.path,
+  'Meta Quest': siMeta.path
 }
 
-const textMarks: Record<string, string> = { Xbox: 'X', 'Amazon Games': 'a', Humble: 'H' }
+const textMarks: Record<string, string> = { Xbox: 'X', 'Amazon Games': 'a' }
 
 const displayNames: Record<string, string> = {
   'Xbox / Microsoft Store': 'Xbox',

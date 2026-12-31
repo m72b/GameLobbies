@@ -783,6 +783,9 @@ pub async fn launch_game(
         .get(route_index)
         .ok_or_else(|| anyhow!("No launch route is configured."))?;
     let state = app.state::<AppState>();
+    if state.save_backups.restoring(&game.id) {
+        bail!("This game's saves are being restored. Try again when that has finished.");
+    }
     if wait == LauncherWait::IfNotRunning
         && crate::game_shortcuts::play(&state, &game.id, route).await?
     {
@@ -833,9 +836,23 @@ pub async fn launch_game(
                 if route.source_id == "epic" {
                     bail!("This Epic Games entry still uses Legendary, which is no longer supported. Restart GameLobbies to switch it to the Epic Games Launcher.");
                 }
-                spawn_detached(&path, &parse_launch_arguments(Some(args)))?;
+                let args = parse_launch_arguments(Some(args));
+                match spawn_detached_in(&path, &args, path.parent()) {
+                    Ok(_) => {}
+                    Err(e) if e.raw_os_error() == Some(740) => {
+                        crate::platform::shell_open_with(path, &args).await?
+                    }
+                    Err(e) => bail!("Could not start {}: {e}", path.display()),
+                }
             }
-            None => shell_open(path.to_string_lossy().into_owned()).await?,
+            None => {
+                let folder = path
+                    .parent()
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .into_owned();
+                crate::platform::shell_open_in(path.to_string_lossy().into_owned(), folder).await?
+            }
         },
     }
     watch_game(&state, &game.id, route)?;

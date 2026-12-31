@@ -18,6 +18,9 @@ import { StorageView } from './storage-view'
 import { StatsView } from './stats-view'
 import { AchievementsDashboardView } from './achievements-dashboard'
 import { UnlockNotices } from './unlock-notices'
+import { SaveBackupNotices } from './save-backup-notices'
+import { formatBytes } from '../shared/storage'
+import { removeBackupsPrompt } from '../shared/save-backups'
 import { RecentShelf } from './recent-shelf'
 import { GamePage, type GamePageActions } from './game-page'
 import { SettingsView, anchorFor, defaultPage, sectionFor, type SettingsPage } from './settings-view'
@@ -62,7 +65,7 @@ type MenuAction = 'Play' | 'Edit metadata' | 'Set custom cover' | 'Find cover on
 
 const withoutRoutes = ({ routes: _routes, ...game }: Game): Omit<Game, 'routes'> => game
 const isInstalled = (game: Game) => game.routes.some(route => route.installed === true)
-const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Custom']
+const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Rockstar Games', 'Riot Games', 'HoYoPlay', 'Wargaming', 'IndieGala', 'Legacy Games', 'Big Fish Games', 'Game Jolt', 'Meta Quest', 'Custom']
 
 export default function App() {
   const [games, setGames] = useState<Game[]>([])
@@ -315,9 +318,20 @@ export default function App() {
     }
     if (action === 'Open install folder') return window.lobby.library.chooseInstallFolder(game.id)
     if (action === 'Remove' && window.confirm('Remove ' + game.title + ' from your library?')) {
+      let deleteBackups = false
+      try {
+        const saves = await window.lobby.saveBackups.get(game.id)
+        deleteBackups = saves.snapshots.length > 0 && window.confirm(removeBackupsPrompt(game.title, saves.snapshots.length, formatBytes(saves.totalBytes)))
+      } catch (error) {
+        notice('Save backups could not be checked, so none were deleted: ' + (error instanceof Error ? error.message : 'unknown error'))
+      }
       await window.lobby.library.remove(game.id)
       setOpenId(current => current === game.id ? null : current)
       await refresh()
+      if (deleteBackups) {
+        try { await window.lobby.saveBackups.deleteGame(game.id); notice('Removed ' + game.title + ' and its save backups') }
+        catch (error) { notice(game.title + ' was removed, but its save backups were not deleted: ' + (error instanceof Error ? error.message : 'unknown error')) }
+      }
     }
   }
   const scan = async () => {
@@ -552,7 +566,7 @@ export default function App() {
       (view !== 'Favorites' || game.favorite)
     )
   }, [games, query, store, view, fuzzy, onlyInstalled])
-  const railStores = useMemo(() => stores.filter(item => item === store || games.some(game => game.store === item && !game.hidden && (!onlyInstalled || isInstalled(game)))).slice(0, 8), [games, store, onlyInstalled])
+  const railStores = useMemo(() => stores.filter(item => item === store || games.some(game => game.store === item && !game.hidden && (!onlyInstalled || isInstalled(game)))), [games, store, onlyInstalled])
   const counts = useMemo(() => {
     const shown = games.filter(game => !onlyInstalled || isInstalled(game))
     const visible = shown.filter(game => !game.hidden)
@@ -868,6 +882,7 @@ export default function App() {
     </div>}
     <BackloggdNotice status={backloggd.status} enabled={!setupOpen && !(settingsOpen && settingsPage === 'Accounts')} belowUpdate={!!updateNotice} onOpen={openBackloggd} />
     <div className="corner-notices">
+      <SaveBackupNotices onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />
       <UnlockNotices enabled={settings.achievementNotifications !== false} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />
       <UnknownGameNotice enabled={settings.tracking && settings.detectExternalLaunches && settings.suggestUnknownGames} scanning={scanBusy} say={notice} onAdded={result => setGames(result.games)} onScan={scan} />
     </div>

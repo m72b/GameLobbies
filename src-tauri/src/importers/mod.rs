@@ -1,5 +1,6 @@
 // Store library importers. Each returns normalized games with one or more launch routes.
 
+pub mod clients;
 pub mod epic;
 pub mod gog;
 pub mod registry;

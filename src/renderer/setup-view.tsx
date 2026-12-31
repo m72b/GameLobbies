@@ -80,7 +80,7 @@ export function SetupView({ info, accounts, keys, say, onDone }: { info: SetupIn
               <span className="store-badge small"><StoreIcon store={iconName[store.id]} /></span><b>{store.name}</b>{picked.includes(store.id) && <Check size={16} className="setup-check" />}
             </button>)}
           </div>
-          <p className="muted-text">Amazon Games, emulators and other launchers are still found on this PC; they need no setup</p>
+          <p className="muted-text">Amazon Games, Rockstar, Riot and other stores, and emulators, are still found on this PC; they need no setup</p>
         </>}
 
         {step === 'choices' && <>

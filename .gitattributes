@@ -1,5 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
+# Bundled list of save locations: compressed, never line-ending converted.
+*.gz binary
+
 # Signed test fixtures: byte-exact, never line-ending converted.
 .github/scripts/fixtures/** -text

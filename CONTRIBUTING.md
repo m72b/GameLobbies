@@ -42,6 +42,7 @@ These areas protect users' files and machines. Changes to them get a closer revi
 - **Library folders and scanning** (`roots.rs`, `localscan.rs`, `local.rs`): scans only read; they never rename, move or delete user files. Offline or unreadable folders must never cause games to be removed.
 - **Network and downloads** (`covercache.rs`, `steamgriddb.rs`, `igdb.rs`, `updater.rs`): HTTPS only, host allow-lists, size limits and content checks.
 - **Secrets** (`secrets.rs`): credentials are encrypted with Windows DPAPI and never logged, returned to the UI, or placed in URLs or error messages.
+- **Save backups** (`save_*.rs`): saves are replaced only by a restore the user confirmed, after the current files were backed up, and every step can be undone. Folder links are never followed, names in an imported archive are checked before they are used, and the last usable or a pinned backup is never cleaned up.
 - **The renderer** is treated as semi-trusted: new IPC commands must validate their input and must not let the UI run arbitrary programs or read arbitrary files.
 
 ## Reporting bugs and requesting features
