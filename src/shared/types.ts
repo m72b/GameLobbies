@@ -4,12 +4,12 @@
 // and a session's `seconds` are seconds; IGDB time to beat is seconds; `bytes` absent means unknown;
 // `percent` runs 0 to 100; a `day` is a local `YYYY-MM-DD`; a session under 10 s is never stored.
 
-export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Custom'
+export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Rockstar Games' | 'Riot Games' | 'HoYoPlay' | 'Wargaming' | 'IndieGala' | 'Legacy Games' | 'Big Fish Games' | 'Game Jolt' | 'Meta Quest' | 'Custom'
 export interface GameRoute { sourceId: string; store: Store; appId?: string; launchTarget: string; launchArgs?: string; installPath?: string; owned?: boolean; installed?: boolean; installStates?: Record<string, boolean>; playtimeMinutes?: number; lastPlayed?: number; emulatorId?: string; system?: string;  launcherId?: string;  assigned?: boolean;  name?: string }
 export interface Game { id: string; title: string; cover?: string; defaultCover?: string; store: Store; genre?: string; playtimeMinutes: number; playtimeSeconds?: number; lastPlayed?: number; hidden: boolean; favorite: boolean; routes: GameRoute[] }
 export interface LibraryStats { total: number; imported?: number; errors?: string[]; scannedAt?: number; local?: LocalScanSummary }
 export interface StoreStatus { id: StoreId; name: string; enabled: boolean; found?: number; error?: string; scannedAt?: number }
-export const storeIds = ['steam', 'epic', 'gog', 'ea', 'battlenet', 'ubisoft', 'amazon', 'itch', 'xbox'] as const
+export const storeIds = ['steam', 'epic', 'gog', 'ea', 'battlenet', 'ubisoft', 'amazon', 'itch', 'xbox', 'rockstar', 'riot', 'hoyoplay', 'wargaming', 'humble', 'indiegala', 'legacy', 'bigfish', 'gamejolt', 'meta'] as const
 export type StoreId = typeof storeIds[number]
 export interface ThemeTokens { name: string; bg: string; surface: string; surface2: string; accent: string; text: string; muted: string; radius: string; gap: string; font: string; hover: string; backgroundImage?: string }
 export interface Settings { scanIntervalHours: number; posterWidth: number; showBadges: boolean; animations: boolean; tracking: boolean; theme: ThemeTokens; themeUrl?: string; themeName?: string;  steamGridDbAutoFetch: boolean

@@ -78,15 +78,39 @@ fn wide(value: &str) -> Vec<u16> {
 }
 
 pub async fn shell_open(target: String) -> Result<()> {
-    on_thread(move || shell_open_blocking(&target, None)).await?
+    on_thread(move || shell_open_blocking(&target, None, None)).await?
 }
 
 pub async fn shell_open_in(target: String, cwd: String) -> Result<()> {
-    on_thread(move || shell_open_blocking(&target, Some(&cwd))).await?
+    on_thread(move || shell_open_blocking(&target, Some(&cwd), None)).await?
+}
+
+pub fn plain_arguments(args: &[String]) -> Option<String> {
+    let plain = |arg: &String| {
+        !arg.is_empty()
+            && arg
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._=-".contains(c))
+    };
+    args.iter().all(plain).then(|| args.join(" "))
+}
+
+pub async fn shell_open_with(program: PathBuf, args: &[String]) -> Result<()> {
+    let Some(args) = plain_arguments(args) else {
+        bail!(
+            "{} needs administrator rights and can't be started with these options.",
+            program.display()
+        );
+    };
+    on_thread(move || {
+        let cwd = program.parent().map(|d| d.to_string_lossy().into_owned());
+        shell_open_blocking(&program.to_string_lossy(), cwd.as_deref(), Some(&args))
+    })
+    .await?
 }
 
 #[cfg(windows)]
-fn shell_open_blocking(target: &str, cwd: Option<&str>) -> Result<()> {
+fn shell_open_blocking(target: &str, cwd: Option<&str>, args: Option<&str>) -> Result<()> {
     use windows_sys::Win32::System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     };
@@ -95,6 +119,7 @@ fn shell_open_blocking(target: &str, cwd: Option<&str>) -> Result<()> {
     let verb = wide("open");
     let file = wide(target);
     let directory = cwd.map(wide);
+    let parameters = args.map(wide);
     unsafe {
         let com = CoInitializeEx(
             std::ptr::null(),
@@ -104,7 +129,7 @@ fn shell_open_blocking(target: &str, cwd: Option<&str>) -> Result<()> {
             std::ptr::null_mut(),
             verb.as_ptr(),
             file.as_ptr(),
-            std::ptr::null(),
+            parameters.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
             directory.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()),
             SW_SHOWNORMAL,
         ) as isize;
@@ -119,7 +144,7 @@ fn shell_open_blocking(target: &str, cwd: Option<&str>) -> Result<()> {
 }
 
 #[cfg(not(windows))]
-fn shell_open_blocking(target: &str, _cwd: Option<&str>) -> Result<()> {
+fn shell_open_blocking(target: &str, _cwd: Option<&str>, _args: Option<&str>) -> Result<()> {
     bail!("Opening {target} is only supported on Windows.")
 }
 

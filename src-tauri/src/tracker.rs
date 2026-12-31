@@ -141,6 +141,17 @@ const GENERIC_FOLDERS: &[&str] = &[
     "amazon games",
     "itch",
     "apps",
+    "riot games",
+    "rockstar games",
+    "hoyoplay",
+    "wargaming.net",
+    "humble",
+    "humble games",
+    "indiegala",
+    "legacy games",
+    "big fish games",
+    "oculus",
+    "software",
 ];
 
 #[derive(Clone, Debug, Default)]
@@ -203,6 +214,11 @@ impl PathGuard {
                 ("origin", &[][..]),
                 ("ubisoft\\ubisoft game launcher", &["games"][..]),
                 ("battle.net", &[][..]),
+                ("rockstar games\\launcher", &[][..]),
+                ("rockstar games\\social club", &[][..]),
+                ("hoyoplay", &["games"][..]),
+                ("oculus", &["software"][..]),
+                ("meta horizon", &["software"][..]),
             ] {
                 guard
                     .launchers
@@ -216,6 +232,16 @@ impl PathGuard {
             guard
                 .launchers
                 .push(launcher(&format!(r"{local}\itch"), &[]));
+        }
+        if let Some(data) = env("ProgramData") {
+            guard
+                .launchers
+                .push(launcher(&format!(r"{data}\wargaming.net\gamecenter"), &[]));
+        }
+        if let Some(drive) = guard.system[0].get(..2).map(str::to_owned) {
+            guard
+                .launchers
+                .push(launcher(&format!(r"{drive}\riot games\riot client"), &[]));
         }
         for root in crate::importers::steam::steam_roots().unwrap_or_default() {
             if let Some(root) = normalize_path(&root.to_string_lossy()) {
@@ -383,6 +409,7 @@ impl Targets {
             {
                 let target = normalize_path(&route.launch_target);
                 let program = match target.as_deref() {
+                    _ if crate::importers::clients::starts_client(route) => None,
                     Some(t) if t.ends_with(".exe") => Some(t.to_string()),
                     Some(t) if t.ends_with(".lnk") => shortcuts
                         .get(t)

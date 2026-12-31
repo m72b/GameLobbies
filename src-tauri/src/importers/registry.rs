@@ -16,14 +16,14 @@ pub struct RegistryEntry {
 }
 
 impl RegistryEntry {
-    fn text(&self, keys: &[&str]) -> String {
+    pub(super) fn text(&self, keys: &[&str]) -> String {
         keys.iter()
             .filter_map(|k| self.values.get(&k.to_lowercase()))
             .find(|v| !v.is_empty())
             .cloned()
             .unwrap_or_default()
     }
-    fn install_path(&self) -> String {
+    pub(super) fn install_path(&self) -> String {
         expand_path(&self.text(&[
             "installdir",
             "install dir",
@@ -34,7 +34,7 @@ impl RegistryEntry {
             "path",
         ]))
     }
-    fn id(&self) -> String {
+    pub(super) fn id(&self) -> String {
         self.key
             .rsplit('\\')
             .next()
@@ -104,7 +104,7 @@ static IGNORED_EXE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(unins|uninstall|setup|installer|crash|unitycrashhandler|vc_redist|eac|battle\.net|updater|repair)").unwrap()
 });
 
-fn expand_path(value: &str) -> String {
+pub(super) fn expand_path(value: &str) -> String {
     let unquoted = value.trim().trim_matches('"');
     ENV_VAR
         .replace_all(unquoted, |c: &regex::Captures| {
@@ -120,7 +120,7 @@ fn file_name_lower(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn executable_path(entry: &RegistryEntry, install_path: &str) -> Option<PathBuf> {
+pub(super) fn executable_path(entry: &RegistryEntry, install_path: &str) -> Option<PathBuf> {
     let icon = expand_path(&entry.text(&["displayicon", "display icon"]));
     let icon = ICON_INDEX.replace(&icon, "").trim_matches('"').to_string();
     if icon.to_lowercase().ends_with(".exe") && Path::new(&icon).exists() {
@@ -283,7 +283,7 @@ const UNINSTALL_ROOTS: [&str; 3] = [
 pub struct UninstallCache(Option<Vec<RegistryEntry>>);
 
 impl UninstallCache {
-    fn entries(&mut self) -> Result<&[RegistryEntry]> {
+    pub(super) fn entries(&mut self) -> Result<&[RegistryEntry]> {
         if self.0.is_none() {
             let mut all = Vec::new();
             for root in UNINSTALL_ROOTS {
@@ -360,7 +360,7 @@ pub fn scan_source(source: &Source, cache: &mut UninstallCache) -> Result<Vec<Ga
     Ok(found.into_values().collect())
 }
 
-fn title_case(name: &str) -> String {
+pub(super) fn title_case(name: &str) -> String {
     let spaced: String = name
         .chars()
         .map(|c| if c == '-' || c == '_' { ' ' } else { c })

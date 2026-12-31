@@ -62,7 +62,7 @@ type MenuAction = 'Play' | 'Edit metadata' | 'Set custom cover' | 'Find cover on
 
 const withoutRoutes = ({ routes: _routes, ...game }: Game): Omit<Game, 'routes'> => game
 const isInstalled = (game: Game) => game.routes.some(route => route.installed === true)
-const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Custom']
+const stores: StoreName[] = ['Steam', 'Epic Games', 'GOG', 'EA app', 'Battle.net', 'Xbox', 'Ubisoft', 'Emulator', 'itch.io', 'Amazon Games', 'Humble', 'Rockstar Games', 'Riot Games', 'HoYoPlay', 'Wargaming', 'IndieGala', 'Legacy Games', 'Big Fish Games', 'Game Jolt', 'Meta Quest', 'Custom']
 
 export default function App() {
   const [games, setGames] = useState<Game[]>([])
@@ -552,7 +552,7 @@ export default function App() {
       (view !== 'Favorites' || game.favorite)
     )
   }, [games, query, store, view, fuzzy, onlyInstalled])
-  const railStores = useMemo(() => stores.filter(item => item === store || games.some(game => game.store === item && !game.hidden && (!onlyInstalled || isInstalled(game)))).slice(0, 8), [games, store, onlyInstalled])
+  const railStores = useMemo(() => stores.filter(item => item === store || games.some(game => game.store === item && !game.hidden && (!onlyInstalled || isInstalled(game)))), [games, store, onlyInstalled])
   const counts = useMemo(() => {
     const shown = games.filter(game => !onlyInstalled || isInstalled(game))
     const visible = shown.filter(game => !game.hidden)

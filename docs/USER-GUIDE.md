@@ -26,7 +26,7 @@ When GameLobbies starts with an empty library (no games and no library folders),
 
 1. **Welcome**: what GameLobbies does without any account.
 2. **Your stores**: pick the stores you use.
-3. **How to use each store**: for Steam, GOG and Battle.net, **Sign in**, **Installed files only** or **Skip**. Xbox and Epic Games are marked *sign-in coming soon* and can be set to installed files only; EA app, Ubisoft Connect and itch.io are installed files only. Amazon Games, emulators and other launchers need no setup.
+3. **How to use each store**: for Steam, GOG and Battle.net, **Sign in**, **Installed files only** or **Skip**. Xbox and Epic Games are marked *sign-in coming soon* and can be set to installed files only; EA app, Ubisoft Connect and itch.io are installed files only. Amazon Games, Rockstar, Riot and the other stores, and emulators, need no setup.
 4. **Sign in** (only when you chose to sign in somewhere): one card per store. Steam: sign in through Steam, then add a free Steam Web API key in the same form as under **Settings → API keys** (see [Steam games you own](#steam-games-you-own-but-havent-installed)). GOG: see [Signing in to GOG](#signing-in-to-gog). Battle.net: see [Signing in to Battle.net](#signing-in-to-battlenet).
 5. **Library folders**: add folders with PC games, ROMs or emulators.
 6. **Optional keys**: SteamGridDB and IGDB, as in [API keys](#api-keys).
@@ -79,7 +79,14 @@ The Windows scanners support these sources:
 | GOG | Owned titles from the local GOG Galaxy database, with installed state when available |
 | EA app, Battle.net, Ubisoft Connect, Amazon Games | Best-effort installed-game discovery from Windows registry and uninstall records |
 | itch.io | Installed games found in the local itch app folders |
+| Rockstar Games, Wargaming | Installed games from Windows uninstall records |
+| Riot Games | Installed games from the Riot Client's records |
+| HoYoPlay, Legacy Games, Big Fish Games | Installed games from the Windows registry |
+| Humble App, IndieGala, Game Jolt | Installed games from each app's own list |
+| Meta Quest | Installed PC VR games from the Meta Horizon Link (Oculus) libraries |
 | Xbox / Microsoft Store | Best-effort installed game-package scan; package-name matching can miss games |
+
+Riot Games, HoYoPlay and Wargaming games start through their own launcher, and playtime counts from the game's folder, not the launcher. If a store's games are on a drive that isn't connected, that store's scan reports it and its entries stay as they are.
 
 All stores are detected automatically; no store accounts or keys are needed. **Settings → Libraries** shows which stores and launchers were found on this PC, lets you turn each one off, and sets the scan interval. In the library, **Sort → Library** orders games by store, then title.
 

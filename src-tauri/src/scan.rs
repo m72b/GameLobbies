@@ -1,7 +1,7 @@
 // Library scan orchestration and the optional scheduled rescan.
 
 use crate::db;
-use crate::importers::{epic, gog, registry, steam, xbox};
+use crate::importers::{clients, epic, gog, registry, steam, xbox};
 use crate::platform::on_thread;
 use crate::state::AppState;
 use crate::types::{now_ms, Game, LibraryStats, StoreDetection, StoreStatus, STORE_SOURCES};
@@ -224,6 +224,15 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
             "itch.io installed",
             blocking(registry::scan_itch).await,
             "itch-installed",
+        );
+    }
+    for client in clients::CLIENTS.iter().filter(|s| on(s.id)) {
+        let label = format!("{} installed", client.name);
+        c.record(
+            client.id,
+            &label,
+            blocking(|| client.scan()).await,
+            client.source,
         );
     }
     if on("xbox") {
