@@ -213,7 +213,10 @@ pub fn apply_account(
                     crate::stats::prune_store_playtime(conn, playtime_source, &list.owned_ids)?;
                 }
             }
-            let gone: HashSet<String> = if list.complete {
+            // Sony's list of played games may be cut off without saying so, so a missing PlayStation
+            // game proves nothing. Signing out or turning the store off removes them.
+            let may_remove = list.complete && store != AccountStore::Playstation;
+            let gone: HashSet<String> = if may_remove {
                 previous
                     .iter()
                     .filter(|id| !list.owned_ids.contains(*id))
@@ -223,7 +226,7 @@ pub fn apply_account(
                 HashSet::new()
             };
             let was_pending: HashSet<String> = sync.pending_gone.iter().cloned().collect();
-            let plan = if list.complete {
+            let plan = if may_remove {
                 plan_removal(&previous, &gone, &was_pending, sync.pending_since, now)
             } else {
                 RemovalPlan {
@@ -246,12 +249,19 @@ pub fn apply_account(
             sync.pending_gone = pending;
             sync.failures = 0;
             sync.next_at = now + REFRESH_AFTER_MS;
-            let message = if !plan.held.is_empty() && plan.to_drop.is_empty() && list.complete {
+            let message = if !plan.held.is_empty() && plan.to_drop.is_empty() && may_remove {
                 format!("{name} returned far fewer games than before; nothing was removed. It will be checked again later.")
             } else {
                 format!(
                     "{} on {name} · {} added{}",
-                    plural(list.owned_ids.len(), "owned game"),
+                    plural(
+                        list.owned_ids.len(),
+                        if store == AccountStore::Playstation {
+                            "game"
+                        } else {
+                            "owned game"
+                        }
+                    ),
                     created.len(),
                     if list.complete {
                         ""

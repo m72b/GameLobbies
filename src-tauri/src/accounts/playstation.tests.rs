@@ -366,7 +366,7 @@ fn console_games_are_added_beside_a_pc_copy_and_kept_when_the_list_is_partial() 
     );
     let store = AccountStore::Playstation;
     let status = apply::apply_account(&mut conn, store, &Ok(full), 1000, None).unwrap();
-    assert_eq!(status.message, "2 owned games on PlayStation · 2 added");
+    assert_eq!(status.message, "2 games on PlayStation · 2 added");
     let console = crate::db::get_game(&conn, "playstation:concept-800001")
         .unwrap()
         .unwrap();
@@ -383,10 +383,87 @@ fn console_games_are_added_beside_a_pc_copy_and_kept_when_the_list_is_partial() 
     assert!(crate::db::get_game(&conn, "playstation:concept-800001")
         .unwrap()
         .is_some());
+    let shorter = outcome(
+        &[entry("Other Game", json!("800002"), "PPSA80002_00", "PS5")],
+        &[],
+        true,
+    );
+    for at in [2500, 2_000_000_000] {
+        apply::apply_account(&mut conn, store, &Ok(shorter.clone()), at, None).unwrap();
+        assert!(crate::db::get_game(&conn, "playstation:concept-800001")
+            .unwrap()
+            .is_some());
+    }
     let rejected =
         apply::apply_account(&mut conn, store, &Err(FetchError::Rejected), 3000, None).unwrap();
     assert!(rejected.needs_sign_in);
     assert!(rejected.message.contains("Sign in again"));
     assert_eq!(apply::sign_out(&mut conn, store).unwrap(), 2);
     assert!(crate::db::get_game(&conn, "steam:1").unwrap().is_some());
+}
+
+#[test]
+fn ids_do_not_depend_on_the_order_of_the_list() {
+    let mut games = vec![
+        entry("Same Title", Value::Null, "PPSA00009_00", "PS5"),
+        entry("Same Title", Value::Null, "CUSA00009_00", "PS4"),
+        entry("Zeros", json!("000123"), "CUSA00010_00", "PS4"),
+        entry("Zeros", json!(123), "PPSA00010_00", "PS5"),
+    ];
+    let forward = outcome(&games, &[], true);
+    games.reverse();
+    let backward = outcome(&[], &games, true);
+    assert_eq!(ids(&forward), ["concept-123", "title-CUSA00009_00"]);
+    assert_eq!(ids(&forward), ids(&backward));
+}
+
+#[test]
+fn only_a_refusal_asks_for_a_new_sign_in() {
+    let busy = br#"{"errors":[{"message":"login service temporarily unavailable"}]}"#;
+    assert!(matches!(
+        parse_list(busy, PURCHASED_FIELD),
+        Err(FetchError::Invalid(_))
+    ));
+}
+
+#[test]
+fn the_sony_account_token_is_never_kept() {
+    let keep = |name: &str| {
+        crate::accounts::cookies::StoredCookie::from_webview(
+            name,
+            "abc",
+            ".playstation.com",
+            "/",
+            true,
+            true,
+            None,
+            COOKIE_DOMAINS,
+        )
+        .is_some()
+    };
+    assert!(keep("session"));
+    assert!(!keep("npsso") && !keep("NPSSO"));
+}
+
+#[tokio::test]
+async fn a_page_shorter_than_asked_for_skips_nothing() {
+    let short = full_page(900000)[..50].to_vec();
+    let rest = vec![entry("Last Game", json!("999999"), "PPSA99999_00", "PS5")];
+    let (server, _) = store_server(vec![
+        (
+            target(&purchased_url(&shape(), 0, PAGE_SIZE)),
+            ok(
+                &page(&short, 0, false).replace("\"size\":50", "\"size\":100"),
+                "",
+            ),
+        ),
+        (
+            target(&purchased_url(&shape(), 50, PAGE_SIZE)),
+            ok(&page(&rest, 50, true), ""),
+        ),
+    ])
+    .await;
+    let http = StoreHttp::local(Default::default());
+    let out = fetch(&http, &local_base(&server)).await.unwrap();
+    assert_eq!(out.games.len(), 51);
 }

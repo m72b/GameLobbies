@@ -447,7 +447,11 @@ pub async fn accounts_set_mode(
                 state.accounts.set_notice(
                     store,
                     true,
-                    format!("{} shows installed games only.", store.name()),
+                    if store == AccountStore::Playstation {
+                        "PlayStation games are turned off.".into()
+                    } else {
+                        format!("{} shows installed games only.", store.name())
+                    },
                 );
             }
             AccountMode::Account => {
@@ -506,10 +510,14 @@ pub async fn accounts_sync(
         return Err("Add your Steam Web API key first (Settings → API keys).".into());
     }
     if status.mode != AccountMode::Account {
-        return Err(format!(
-            "{} is set to installed games only. Choose Account to sync it.",
-            store.name()
-        ));
+        return Err(if store == AccountStore::Playstation {
+            "PlayStation is set to Off. Choose Account to sync it.".into()
+        } else {
+            format!(
+                "{} is set to installed games only. Choose Account to sync it.",
+                store.name()
+            )
+        });
     }
     if stores::is_synced_store(store) {
         stores::sync_now(&app, store).await.map_err(err)?;

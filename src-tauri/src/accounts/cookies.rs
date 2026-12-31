@@ -90,6 +90,7 @@ impl StoredCookie {
 
     fn valid(&self, allowed: &[&str]) -> bool {
         name_ok(&self.name)
+            && !self.name.eq_ignore_ascii_case("npsso")
             && value_ok(&self.value)
             && self.path.len() <= 1024
             && self.path.bytes().all(|b| (0x21..0x7f).contains(&b))

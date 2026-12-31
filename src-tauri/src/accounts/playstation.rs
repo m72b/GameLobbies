@@ -73,7 +73,6 @@ pub fn played_url(base: &Url) -> Url {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PageInfo {
     pub is_last: Option<bool>,
-    pub next: Option<usize>,
 }
 
 const AUTH_WORDS: &[&str] = &[
@@ -82,9 +81,6 @@ const AUTH_WORDS: &[&str] = &[
     "unauthenticated",
     "forbidden",
     "not authorized",
-    "sign in",
-    "signin",
-    "login",
 ];
 
 fn error_kind(errors: &[Value]) -> FetchError {
@@ -125,19 +121,12 @@ pub fn parse_list(body: &[u8], field: &str) -> Result<(Vec<Value>, Option<PageIn
                 .and_then(Value::as_array)
                 .cloned()
                 .ok_or(FetchError::Invalid("the list of games is missing."))?;
-            let info = list.get("pageInfo").filter(|p| p.is_object()).map(|p| {
-                let number = |k: &str| {
-                    p.get(k)
-                        .and_then(Value::as_u64)
-                        .and_then(|n| usize::try_from(n).ok())
-                };
-                PageInfo {
+            let info = list
+                .get("pageInfo")
+                .filter(|p| p.is_object())
+                .map(|p| PageInfo {
                     is_last: p.get("isLast").and_then(Value::as_bool),
-                    next: number("offset")
-                        .zip(number("size"))
-                        .and_then(|(o, s)| o.checked_add(s)),
-                }
-            });
+                });
             Ok((games, info))
         }
         _ => match value.get("errors").and_then(Value::as_array) {
@@ -153,11 +142,9 @@ fn concept_id(entry: &Value) -> Option<String> {
         Value::String(s) => s.clone(),
         _ => return None,
     };
-    (!text.is_empty()
-        && text.len() <= 12
-        && text.bytes().all(|b| b.is_ascii_digit())
-        && text.bytes().any(|b| b != b'0'))
-    .then_some(text)
+    let id = text.trim_start_matches('0');
+    (!id.is_empty() && text.len() <= 12 && id.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| id.to_string())
 }
 
 fn title_id_ok(id: &str) -> bool {
@@ -266,8 +253,11 @@ pub fn outcome(purchased: &[Value], played: &[Value], complete: bool) -> FetchOu
     let mut out = HashMap::new();
     let mut keys = HashMap::new();
     let owned: Vec<&Value> = purchased.iter().filter(|e| !skipped(e)).collect();
+    // Sony's order changes with every purchase and play session; the ids must not.
+    let mut entries: Vec<&Value> = owned.into_iter().chain(played.iter()).collect();
+    entries.sort_by_cached_key(|e| title_id(e));
     for with_concept in [true, false] {
-        for entry in owned.iter().copied().chain(played.iter()) {
+        for entry in &entries {
             add(&mut out, &mut keys, entry, with_concept);
         }
     }
@@ -312,17 +302,14 @@ async fn purchased(http: &StoreHttp, base: &Url) -> Result<(Vec<Value>, bool), F
         if all.len() >= MAX_GAMES {
             return Ok((all, false));
         }
-        let last = info.and_then(|i| i.is_last).unwrap_or(count < PAGE_SIZE);
-        if last {
+        let last = info.and_then(|i| i.is_last);
+        if last == Some(true) {
             return Ok((all, true));
         }
-        let next = info
-            .and_then(|i| i.next)
-            .unwrap_or(start.saturating_add(count));
-        if count == 0 || next <= start {
+        if count == 0 || (last.is_none() && count < PAGE_SIZE) {
             return Ok((all, false));
         }
-        start = next;
+        start += count;
     }
     Ok((all, false))
 }
