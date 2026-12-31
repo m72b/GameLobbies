@@ -37,6 +37,8 @@ pub const COMMANDS: &[&str] = &[
     "settings_open",
     "theme_load",
     "theme_reset",
+    "theme_repo_list",
+    "theme_repo_apply",
     "diagnostics_report",
     "diagnostics_open_logs",
     "emulators_list",

@@ -1,0 +1,13 @@
+{
+  "name": "Midnight Ink",
+  "bg": "#0d1117",
+  "surface": "#141a23",
+  "surface2": "#1d2531",
+  "accent": "#7cb7ff",
+  "text": "#e6edf5",
+  "muted": "#8b98a9",
+  "radius": "10px",
+  "gap": "14px",
+  "font": "Segoe UI Variable Text, Segoe UI, sans-serif",
+  "hover": "lift"
+}

@@ -43,6 +43,8 @@
     "allow-settings-open",
     "allow-theme-load",
     "allow-theme-reset",
+    "allow-theme-repo-list",
+    "allow-theme-repo-apply",
     "allow-diagnostics-report",
     "allow-diagnostics-open-logs",
     "allow-emulators-list",

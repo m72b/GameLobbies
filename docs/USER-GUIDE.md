@@ -443,6 +443,12 @@ GameLobbies ships with a built-in dark fallback theme. Additional themes can be 
 
 Theme JSON example: [`themes/example.json`](../themes/example.json). CSS themes should define supported `--token-name` values inside a `:root` block.
 
+### Theme repository
+
+**Settings → Appearance → Theme repository** lists ready-made themes. Press **Browse themes** to load the list, then **Apply** on a card; the colours on each card show what the theme looks like. The built-in list comes from this project's [`themes`](../themes/index.json) folder. To use another list, paste its HTTPS address into **Index address**; **Use the default index** goes back.
+
+An index is a small JSON file: `{ "version": 1, "themes": [{ "name", "author", "description", "file" }] }`. Each `file` is the name of a theme file (JSON or token-only CSS) in the same folder as the index. Only listed files in that folder are fetched, and they are checked the same way as any remote theme, so a theme can only change colours, corners, spacing, the font and the hover effect. Nothing is run. The address must be HTTPS on a public website name (no IP addresses or local names). The list is only fetched when you press **Browse themes** or **Apply**.
+
 ## Extensions
 
 Library integrations live in `src-tauri/src/importers/`. Each importer discovers games in the Rust backend and returns normalized game records with one or more launch routes. Scans are orchestrated in `src-tauri/src/scan.rs`.

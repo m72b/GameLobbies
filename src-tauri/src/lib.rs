@@ -70,6 +70,7 @@ mod steamgriddb;
 mod storage;
 mod taken;
 mod theme;
+mod theme_repo;
 mod tracker;
 mod tray;
 mod types;
@@ -310,6 +311,8 @@ pub fn run() {
             commands::settings_open,
             commands::theme_load,
             commands::theme_reset,
+            commands::theme_repo_list,
+            commands::theme_repo_apply,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_open_logs,
             local_commands::emulators_list,

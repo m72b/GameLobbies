@@ -1,0 +1,13 @@
+{
+  "name": "Orchid",
+  "bg": "#130f17",
+  "surface": "#1b1522",
+  "surface2": "#28202f",
+  "accent": "#c9a0ff",
+  "text": "#efe9f5",
+  "muted": "#a094ae",
+  "radius": "14px",
+  "gap": "16px",
+  "font": "Segoe UI Variable Text, Segoe UI, sans-serif",
+  "hover": "lift"
+}

@@ -69,7 +69,9 @@ const api: LobbyAPI = {
   },
   theme: {
     load: url => call('theme_load', { url }),
-    reset: () => call('theme_reset')
+    reset: () => call('theme_reset'),
+    repoList: indexUrl => call('theme_repo_list', { indexUrl }),
+    repoApply: (indexUrl, file) => call('theme_repo_apply', { indexUrl: indexUrl ?? '', file })
   },
   emulators: {
     list: () => call('emulators_list'),

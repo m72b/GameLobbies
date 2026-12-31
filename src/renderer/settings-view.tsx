@@ -111,7 +111,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
   const [plugins, setPlugins] = useState<any[]>([])
   const localScan = useLocalScan()
   const [themeUrl, setThemeUrl] = useState('')
-  const [repoUrl, setRepoUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [stores, setStores] = useState<StoreStatus[]>([])
   const [sgdbFetching, setSgdbFetching] = useState(false)
@@ -270,7 +269,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             <div className="settings-actions"><button className="primary-button" disabled={busy || !themeUrl.trim()} onClick={() => void doTheme()}><Paintbrush size={16} />{busy ? 'Loading…' : 'Load theme'}</button><button className="secondary-button" onClick={() => void resetTheme()}><RotateCcw size={16} /> Reset to default</button></div>
             {settings.themeName && settings.themeUrl && <div className="remote-tag">Remote theme · {settings.themeName}</div>}
           </div>
-          <div className="settings-card"><h3>Theme repository</h3><p>Theme repository browsing is not available yet</p><label className="field-label">Repository index URL<input value={repoUrl} onChange={event => setRepoUrl(event.target.value)} placeholder="Coming soon" disabled /></label><span className="coming-soon">Coming soon</span></div>
+          <ThemeRepository settings={settings} onSettings={setSettings} say={say} />
         </>}
 
         {section === 'Startup and behavior' && <div className="settings-card">

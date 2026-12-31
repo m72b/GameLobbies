@@ -8,6 +8,7 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 
 ### Added
 - **Grid density**: **Settings → Appearance → Grid density** chooses Comfortable, Default or Compact spacing between posters and under their titles. Default looks as before.
+- **Theme repository**: **Settings → Appearance → Theme repository** lists ready-made themes with colour previews and applies one with a click. Five new dark themes are included, and you can point it at another HTTPS theme index. Nothing from an index is run.
 - **Arrange the library yourself**: drag a game on the main page to move it, or press **Ctrl** with an arrow key. Your order is kept under **Sort → Custom**, and works in every store, launcher and favorites list. Newly added games go to the end.
 - **Ten more stores**: installed games from Rockstar Games, Riot Games, HoYoPlay, Wargaming, Humble App, IndieGala, Legacy Games, Big Fish Games, Game Jolt and Meta Quest (PC VR) are found automatically. Each can be turned off under **Settings → Libraries**. No accounts or keys are needed.
 - **Save backups** on the game page: back up a game's save folders, see every backup with its date, size and reason, and restore one after a preview of exactly which files would be added or replaced. The files you have now are always backed up first, other files in the folder are left alone, and a restore that fails puts everything back. One game can have several save folders, and linked versions of a game keep theirs apart.
