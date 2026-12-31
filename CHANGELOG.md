@@ -7,6 +7,7 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 ## [Unreleased]
 
 ### Added
+- **Collections**: group games into collections of your own and use them as tags. Make them from the side menu or **Settings → Collections**, add a game from its menu or its page (**Add to collection…**), see one by picking it in the side menu, and see a game's collections on its page. A game can be in several collections, they follow linking, unlinking and removing games, and they are part of the library backup. Sorting, search and drag order keep working inside a collection.
 - **Grid density**: **Settings → Appearance → Grid density** chooses Comfortable, Default or Compact spacing between posters and under their titles. Default looks as before.
 - **Theme repository**: **Settings → Appearance → Theme repository** lists ready-made themes with colour previews and applies one with a click. Five new dark themes are included, and you can point it at another HTTPS theme index. Nothing from an index is run.
 - **Arrange the library yourself**: drag a game on the main page to move it, or press **Ctrl** with an arrow key. Your order is kept under **Sort → Custom**, and works in every store, launcher and favorites list. Newly added games go to the end.

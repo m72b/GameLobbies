@@ -885,6 +885,7 @@ fn backups_round_trip_route_names_and_links() {
         play_sessions: Some(crate::sessions::export_all(&conn).unwrap()),
         launchers: None,
         game_links: Some(backup_records(&conn).unwrap()),
+        collections: None,
         game_achievement_sources: Some(crate::achievements::export_sources(&conn).unwrap()),
         retro_matches: None,
     };
@@ -1195,6 +1196,7 @@ fn full_backup(conn: &Connection) -> serde_json::Value {
         play_sessions: Some(crate::sessions::export_all(conn).unwrap()),
         launchers: None,
         game_links: Some(backup_records(conn).unwrap()),
+        collections: None,
         game_achievement_sources: Some(crate::achievements::export_sources(conn).unwrap()),
         retro_matches: None,
     };

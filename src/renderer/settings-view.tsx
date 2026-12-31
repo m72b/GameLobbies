@@ -11,6 +11,8 @@ import { EmulatorsSection, LibraryFoldersSection, useLocalScan } from './library
 import { ReviewSection } from './review-panel'
 import { LaunchersSection } from './launcher-settings'
 import { UpdatesSection } from './updates-section'
+import { ThemeRepository } from './theme-repository'
+import { CollectionsSettings, type Collections } from './collections'
 import { SaveBackupsSettings } from './save-backups-settings'
 import { IgdbAttribution } from './igdb-details'
 import { ApiKeysSection, KeyStatusLine, type ApiKeys } from './api-keys'
@@ -28,7 +30,7 @@ const sections = [
   ['Appearance', 'Poster size and motion, cover art from SteamGridDB, and themes', SlidersHorizontal],
   ['Startup and behavior', 'Choose how the app opens and closes', Settings2],
   ['Playtime and stats', 'Playtime tracking, game details from IGDB, and the cover cache', Star],
-  ['Collections and tags', 'Organize the library into collections', Blocks],
+  ['Collections', 'Group games into collections of your own and use them as tags', Blocks],
   ['Backup and sync', 'Export your library and back up game saves', Cloud],
   ['Keyboard shortcuts', 'Browse available keyboard controls', Keyboard],
   ['Plugins / Add-ons', 'Install declarative community library plugins', Puzzle],
@@ -85,9 +87,10 @@ function IgnoredPrograms({ say }: { say(text: string): void }) {
 export type SettingsPage = Section
 export const defaultPage: SettingsPage = 'Libraries'
 
-export function SettingsView({ settings, onSettings, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
+export function SettingsView({ settings, onSettings, collections, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
   settings: Settings
   onSettings(next: Settings): void
+  collections: Collections
   say(text: string): void
   keys: ApiKeys
   accounts: Accounts
@@ -325,10 +328,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
           </div>
         </>}
 
-        {section === 'Collections and tags' && <div className="settings-card">
-          <h3>Collections</h3><p>Collection creation and tags are not available yet</p>
-          <button className="secondary-button coming-soon-control" disabled>Manage collections · Coming soon</button>
-        </div>}
+        {section === 'Collections' && <CollectionsSettings collections={collections} say={say} />}
 
         {section === 'Backup and sync' && <>
           <div className="settings-card">

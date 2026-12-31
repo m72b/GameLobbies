@@ -68,6 +68,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 **Fits your PC**
 - A calm dark interface where the cover art brings the colour, readable at any window size: the side menu folds into icons in a smaller window.
 - Launch on boot, minimize to tray and close to tray, so playtime tracking keeps running in the background.
+- Collections you make yourself, also usable as tags, with a list in the side menu.
 - Themes (with a built-in theme repository), a choice of grid density and how much motion you want, and a first-time setup that asks only what it needs.
 
 **Built to be safe**

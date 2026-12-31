@@ -8,6 +8,7 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Store libraries](#store-libraries)
 - [Emulators and ROM library](#emulators-and-rom-library)
 - [Custom launchers](#custom-launchers)
+- [Collections](#collections)
 - [Linked games, versions and launch options](#linked-games-versions-and-launch-options)
 - [Launch options](#launch-options)
 - [Play session history](#play-session-history)
@@ -251,6 +252,17 @@ These show how the arguments are put together, for made-up launchers. They are n
 - A fixed flag with a folder: program `ArcadeBox.exe`, arguments `--portable --folder {target}`, target **Folder**. It runs `ArcadeBox.exe --portable --folder D:\Arcade\Pac-Man`.
 - The first example with launch options `-windowed -nosplash` on one game: it runs `ModHub.exe --open D:\Games\Retro\Chrono.iso -windowed -nosplash`. The confirmation lists the four arguments and says that 3 and 4 are the game's launch options.
 - A launcher that doesn't take games on its command line (for example one you only sign in to, which then unlocks its games' files): don't use arguments; set it to **Open it first, then start games directly** instead.
+
+## Collections
+
+Collections group games the way you like, for example "Co-op nights" or "Finish this year". They also work as tags: a game can be in as many collections as you want.
+
+- **Make one:** press **New collection** under **Collections** in the side menu, or use **Settings → Collections**. A name can have up to 40 characters, names are not case-sensitive ("Co-op" and "co-op" are the same), and you can have up to 100 collections.
+- **Add a game:** right-click a game and choose **Add to collection…**, or open its page and use **⋯ → Add to collection…** or the **Collections** block on the page. Tick the collections you want and press **Save**. You can also create a new collection in the same window.
+- **See a collection:** pick it under **Collections** in the side menu. The number next to it counts the games you can see (hidden games, and not-installed games when you show installed games only, are not counted). Sorting, search and your own drag order keep working inside a collection. Pick it again to go back to all games. When the side menu is folded, each collection shows its first letter.
+- **Rename or delete:** in **Settings → Collections**. Deleting a collection never deletes any game.
+
+Collections are kept when you remove a game from the library, link games (the linked game is in every collection its entries were in) and unlink them again (both games stay in the collections of the original). A game that is in a collection counts as customised, so a scan never removes it. Collections are part of **Back up library** and come back with **Restore**; backups made before collections existed still restore, and games that are not in your library are skipped.
 
 ## Linked games, versions and launch options
 

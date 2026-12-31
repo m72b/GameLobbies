@@ -23,6 +23,8 @@ mod art;
 mod autostart;
 mod backloggd;
 mod catalog;
+mod collection_commands;
+mod collections;
 mod commands;
 mod covercache;
 mod db;
@@ -313,6 +315,11 @@ pub fn run() {
             commands::theme_reset,
             commands::theme_repo_list,
             commands::theme_repo_apply,
+            collection_commands::collections_list,
+            collection_commands::collections_create,
+            collection_commands::collections_rename,
+            collection_commands::collections_delete,
+            collection_commands::collections_set_for_game,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_open_logs,
             local_commands::emulators_list,

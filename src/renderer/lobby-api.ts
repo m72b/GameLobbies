@@ -129,6 +129,13 @@ const api: LobbyAPI = {
     export: () => call('backup_export'),
     import: () => call('backup_import')
   },
+  collections: {
+    list: () => call('collections_list'),
+    create: name => call('collections_create', { name }),
+    rename: (id, name) => call('collections_rename', { id, name }),
+    remove: id => call('collections_delete', { id }),
+    setForGame: (gameId, collectionIds) => call('collections_set_for_game', { gameId, collectionIds })
+  },
   saveBackups: {
     get: gameId => call('save_backups_get', { gameId }),
     detect: gameId => call('save_backups_detect', { gameId }),

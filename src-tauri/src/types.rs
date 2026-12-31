@@ -461,6 +461,8 @@ pub struct Backup {
     pub launchers: Option<Vec<crate::launchers::CustomLauncher>>,
     #[serde(default, rename = "gameLinks", skip_serializing_if = "Option::is_none")]
     pub game_links: Option<Vec<crate::links::LinkRecord>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collections: Option<Vec<crate::collections::CollectionBackup>>,
     #[serde(
         default,
         rename = "gameAchievementSources",

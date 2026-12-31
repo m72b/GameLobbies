@@ -593,6 +593,8 @@ pub async fn backup_export(
                 .filter(|launchers| !launchers.is_empty()),
             game_links: Some(crate::links::backup_records(&conn).map_err(err)?)
                 .filter(|links| !links.is_empty()),
+            collections: Some(crate::collections::export_backup(&conn).map_err(err)?)
+                .filter(|collections| !collections.is_empty()),
             game_achievement_sources: Some(
                 crate::achievements::export_sources(&conn).map_err(err)?,
             )
