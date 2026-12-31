@@ -11,4 +11,9 @@ import './styles.css'
 
 if (!Object.isFrozen(Object.prototype)) console.warn('GameLobbies: Object.prototype is not frozen; /freeze-prototype.js did not run.')
 
+window.addEventListener('keydown', event => {
+  const typing = event.target instanceof Element && event.target.closest('input, textarea')
+  if (event.ctrlKey && !event.altKey && event.code === 'KeyA' && !typing) event.preventDefault()
+})
+
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>)

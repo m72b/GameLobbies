@@ -1,7 +1,7 @@
 // Root component: library, game page and the other views, with the app-wide state.
 // Saves from the UI leave launch routes alone: scans and the native pickers own them.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Fuse from 'fuse.js'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { BarChart3, ChevronDown, CircleUserRound, CloudDownload, EyeOff, Gamepad2, HardDrive, Heart, History, Library, Minus, MoreHorizontal, PanelLeftClose, Play, Plus, Search, Settings as SettingsGear, Square, Trophy, X } from 'lucide-react'
@@ -33,6 +33,8 @@ import { gridKey, isRectVisible, rectOf, type Rect } from '../shared/motion'
 import { LinkReview } from './link-review'
 import { UnknownGameNotice } from './unknown-game-notice'
 import { routeRef } from '../shared/routes'
+import { parseOrder, placeInOrder, sortByOrder } from '../shared/custom-order'
+import { useCardDrag } from './use-card-drag'
 import { SessionHistory } from './session-history'
 import { elapsedSeconds, formatClock, useNow } from './format'
 import { LauncherIcon, useLaunchers } from './launcher-icon'
@@ -40,9 +42,13 @@ import { LauncherWaitDialog, LinkLauncherDialog, type WaitingLaunch } from './la
 import { displayStore, filterLauncherId, gameLauncher, gameMatchesFilter, identifierProblem, isLabelOnly, kindLabel, launcherFilter, launcherKinds } from '../shared/launchers'
 
 type View = 'All Games' | 'Favorites' | 'Hidden'
-type SortBy = 'title' | 'lastPlayed' | 'playtime' | 'library'
-const sortOptions: SortBy[] = ['title', 'lastPlayed', 'playtime', 'library']
+type SortBy = 'title' | 'lastPlayed' | 'playtime' | 'library' | 'custom'
+const sortOptions: SortBy[] = ['title', 'lastPlayed', 'playtime', 'library', 'custom']
 const SORT_KEY = 'gameLobby.sortBy'
+const ORDER_KEY = 'gameLobby.customOrder'
+function storedOrder(): string[] {
+  try { return parseOrder(window.localStorage.getItem(ORDER_KEY)) } catch { return [] }
+}
 function storedSort(): SortBy {
   try {
     const value = window.localStorage.getItem(SORT_KEY)
@@ -67,6 +73,7 @@ export default function App() {
   const [view, setView] = useState<View>('All Games')
   const [sortBy, setSortByState] = useState<SortBy>(storedSort)
   const setSortBy = (value: SortBy) => { setSortByState(value); rememberSort(value) }
+  const [customOrder, setCustomOrder] = useState<string[]>(storedOrder)
   const [openId, setOpenId] = useState<string | null>(null)
   const [storageOpen, setStorageOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
@@ -128,6 +135,7 @@ export default function App() {
   const focusedIdRef = useRef<string | null>(null)
   const colsRef = useRef(6)
   const scrollToRowRef = useRef<(row: number) => void>(() => {})
+  const moveGameRef = useRef<(from: number, to: number) => void>(() => {})
 
   const refresh = async () => {
     const [nextGames, nextSettings, nextTimes] = await Promise.all([window.lobby.library.list(), window.lobby.settings.get(), window.lobby.stats.storeTimes().catch(() => ({}) as Record<string, StoreTime>)])
@@ -441,7 +449,13 @@ export default function App() {
         if (index < 0) index = 0
         else {
           const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowDown' ? colsRef.current : -colsRef.current
+          const from = index
           index = Math.max(0, Math.min(list.length - 1, index + delta))
+          if (event.ctrlKey) {
+            moveGameRef.current(from, index)
+            scrollToRowRef.current(Math.floor(index / colsRef.current))
+            return
+          }
         }
         const next = list[index]
         setFocusedId(next.id)
@@ -515,6 +529,7 @@ export default function App() {
     resize()
     return () => observer.disconnect()
   }, [awayFromLibrary])
+  const tintOf = useMemo(() => new Map(games.map((game, index) => [game.id, index])), [games])
   const runningById = useMemo(() => new Map(running.map(item => [item.gameId, item])), [running])
   const nowPlaying = useMemo(() => {
     const item = running.find(entry => entry.state === 'running') || running[0]
@@ -547,15 +562,16 @@ export default function App() {
   const activeLauncher = useMemo(() => { const id = filterLauncherId(store); return id ? launchers.find(item => item.id === id) : undefined }, [store, launchers])
   useEffect(() => { if (filterLauncherId(store) && !activeLauncher) setStore('All Games') }, [store, activeLauncher])
   const storeName = (game: Game) => displayStore(game, launchers)
-  const ordered = useMemo(() => {
-    if (query.trim()) return filtered
+  const sortGames = useCallback((list: Game[]) => {
+    if (sortBy === 'custom') return sortByOrder(list, customOrder)
     const name = (game: Game) => displayStore(game, launchers)
-    return [...filtered].sort((a, b) =>
+    return [...list].sort((a, b) =>
       sortBy === 'lastPlayed' ? effectiveLastPlayed(b, storeTimes) - effectiveLastPlayed(a, storeTimes) :
         sortBy === 'playtime' ? effectiveSeconds(b, storeTimes) - effectiveSeconds(a, storeTimes) :
           sortBy === 'library' ? name(a).localeCompare(name(b)) || a.title.localeCompare(b.title) : a.title.localeCompare(b.title)
     )
-  }, [filtered, query, sortBy, launchers, storeTimes])
+  }, [sortBy, customOrder, launchers, storeTimes])
+  const ordered = useMemo(() => query.trim() ? filtered : sortGames(filtered), [filtered, query, sortGames])
   const filterKey = gridKey(view, store, onlyInstalled)
   const [shownKey, setShownKey] = useState(filterKey)
   const shownGames = useRef<Game[]>([])
@@ -569,6 +585,26 @@ export default function App() {
   const rows = useMemo(() => Array.from({ length: Math.ceil(gridGames.length / cols) }, (_, index) => gridGames.slice(index * cols, (index + 1) * cols)), [gridGames, cols])
   const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scrollRef.current, estimateSize: () => settings.posterWidth * 1.5 + 72, overscan: 3 })
   scrollToRowRef.current = row => virtual.scrollToIndex(row, { align: 'auto' })
+  // Another sort never overwrites an arrangement the user already made.
+  const canArrange = () => {
+    if (swapping) return false
+    if (query.trim()) { notice('Clear the search to move games'); return false }
+    if (sortBy !== 'custom' && customOrder.length > 0) { notice('Set Sort to Custom to move games'); return false }
+    return true
+  }
+  const moveGame = (from: number, to: number) => {
+    const next = placeInOrder(sortGames(games).map(game => game.id), ordered.map(game => game.id), from, to)
+    try { window.localStorage.setItem(ORDER_KEY, JSON.stringify(next)) } catch { notice('Your order could not be saved') }
+    setCustomOrder(next)
+    if (sortBy !== 'custom') { setSortBy('custom'); notice('Your own order is saved under Sort: Custom') }
+  }
+  moveGameRef.current = (from, to) => { if (from !== to && canArrange()) moveGame(from, to) }
+  const cardDrag = useCardDrag({
+    scroll: scrollRef, grid: virtualRef, cols, count: gridGames.length,
+    rowStart: row => virtual.measurementsCache[row]?.start ?? 0,
+    canDrag: canArrange, onDrop: moveGame
+  })
+  useEffect(() => cardDrag.cancel, [gridGames, cols, awayFromLibrary, cardDrag.cancel])
   useEffect(() => {
     if (shownKey === filterKey) return
     const target = virtualRef.current
@@ -716,7 +752,7 @@ export default function App() {
         <button type="button" className="update-notice-close" title="Dismiss" aria-label="Dismiss the store accounts banner" onClick={() => void dismissSetupBanner()}><X size={16} /></button>
       </div>}
       <div className="library-meta">
-        <label className="sort-control">Sort<select value={sortBy} onChange={event => setSortBy(event.target.value as SortBy)}><option value="title">Title</option><option value="lastPlayed">Last played</option><option value="playtime">Playtime</option><option value="library">Library</option></select></label>
+        <label className="sort-control">Sort<select value={sortBy} onChange={event => setSortBy(event.target.value as SortBy)}><option value="title">Title</option><option value="lastPlayed">Last played</option><option value="playtime">Playtime</option><option value="library">Library</option><option value="custom">Custom</option></select></label>
         <span className="meta-spacer" />
         <div className="segmented" role="group" aria-label="Installed filter"><button className={onlyInstalled ? 'active' : ''} aria-pressed={onlyInstalled} onClick={() => void setInstalledFilter(true)}>Installed</button><button className={!onlyInstalled ? 'active' : ''} aria-pressed={!onlyInstalled} onClick={() => void setInstalledFilter(false)}>All</button></div>
       </div>
@@ -730,12 +766,14 @@ export default function App() {
                 key={game.id}
                 data-game-id={game.id}
                 tabIndex={focusedId === game.id ? 0 : -1}
-                className="game-card"
+                className={'game-card' + (cardDrag.isHeld(row.index * cols + index) ? ' held' : '')}
+                style={cardDrag.styleFor(row.index * cols + index)}
+                onPointerDown={event => cardDrag.start(event, row.index * cols + index)}
                 onFocus={() => setFocusedId(game.id)}
                 onClick={event => openGame(game, event.currentTarget)}
                 onContextMenu={event => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, game }) }}
               >
-                <CardPoster game={game} index={row.index * cols + index}>
+                <CardPoster game={game} index={tintOf.get(game.id) ?? 0}>
                   {runningById.has(game.id) && <span className={'run-badge ' + runningById.get(game.id)!.state}><span className="gp-live-dot" />{runningById.get(game.id)!.state === 'launching' ? 'Launching' : 'Playing'}</span>}
                   {settings.showBadges && <CardBadge game={game} launchers={launchers} />}
                   <button className="play-overlay" onClick={event => { event.stopPropagation(); void launch(game) }}><Play size={16} fill="currentColor" strokeWidth={1.5} /> Play</button>

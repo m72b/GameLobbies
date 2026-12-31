@@ -6,6 +6,12 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 
 ## [Unreleased]
 
+### Added
+- **Arrange the library yourself**: drag a game on the main page to move it, or press **Ctrl** with an arrow key. Your order is kept under **Sort → Custom**, and works in every store, launcher and favorites list. Newly added games go to the end.
+
+### Fixed
+- Labels, buttons and artwork can no longer be selected or dragged like text on a web page. Notes, file paths, descriptions and error messages can still be selected and copied.
+
 ## [2.1.0] — 2026-12-31
 
 ### Added
