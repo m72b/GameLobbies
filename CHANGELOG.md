@@ -9,6 +9,15 @@ Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbi
 ### Changed
 - The theme loader in **Settings → Appearance** is now called **LobbiesUI** instead of MyUI. Themes work as before.
 
+## [2.4.0] — 2027-01-01
+
+### Changed
+- **A calmer game page**: Notes, Memories, Save backups, Launchers, Controller and Install folder are folded to one line each, with a short summary such as the number of memories or the state of the backups. Click a line to open it; what you open stays open for every game.
+- **Activity** shows only the latest entry. Open it for the recent sessions, the totals and **All sessions**.
+
+### Removed
+- The **Playtime** block at the side of the game page, because the same numbers are in the bar at the top.
+
 ## [2.3.0] — 2027-01-01
 
 ### Added

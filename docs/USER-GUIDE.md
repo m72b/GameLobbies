@@ -322,7 +322,7 @@ Some games come with more than one way to start: a launcher, the game's own `.ex
 
 ## Play session history
 
-Every tracked session (game, start, end, duration and whether it was launched from GameLobbies or detected running) is kept in the library. The game page lists recent sessions with their date and start and end times; **All sessions** on the game page, and **Play history** in the side menu, open the full history for one game or for all games, loaded 50 at a time.
+Every tracked session (game, start, end, duration and whether it was launched from GameLobbies or detected running) is kept in the library. The game page lists recent sessions with their date and start and end times; **All sessions** (shown when **Activity** is open on the game page), and **Play history** in the side menu, open the full history for one game or for all games, loaded 50 at a time.
 
 - **Limits.** Sessions are only recorded while GameLobbies is running. A game that starts and ends while GameLobbies is closed isn't recorded, and detection relies on the game's process being seen with a game window.
 - **Crashes and shutdowns.** Playtime is saved every few seconds while a game runs. If GameLobbies closes unexpectedly, the next start ends the open session at the last time the game was seen running and marks it **Interrupted**; it is never counted up to the current time.
@@ -413,6 +413,8 @@ Signing in to GOG again, signing out, or choosing installed files only removes t
 Your RetroAchievements unlocks also appear in the game's [Memories](#memories-timeline), with their points; a game with more than one provider names the provider on each entry.
 
 ## Memories timeline
+
+**Notes**, **Memories**, **Save backups**, **Launchers**, **Controller** and **Install folder** on a game's page are folded to one line with a short summary. Click the line to open or fold it; your choice is remembered and applies to every game. **Activity** shows the latest entry until you open it, and **All sessions** is there once it is open.
 
 **Memories** on a game's page is one timeline, newest day first, with a heading for each day in your local time. A day can hold three kinds of entries:
 

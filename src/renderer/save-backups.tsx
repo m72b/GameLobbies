@@ -9,6 +9,7 @@ import { Check, CircleOff, Download, FileText, FolderCog, History, LoaderCircle,
 import type { ImportOutcome, RestoreOutcome, RestorePlan, SaveBackupOutcome, SaveBackupOverride, SaveBackupsView, SaveCandidate, SaveJob, SaveMapping, SaveSnapshot, SaveSnapshotFiles } from '../shared/types'
 import { formatBytes } from '../shared/storage'
 import { EMULATED_WARNING, MAX_LABEL, actionBlocks, addFolder, automaticLine, backupSummary, capRows, changedFiles, countText, deleteConfirm, draftDirty, draftFromMapping, draftProblems, draftToInput, emptyDraft, folderName, folderSample, importNotice, jobPercent, jobText, keptLine, latestRestorable, moreText, newestFirst, operationText, pairsOf, pairsProblem, reasonText, removeMappingText, restoreBlock, restoreConfirmation, restoreHeadline, resultText, routeText, saveBackupState, sourceText, stateInfo, type FolderPairs, type MappingDraft, type SaveState } from '../shared/save-backups'
+import { Fold } from './fold'
 import { Sheet } from './sheet'
 import { formatDate, formatTime } from './format'
 import './save-backups.css'
@@ -158,16 +159,15 @@ export function SaveBackupsSection({ gameId, title }: { gameId: string; title: s
   const [configure, setConfigure] = useState<{ initial?: MappingDraft } | null>(null)
   const [history, setHistory] = useState<{ restore: boolean } | null>(null)
   const [cancelling, setCancelling] = useState(false)
-  const headId = useId()
   const reasonId = useId()
   const state = view ? saveBackupState(view) : null
   const blocks = view ? actionBlocks(view) : null
   useEffect(() => { if (!view?.job) setCancelling(false) }, [view?.job])
 
-  const head = <div className="sb-head"><h2 id={headId}>Save backups</h2>{view && state && <StateBadge state={state} job={view.job} />}</div>
-  if (!view || !state || !blocks) return <section className="yn-section sb-section" aria-labelledby={headId}>{head}
-    {error ? <div className="form-error" role="alert">{error} <button type="button" className="sb-link" onClick={() => void sb.reload()}>Try again</button></div> : <p className="muted-text" role="status">Loading save backups…</p>}
-  </section>
+  if (!view || !state || !blocks) return <Fold name="saves" title="Save backups" className="sb-section"
+    after={error && <div className="form-error" role="alert">{error} <button type="button" className="sb-link" onClick={() => void sb.reload()}>Try again</button></div>}>
+    {!error && <p className="muted-text" role="status">Loading save backups…</p>}
+  </Fold>
 
   const info = stateInfo(state)
   const job = view.job
@@ -189,11 +189,7 @@ export function SaveBackupsSection({ gameId, title }: { gameId: string; title: s
   })
   const reasons = [blocks.backup && blocks.backup === blocks.restore ? 'Back up now and Restore are unavailable: ' + blocks.backup : '', blocks.backup && blocks.backup !== blocks.restore ? 'Back up now is unavailable: ' + blocks.backup : '', blocks.restore && blocks.backup !== blocks.restore ? 'Restore is unavailable: ' + blocks.restore : ''].filter(Boolean)
 
-  return <section className="yn-section sb-section" aria-labelledby={headId} aria-busy={!!job}>
-    {head}
-    {info.hint && state !== 'interrupted' && <p className="sb-hint">{info.hint}</p>}
-
-    {view.interrupted && <div className="sb-alert" role="alert">
+  const interrupted = view.interrupted && <div className="sb-alert" role="alert">
       <TriangleAlert size={16} aria-hidden="true" />
       <div>
         <b>A restore was interrupted</b>
@@ -204,7 +200,14 @@ export function SaveBackupsSection({ gameId, title }: { gameId: string; title: s
           <button type="button" className="secondary-button" disabled={frozen} onClick={() => void run('recover', async () => { sb.adopt(await api().recover(view.interrupted!.id, 'keep')); return 'The files were kept as they are.' })}>Keep files as they are</button>
         </div>
       </div>
-    </div>}
+    </div>
+
+  return <Fold name="saves" title="Save backups" className="sb-section" busy={!!job} summary={<StateBadge state={state} job={job} />} before={interrupted} after={<>
+    <StatusLine status={status} />
+    {configure && <ConfigureDialog gameId={gameId} view={view} initial={configure.initial} adopt={sb.adopt} onClose={() => setConfigure(null)} />}
+    <SaveHistorySheet gameId={gameId} title={title} open={!!history} restoreLatest={history?.restore} onClose={() => setHistory(null)} />
+  </>}>
+    {info.hint && state !== 'interrupted' && <p className="sb-hint">{info.hint}</p>}
 
     {job && <JobBar job={job} cancelling={cancelling} onCancel={() => void cancel(job.id)} />}
 
@@ -243,11 +246,7 @@ export function SaveBackupsSection({ gameId, title }: { gameId: string; title: s
       <button type="button" className="secondary-button" disabled={!!blocks.restore || frozen} aria-describedby={reasons.length ? reasonId : undefined} onClick={() => setHistory({ restore: true })}><RotateCcw size={16} /> Restore…</button>
     </div>
     <div id={reasonId} className="sb-reasons">{reasons.map(text => <p key={text} className="muted-text">{text}</p>)}{blocks.configure && <p className="muted-text">Configure folders is unavailable: {blocks.configure}</p>}</div>
-    <StatusLine status={status} />
-
-    {configure && <ConfigureDialog gameId={gameId} view={view} initial={configure.initial} adopt={sb.adopt} onClose={() => setConfigure(null)} />}
-    <SaveHistorySheet gameId={gameId} title={title} open={!!history} restoreLatest={history?.restore} onClose={() => setHistory(null)} />
-  </section>
+  </Fold>
 }
 
 function backupOutcomeText(outcome: SaveBackupOutcome): string {
