@@ -69,7 +69,9 @@ const api: LobbyAPI = {
   },
   appearance: {
     chooseWallpaper: () => call('appearance_choose_wallpaper'),
-    removeWallpaper: () => call('appearance_remove_wallpaper')
+    removeWallpaper: () => call('appearance_remove_wallpaper'),
+    chooseLogo: () => call('appearance_choose_logo'),
+    removeLogo: () => call('appearance_remove_logo')
   },
   theme: {
     load: url => call('theme_load', { url }),

@@ -698,12 +698,62 @@ fn accent_and_background_settings_are_checked() {
 }
 
 #[test]
+fn logo_settings_are_checked() {
+    let good = json!({ "kind": "gradient", "color": "#102030", "color2": "#ABCDEF", "angle": 0, "image": "" });
+    for patch in [
+        json!({ "logo": good }),
+        json!({ "logo": { "kind": "original", "color": "#34d17a", "color2": "#16a34a", "angle": 359, "image": "" } }),
+        json!({ "logo": { "kind": "image", "color": "#34d17a", "color2": "#16a34a", "angle": 90,
+            "image": "logo-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.png" } }),
+    ] {
+        settings_patch(&patch).unwrap();
+    }
+    for (key, bad) in [
+        ("kind", json!("theme")),
+        ("kind", json!("video")),
+        ("color", json!("blue")),
+        ("color", json!("#12345")),
+        ("color2", json!("#12345678")),
+        ("angle", json!(360)),
+        ("angle", json!(-1)),
+        ("image", json!("..\\library.sqlite")),
+        ("image", json!("https://example.com/a.jpg")),
+        (
+            "image",
+            json!("wallpaper-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.jpg"),
+        ),
+        ("extra", json!(1)),
+    ] {
+        let mut value = good.clone();
+        value[key] = bad;
+        assert!(settings_patch(&json!({ "logo": value })).is_err(), "{key}");
+    }
+    let mut value = good.clone();
+    value.as_object_mut().unwrap().remove("angle");
+    assert!(settings_patch(&json!({ "logo": value })).is_err());
+    let mut wrong = json!({ "background": { "kind": "theme", "color": "#102030", "color2": "#102030", "angle": 0, "dim": 85 } });
+    wrong["background"]["image"] = json!("logo-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.png");
+    assert!(settings_patch(&wrong).is_err());
+}
+
+#[test]
 fn settings_saved_before_accents_existed_still_load() {
     let mut old = serde_json::to_value(Settings::default()).unwrap();
     let map = old.as_object_mut().unwrap();
     map.remove("accentColor");
     map.remove("background");
+    map.remove("logo");
     let loaded = settings(&old).unwrap();
     assert_eq!(loaded.accent_color, "theme");
     assert_eq!(loaded.background, AppBackground::default());
+    assert_eq!(loaded.logo, AppLogo::default());
+    assert_eq!(loaded.logo.kind, "accent");
+    assert_eq!(
+        (
+            loaded.logo.color.as_str(),
+            loaded.logo.color2.as_str(),
+            loaded.logo.angle
+        ),
+        ("#34d17a", "#16a34a", 90)
+    );
 }

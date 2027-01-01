@@ -456,7 +456,7 @@ pub async fn settings_get(state: State<'_, AppState>) -> CmdResult<Settings> {
     db::get_settings(&state.db.lock()).map_err(err)
 }
 
-// The wallpaper file changes only through its own commands, so a late save can't bring back a deleted one.
+// The wallpaper and logo files change only through their own commands, so a late save can't bring back a deleted one.
 #[tauri::command]
 pub async fn settings_save(
     app: AppHandle,
@@ -467,7 +467,7 @@ pub async fn settings_save(
     let (before, saved) = {
         let conn = state.db.lock();
         let before = db::get_settings(&conn).map_err(err)?;
-        crate::appearance::keep_wallpaper(&conn, &mut patch).map_err(err)?;
+        crate::appearance::keep_pictures(&conn, &mut patch).map_err(err)?;
         (before, db::put_settings(&conn, patch).map_err(err)?)
     };
     if saved.scan_interval_hours != before.scan_interval_hours {

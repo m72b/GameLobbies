@@ -273,6 +273,8 @@ pub struct Settings {
     pub accent_color: String,
     #[serde(default)]
     pub background: AppBackground,
+    #[serde(default)]
+    pub logo: AppLogo,
     #[serde(default = "default_true")]
     pub backlog_auto_playing: bool,
     #[serde(default = "default_true")]
@@ -301,6 +303,30 @@ impl Default for AppBackground {
             angle: 135,
             image: String::new(),
             dim: 85,
+        }
+    }
+}
+
+pub const LOGO_KINDS: &[&str] = &["accent", "original", "solid", "gradient", "image"];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppLogo {
+    pub kind: String,
+    pub color: String,
+    pub color2: String,
+    pub angle: i64,
+    pub image: String,
+}
+
+impl Default for AppLogo {
+    fn default() -> Self {
+        Self {
+            kind: "accent".into(),
+            color: "#34d17a".into(),
+            color2: "#16a34a".into(),
+            angle: 90,
+            image: String::new(),
         }
     }
 }
@@ -366,6 +392,7 @@ impl Default for Settings {
             language: default_language(),
             accent_color: default_accent_color(),
             background: AppBackground::default(),
+            logo: AppLogo::default(),
             backlog_auto_playing: true,
             watch_folders: true,
         }

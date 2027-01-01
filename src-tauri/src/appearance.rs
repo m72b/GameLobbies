@@ -1,9 +1,9 @@
-// The wallpaper behind the library. The chosen picture is decoded and written again as a copy in the covers
+// The wallpaper behind the library and the picture inside the logo. The chosen picture is decoded and written again as a copy in the covers
 // folder, so its metadata, animation and any trailing data are left behind; the original is only read.
 
 use crate::db;
 use crate::state::AppState;
-use crate::types::{AppBackground, Settings};
+use crate::types::{AppBackground, AppLogo, Settings};
 use anyhow::{anyhow, bail, Result};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use regex::Regex;
@@ -19,17 +19,56 @@ const MAX_SOURCE_DIMENSION: u32 = 16_384;
 const MAX_DECODED_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_WIDTH: u32 = 3840;
 const MAX_HEIGHT: u32 = 2160;
+const LOGO_MAX_SIDE: u32 = 1024;
 const JPEG_QUALITY: u8 = 92;
 
-static WALLPAPER_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\Awallpaper-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)\z",
-    )
+static WALLPAPER_NAME: LazyLock<Regex> = LazyLock::new(|| picture_name("wallpaper"));
+static LOGO_NAME: LazyLock<Regex> = LazyLock::new(|| picture_name("logo"));
+
+fn picture_name(prefix: &str) -> Regex {
+    Regex::new(&format!(
+        r"\A{prefix}-[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}\.(png|jpg|webp)\z"
+    ))
     .unwrap()
-});
+}
+
+/// The two pictures the app keeps in the covers folder. Each has its own file names, so neither can touch the
+/// other's file.
+#[derive(Clone, Copy)]
+enum Picture {
+    Wallpaper,
+    Logo,
+}
+
+impl Picture {
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Wallpaper => "wallpaper",
+            Self::Logo => "logo",
+        }
+    }
+
+    fn name_ok(self, name: &str) -> bool {
+        match self {
+            Self::Wallpaper => WALLPAPER_NAME.is_match(name),
+            Self::Logo => LOGO_NAME.is_match(name),
+        }
+    }
+
+    fn max_size(self) -> (u32, u32) {
+        match self {
+            Self::Wallpaper => (MAX_WIDTH, MAX_HEIGHT),
+            Self::Logo => (LOGO_MAX_SIDE, LOGO_MAX_SIDE),
+        }
+    }
+}
 
 pub fn wallpaper_name_ok(name: &str) -> bool {
-    WALLPAPER_NAME.is_match(name)
+    Picture::Wallpaper.name_ok(name)
+}
+
+pub fn logo_name_ok(name: &str) -> bool {
+    Picture::Logo.name_ok(name)
 }
 
 fn read_source(source: &Path) -> Result<(Vec<u8>, ImageFormat)> {
@@ -110,14 +149,15 @@ fn encode(image: &DynamicImage) -> Result<(Vec<u8>, &'static str)> {
     Ok((out.into_inner(), "jpg"))
 }
 
-pub fn import_wallpaper(covers_dir: &Path, source: &Path) -> Result<String> {
+fn import_picture(covers_dir: &Path, source: &Path, picture: Picture) -> Result<String> {
     let (bytes, format) = read_source(source)?;
     let mut image = decode(&bytes, format)?;
-    if image.width() > MAX_WIDTH || image.height() > MAX_HEIGHT {
-        image = image.resize(MAX_WIDTH, MAX_HEIGHT, image::imageops::FilterType::Triangle);
+    let (max_width, max_height) = picture.max_size();
+    if image.width() > max_width || image.height() > max_height {
+        image = image.resize(max_width, max_height, image::imageops::FilterType::Triangle);
     }
     let (bytes, ext) = encode(&image)?;
-    let name = format!("wallpaper-{}.{ext}", uuid::Uuid::new_v4());
+    let name = format!("{}-{}.{ext}", picture.prefix(), uuid::Uuid::new_v4());
     let failed = |_| anyhow!("Could not save the image.");
     std::fs::create_dir_all(covers_dir).map_err(failed)?;
     let path = covers_dir.join(&name);
@@ -133,10 +173,26 @@ pub fn import_wallpaper(covers_dir: &Path, source: &Path) -> Result<String> {
     Ok(name)
 }
 
-fn delete_wallpaper(covers_dir: &Path, name: &str) {
-    if wallpaper_name_ok(name) {
+pub fn import_wallpaper(covers_dir: &Path, source: &Path) -> Result<String> {
+    import_picture(covers_dir, source, Picture::Wallpaper)
+}
+
+pub fn import_logo(covers_dir: &Path, source: &Path) -> Result<String> {
+    import_picture(covers_dir, source, Picture::Logo)
+}
+
+fn delete_picture(covers_dir: &Path, name: &str, picture: Picture) {
+    if picture.name_ok(name) {
         let _ = std::fs::remove_file(covers_dir.join(name));
     }
+}
+
+fn delete_wallpaper(covers_dir: &Path, name: &str) {
+    delete_picture(covers_dir, name, Picture::Wallpaper);
+}
+
+fn delete_logo(covers_dir: &Path, name: &str) {
+    delete_picture(covers_dir, name, Picture::Logo);
 }
 
 fn store(conn: &rusqlite::Connection, background: &AppBackground) -> Result<Settings> {
@@ -175,14 +231,18 @@ pub fn use_wallpaper(
     }
 }
 
-/// Settings that come from the window or a backup can't change which wallpaper file is in use.
-pub fn keep_wallpaper(
+/// Settings that come from the window or a backup can't change which wallpaper or logo file is in use.
+pub fn keep_pictures(
     conn: &rusqlite::Connection,
     patch: &mut serde_json::Map<String, serde_json::Value>,
 ) -> Result<()> {
     if let Some(serde_json::Value::Object(background)) = patch.get_mut("background") {
         let image = db::get_settings(conn)?.background.image;
         background.insert("image".into(), image.into());
+    }
+    if let Some(serde_json::Value::Object(logo)) = patch.get_mut("logo") {
+        let image = db::get_settings(conn)?.logo.image;
+        logo.insert("image".into(), image.into());
     }
     Ok(())
 }
@@ -204,6 +264,57 @@ pub fn remove_wallpaper(conn: &rusqlite::Connection, covers_dir: &Path) -> Resul
         },
     )?;
     delete_wallpaper(covers_dir, &old);
+    Ok(settings)
+}
+
+fn store_logo(conn: &rusqlite::Connection, logo: &AppLogo) -> Result<Settings> {
+    let mut patch = Map::new();
+    patch.insert("logo".into(), json!(logo));
+    db::put_settings(conn, patch)
+}
+
+// Same order as the wallpaper: save the setting, then delete the old file; a failed save removes the new file.
+pub fn use_logo(conn: &rusqlite::Connection, covers_dir: &Path, name: &str) -> Result<Settings> {
+    let saved = db::get_settings(conn).and_then(|current| {
+        let old = current.logo.image.clone();
+        let next = AppLogo {
+            kind: "image".into(),
+            image: name.into(),
+            ..current.logo
+        };
+        store_logo(conn, &next).map(|settings| (settings, old))
+    });
+    match saved {
+        Ok((settings, old)) => {
+            if old != name {
+                delete_logo(covers_dir, &old);
+            }
+            Ok(settings)
+        }
+        Err(e) => {
+            delete_logo(covers_dir, name);
+            Err(e)
+        }
+    }
+}
+
+pub fn remove_logo(conn: &rusqlite::Connection, covers_dir: &Path) -> Result<Settings> {
+    let current = db::get_settings(conn)?.logo;
+    let old = current.image.clone();
+    let kind = if current.kind == "image" {
+        "accent".into()
+    } else {
+        current.kind.clone()
+    };
+    let settings = store_logo(
+        conn,
+        &AppLogo {
+            kind,
+            image: String::new(),
+            ..current
+        },
+    )?;
+    delete_logo(covers_dir, &old);
     Ok(settings)
 }
 
@@ -239,6 +350,38 @@ pub async fn appearance_remove_wallpaper(
 ) -> CmdResult<Settings> {
     let settings =
         remove_wallpaper(&state.db.lock(), &state.covers_dir()).map_err(|e| e.to_string())?;
+    Ok(crate::commands::notify_settings(&app, settings))
+}
+
+#[tauri::command]
+pub async fn appearance_choose_logo(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> CmdResult<Option<Settings>> {
+    let Some(source) = crate::commands::pick_file(&window, "Images", EXTENSIONS).await else {
+        return Ok(None);
+    };
+    let covers_dir = state.covers_dir();
+    let handle = app.clone();
+    let settings = tauri::async_runtime::spawn_blocking(move || {
+        let name = import_logo(&covers_dir, &source)?;
+        let state = handle.state::<AppState>();
+        let conn = state.db.lock();
+        use_logo(&conn, &covers_dir, &name)
+    })
+    .await
+    .map_err(|_| "Could not prepare that image.".to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok(Some(crate::commands::notify_settings(&app, settings)))
+}
+
+#[tauri::command]
+pub async fn appearance_remove_logo(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<Settings> {
+    let settings = remove_logo(&state.db.lock(), &state.covers_dir()).map_err(|e| e.to_string())?;
     Ok(crate::commands::notify_settings(&app, settings))
 }
 

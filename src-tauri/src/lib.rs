@@ -321,6 +321,8 @@ pub fn run() {
             commands::theme_reset,
             appearance::appearance_choose_wallpaper,
             appearance::appearance_remove_wallpaper,
+            appearance::appearance_choose_logo,
+            appearance::appearance_remove_logo,
             commands::theme_repo_list,
             commands::theme_repo_apply,
             collection_commands::collections_list,

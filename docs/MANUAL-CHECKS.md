@@ -33,6 +33,17 @@ Use a game folder that has been scanned once with **Rescan**.
 3. Choose a phone photo as wallpaper: it is the right way up. Cancel the file window: nothing changes. Choose a text file renamed to `.png`: it is refused and the old wallpaper stays.
 4. Press **Reset**: the app looks the same as before this feature.
 
+## Logo colors
+
+1. With the normal green accent and **Match accent**, the name in the side menu and the **GL** mark look exactly like 2.9.0. Choose a violet accent: both turn violet together. Choose **Original green**: both are green again.
+2. Try **Solid** and **Gradient** with a very dark, a very light and a red color, in the dark theme and in a light theme: both stay readable and the card says when a color was changed. Change the direction of a gradient.
+3. Collapse the side menu, and open the first-time setup (fresh library): the **GL** mark matches the name each time.
+4. Choose **Picture** with a photo, a picture with see-through parts and a very bright one: the letters stay readable. Cancel the file window: nothing changes. Choose a text file renamed to `.png`: it is refused and the old picture stays. Choose another picture: only the old logo picture is removed.
+5. Choose a wallpaper and a logo picture: **Remove picture** keeps the wallpaper, **Remove wallpaper** keeps the logo picture.
+6. Delete the logo picture from the covers folder while the app is closed and start it: **Match accent** shows and the card says the picture is missing.
+7. Restore a library backup made before this version: the logo is on **Match accent**. Press **Reset**: the logo is on **Match accent** too. Check the app icon, tray icon and installer are still green.
+8. Tab through the **Logo** row with the keyboard and with a screen reader: every button and the preview have a name.
+
 ## Status and finish history
 
 1. Set a game to **Backlog**: the side menu shows **Backlog** with a count of 1. Play the game for a few minutes: it becomes **Playing**.

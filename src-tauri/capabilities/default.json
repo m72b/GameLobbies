@@ -45,6 +45,8 @@
     "allow-theme-reset",
     "allow-appearance-choose-wallpaper",
     "allow-appearance-remove-wallpaper",
+    "allow-appearance-choose-logo",
+    "allow-appearance-remove-logo",
     "allow-theme-repo-list",
     "allow-theme-repo-apply",
     "allow-collections-list",

@@ -1,7 +1,7 @@
 // Color rules for a chosen accent and background: text stays readable whatever is picked.
 
 import { t } from './i18n.ts'
-import type { AppBackground, ThemeTokens } from './types'
+import type { AppBackground, AppLogo, ThemeTokens } from './types'
 
 export const MIN_CONTRAST = 4.5
 export const DARK_TEXT = '#0f1410'
@@ -75,6 +75,41 @@ export function readableBackground(color: string, text: string) {
   const forText = moveUntilReadable(color, dark ? '#000000' : '#ffffff', text)
   const shown = dark ? moveUntilReadable(forText, '#000000', SECONDARY_TEXT) : forText
   return { color: shown, adjusted: shown !== color.toLowerCase() }
+}
+
+// The name and the GL mark in the side menu share one fill. `ORIGINAL_LOGO` is the green they always had.
+export const ORIGINAL_LOGO = 'linear-gradient(100deg,#86efac,#34d17a 50%,#16a34a)'
+// The same shades on the GL mark run from corner to corner, as in the app icon.
+const markGradient = ([light, main, dark]: string[]) => `linear-gradient(141deg,${light} 17%,${main} 51.6%,${dark} 86.3%)`
+export const ORIGINAL_MARK = markGradient(['#86efac', '#34d17a', '#16a34a'])
+const LOGO_PICTURE_TINT = 50
+
+export interface LogoLook { fill: string; mark: string; adjusted: boolean; pictureMissing: boolean }
+
+// `accent` is the accent that is shown. The menu sits on the theme's background, so that is what the colors
+// have to be readable against. `picture` is the logo picture's address, or null when there is none to show.
+export function logoLook(theme: ThemeTokens, accent: string, logo: AppLogo, picture: string | null): LogoLook {
+  const readable = (colors: string[]) => {
+    const shown = colors.map(color => moveUntilReadable(color, theme.text, theme.bg))
+    return { shown, adjusted: shown.some((color, i) => color !== colors[i].toLowerCase()) }
+  }
+  const gradient = (angle: number, colors: string[]) => {
+    const { shown, adjusted } = readable(colors)
+    const fill = `linear-gradient(${angle}deg,${shown.join(',')})`
+    return { fill, mark: shown.length === 3 ? markGradient(shown) : fill, adjusted, pictureMissing: false }
+  }
+  const original = { fill: ORIGINAL_LOGO, mark: ORIGINAL_MARK, adjusted: false }
+  if (logo.kind === 'original') return { ...original, pictureMissing: false }
+  if (logo.kind === 'solid') { const { shown, adjusted } = readable([logo.color]); return { fill: shown[0], mark: shown[0], adjusted, pictureMissing: false } }
+  if (logo.kind === 'gradient') return gradient(logo.angle, [logo.color, logo.color2])
+  if (logo.kind === 'image' && picture) {
+    const tint = `color-mix(in srgb,${theme.text} ${LOGO_PICTURE_TINT}%,transparent)` // i18n-same
+    const fill = `linear-gradient(${tint},${tint}),url("${picture.replace(/["\\\r\n]/g, '')}") center/cover no-repeat ${theme.text}`
+    return { fill, mark: fill, adjusted: false, pictureMissing: false }
+  }
+  const missing = logo.kind === 'image'
+  if (accent.toLowerCase() === OK_GREEN) return { ...original, pictureMissing: missing }
+  return { ...gradient(100, [mix(accent, '#ffffff', 0.35), accent, mix(accent, '#000000', 0.3)]), pictureMissing: missing }
 }
 
 export interface AppearanceColors { accent: string; onAccent: string; ok: string; accentAdjusted: boolean; backgroundAdjusted: boolean; backdrop: string | null }

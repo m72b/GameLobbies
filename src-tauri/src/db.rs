@@ -1671,7 +1671,7 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
         let Value::Object(mut patch) = serde_json::to_value(settings)? else {
             unreachable!()
         };
-        crate::appearance::keep_wallpaper(&tx, &mut patch)?;
+        crate::appearance::keep_pictures(&tx, &mut patch)?;
         put_settings(&tx, patch)?;
     }
     for emulator in backup.emulators.iter().flatten() {

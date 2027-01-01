@@ -524,14 +524,16 @@ Theme JSON example: [`themes/example.json`](../themes/example.json). CSS themes 
 
 ### Colors and background
 
-**Settings → Appearance → Colors and background** changes two things on top of any theme, so they stay when you switch themes:
+**Settings → Appearance → Colors and background** changes three things on top of any theme, so they stay when you switch themes:
 
 - **Accent**: the theme's own color, one of eight ready-made colors, or **Custom**. If a color would be hard to read, a lighter or darker version is used and the card says so. "OK" marks and high scores stay green.
 - **Background**: the theme's own, **Solid**, **Gradient** (two colors and a direction) or **Wallpaper**. Solid and gradient colors are also adjusted when text would be hard to read on them. The game page keeps a plain background, because its banner fades into it.
 
 A wallpaper is a PNG, JPEG or WebP picture of at most 20 MB. GameLobbies keeps its own copy (made smaller if it is larger than 4K, without the details stored in the picture) and never changes your file. **Darken** sets how much of the theme color lies over it; below 85%, small text can be hard to read on bright pictures. **Remove wallpaper** deletes the copy. A library backup remembers that you use a wallpaper but doesn't contain the picture: on another PC the theme background shows until you choose it again.
 
-Changes show at once. **Reset** goes back to the theme's look. Library backups made from 2.5.0 on can't be read by older versions.
+- **Logo**: the **GameLobbies** name at the top of the side menu and the **GL** mark (collapsed menu and first-time setup) always share one look. **Match accent** (the default) follows the accent you chose and looks exactly as before with the normal green. **Original green** is always the old green. **Solid** and **Gradient** use colors you pick (a gradient also has a direction), and a color that would be hard to see on the menu is shown a little lighter or darker, and the card says so. **Picture** fills the letters with your image, under a light layer so they stay readable. The picture is imported like a wallpaper (PNG, JPEG or WebP, at most 20 MB, a fresh copy without hidden details, at most 1024 x 1024), and **Remove picture** deletes the copy. If the picture file is missing, **Match accent** is shown. The app icon, tray icon and installer stay green. A library backup remembers the logo choice but not the picture.
+
+Changes show at once. **Reset** goes back to the theme's look, with the logo on **Match accent**. Library backups made from 2.5.0 on can't be read by older versions.
 
 ### Theme repository
 

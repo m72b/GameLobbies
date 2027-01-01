@@ -4,6 +4,12 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Logo** in **Settings → Appearance → Colors and background**: the **GameLobbies** name in the side menu and the **GL** mark (collapsed menu and first-time setup) can follow your accent (**Match accent**, the default, and identical to before with the normal green), stay **Original green**, or use a **Solid** color, a **Gradient** (two colors and a direction) or a **Picture**. A color that is hard to see is shown lighter or darker, and the card says so. A picture is imported like a wallpaper: a fresh copy without hidden details, at most 1024 x 1024, and the old copy is removed when it is replaced. **Reset** returns the logo to **Match accent**. The app icon, tray icon and installer stay green.
+- Libraries and backups from older versions load with the logo on **Match accent**. A backup remembers the choice but not the picture.
+
 ## [2.9.0] — 2027-01-01
 
 ### Added

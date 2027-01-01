@@ -92,6 +92,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "language",
     "accentColor",
     "background",
+    "logo",
     "backlogAutoPlaying",
     "watchFolders",
 ];
@@ -630,6 +631,23 @@ fn app_background(value: &Value) -> Result<AppBackground> {
     Ok(background)
 }
 
+fn app_logo(value: &Value) -> Result<AppLogo> {
+    let logo: AppLogo = decode(value.clone(), "Logo")?;
+    if !LOGO_KINDS.contains(&logo.kind.as_str()) {
+        bail!("Logo must be \"accent\", \"original\", \"solid\", \"gradient\" or \"image\".");
+    }
+    if !SOLID.is_match(&logo.color) || !SOLID.is_match(&logo.color2) {
+        bail!("Logo colors must be colors like #34d17a.");
+    }
+    if !(0..=359).contains(&logo.angle) {
+        bail!("Logo angle is out of range.");
+    }
+    if !logo.image.is_empty() && !crate::appearance::logo_name_ok(&logo.image) {
+        bail!("Logo image is not a logo picture.");
+    }
+    Ok(logo)
+}
+
 pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
     let Value::Object(mut map) = strict(value, SETTINGS_KEYS, "Settings")? else {
         unreachable!()
@@ -693,6 +711,9 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
     }
     if let Some(v) = map.get("background") {
         app_background(v)?;
+    }
+    if let Some(v) = map.get("logo") {
+        app_logo(v)?;
     }
     if let Some(v) = map.get("steamGridDbStyles") {
         grid_styles(v)?;
