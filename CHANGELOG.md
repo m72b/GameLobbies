@@ -4,7 +4,7 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.5.0] — 2027-01-01
 
 ### Added
 - **Colors and background** in **Settings → Appearance**: pick your own accent color (eight ready-made ones or any other) and a solid, gradient or wallpaper background. Your choices stay when you change the theme, and **Reset** goes back to the theme's own look. Colors that would be hard to read are adjusted, and the card says so.
