@@ -192,6 +192,7 @@ pub const COMMANDS: &[&str] = &[
     "backloggd_add_sessions",
     "save_backups_get",
     "save_backups_detect",
+    "save_backups_search",
     "save_backups_browse_folder",
     "save_backups_use_candidate",
     "save_backups_set_mapping",

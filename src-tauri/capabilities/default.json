@@ -198,6 +198,7 @@
     "allow-backloggd-add-sessions",
     "allow-save-backups-get",
     "allow-save-backups-detect",
+    "allow-save-backups-search",
     "allow-save-backups-browse-folder",
     "allow-save-backups-use-candidate",
     "allow-save-backups-set-mapping",

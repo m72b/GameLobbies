@@ -465,6 +465,7 @@ pub fn run() {
             backloggd::backloggd_add_sessions,
             save_backup_commands::save_backups_get,
             save_backup_commands::save_backups_detect,
+            save_backup_commands::save_backups_search,
             save_backup_commands::save_backups_browse_folder,
             save_backup_commands::save_backups_use_candidate,
             save_backup_commands::save_backups_set_mapping,

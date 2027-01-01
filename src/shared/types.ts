@@ -373,6 +373,9 @@ export interface SaveBackupsView {
   interrupted?: InterruptedRestore
 }
 export interface SaveCandidate { id: string; routeKey: string; routeLabel: string; label: string; confidence: 'exact' | 'choose' | 'notFound'; note?: string; roots: Array<{ id: string; path: string }>; exclusions: string[] }
+export interface SaveFoundFolder extends SaveCandidate { files: number; bytes: number; tooLarge: boolean }
+export interface SaveSearchGame { gameId: string; title: string; emulated: boolean; candidates: SaveFoundFolder[] }
+export interface SaveSearch { checked: number; setUp: number; games: SaveSearchGame[] }
 export interface PickedSaveFolder { path: string; files: number; bytes: number; tooLarge: boolean; warning?: string }
 export interface SaveMappingInput { id?: string; routeKey?: string; label: string; paths: string[]; enabled: boolean; exclusions: string[] }
 export interface SaveBackupOutcome { view: SaveBackupsView; created: number; unchanged: number; warning?: string }
@@ -403,6 +406,7 @@ export interface SaveBackupNotice { gameId: string; title: string; kind: 'saved'
 export interface SaveBackupsAPI {
   get(gameId: string): Promise<SaveBackupsView>
   detect(gameId: string): Promise<SaveCandidate[]>
+  search(): Promise<SaveSearch>
   browseFolder(gameId: string): Promise<PickedSaveFolder | null>
   useCandidate(gameId: string, candidateId: string): Promise<SaveBackupsView>
   setMapping(gameId: string, mapping: SaveMappingInput): Promise<SaveBackupsView>

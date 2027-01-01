@@ -1,7 +1,7 @@
 // Run with `npm run test:web` (Node strips the TypeScript types of save-backups.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pairsOf, pairsProblem, folderSample,
+import { pairsOf, pairsProblem, folderSample, LARGE_FOLDER, firstPicks, pickKey, pickedGames, searchDoneText, searchIntro,
   actionBlocks, addFolder, addNotice, automaticLine, backupSummary, budgetGbText, capRows, changedFiles, countText, deleteConfirm, draftDirty, draftFromMapping, draftProblems, draftToInput, emptyDraft,
   importNotice, jobPercent, jobText, keptLine, latestRestorable, moreText, newestFirst, noticeKicker, noticeLabel, noticeSticky, operationText, overviewSummary, parseBudgetGb, parseExclusions, parseKeep,
   phaseText, reasonText, removeBackupsPrompt, removeMappingText, removeNotice, restoreBlock, restoreConfirmation, restoreHeadline, resultText, routeText, saveBackupState, sourceText, stateInfo
@@ -328,4 +328,24 @@ test('notices: kinds, stickiness, replacement and the cap', () => {
   assert.equal(many.some(c => c.key === 's'), false)
   many = addNotice(many, n('f10', 'failed'), 'f10')
   assert.deepEqual(many.map(c => c.key), ['f1', 'f2', 'f3', 'f9', 'f10'])
+})
+
+test('the library search ticks only games with one likely folder', () => {
+  const item = (id, confidence = 'choose', extra = {}) => ({ files: 1, bytes: 10, tooLarge: false, ...extra, id, confidence, routeKey: '', routeLabel: '', label: id, roots: [{ id: 'r', path: 'C:\\Fake\\' + id }], exclusions: [] })
+  const game = (gameId, candidates, emulated = false) => ({ gameId, title: gameId.toUpperCase(), emulated, candidates })
+  const games = [game('one', [item('a')]), game('sure', [item('b', 'exact'), item('c')]), game('many', [item('d'), item('e')]), game('rom', [item('f')], true), game('big', [item('g', 'choose', { bytes: LARGE_FOLDER + 1 })]), game('huge', [item('h', 'exact', { tooLarge: true })])]
+  const picks = firstPicks(games)
+  assert.deepEqual([...picks], [pickKey('one', 'a'), pickKey('sure', 'b')])
+  assert.deepEqual(pickedGames(games, new Set([...picks, pickKey('many', 'd'), pickKey('many', 'e'), pickKey('gone', 'x')])).map(entry => [entry.title, entry.candidateIds]), [['ONE', ['a']], ['SURE', ['b']], ['MANY', ['d', 'e']]])
+  assert.deepEqual(pickedGames(games, new Set()), [])
+})
+
+test('the library search says what it found', () => {
+  assert.equal(searchIntro({ checked: 0, setUp: 0, games: [] }), 'Your library has no games yet.')
+  assert.match(searchIntro({ checked: 147, setUp: 1, games: [{}, {}] }), /saves for 2 games out of 147\. 1 game is already set up\./)
+  assert.match(searchIntro({ checked: 3, setUp: 0, games: [] }), /^No saves were found for the 3 games/)
+  assert.match(searchIntro({ checked: 3, setUp: 2, games: [] }), /^No other saves .* 2 games are already set up/)
+  assert.equal(searchDoneText(0, false), 'No backup was made.')
+  assert.equal(searchDoneText(2, true), '2 games backed up.')
+  assert.match(searchDoneText(1, false), /turn on Back up automatically/)
 })
