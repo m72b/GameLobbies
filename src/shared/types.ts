@@ -30,7 +30,10 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   disabledStores: StoreId[]
   wikimediaEnabled: boolean
   achievementNotifications: boolean
-  gridDensity: 'comfortable' | 'default' | 'compact' }
+  gridDensity: 'comfortable' | 'default' | 'compact'
+  accentColor: string
+  background: AppBackground }
+export interface AppBackground { kind: 'theme' | 'solid' | 'gradient' | 'image'; color: string; color2: string; angle: number; image: string; dim: number }
 export interface Collection { id: string; name: string; createdAt: number; gameIds: string[] }
 export interface CollectionsAPI { list(): Promise<Collection[]>; create(name: string): Promise<Collection[]>; rename(id: string, name: string): Promise<Collection[]>; remove(id: string): Promise<Collection[]>; setForGame(gameId: string, collectionIds: string[]): Promise<Collection[]> }
 export interface ThemeRepoEntry { name: string; author: string; description: string; file: string; theme?: ThemeTokens; error?: string }
@@ -444,6 +447,7 @@ export interface LobbyAPI {
   settings: { get(): Promise<Settings>; save(settings: Partial<Settings>): Promise<Settings>; onChanged(callback: (settings: Settings) => void): () => void
     open(section?: SettingsSection): Promise<void>
     onOpen(callback: (section: SettingsSection | null) => void): () => void }
+  appearance: { chooseWallpaper(): Promise<Settings | null>; removeWallpaper(): Promise<Settings> }
   theme: { load(url: string): Promise<Settings>; reset(): Promise<Settings>; repoList(indexUrl: string | null): Promise<ThemeRepo>; repoApply(indexUrl: string | null, file: string): Promise<Settings> }
   collections: CollectionsAPI
   emulators: EmulatorsAPI

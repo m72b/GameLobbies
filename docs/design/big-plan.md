@@ -1,6 +1,6 @@
 # GameLobbies: the big plan
 
-Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1). Checked against 2.3.0 (`219bf8d`).
+Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1) and Part 1 (2.5.0). Checked against 2.3.0 (`219bf8d`).
 
 This is the one place for planned features. It replaces the separate plans for appearance, ROM
 folder watching, and console view.
@@ -49,6 +49,8 @@ Already built, so not planned here: RetroAchievements (2.1.0), save backups (2.2
 collections and the theme repository (2.2.0).
 
 ## Part 1: Accent picker and background
+
+Built in 2.5.0.
 
 ### What you get
 

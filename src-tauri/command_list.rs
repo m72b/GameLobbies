@@ -37,6 +37,8 @@ pub const COMMANDS: &[&str] = &[
     "settings_open",
     "theme_load",
     "theme_reset",
+    "appearance_choose_wallpaper",
+    "appearance_remove_wallpaper",
     "theme_repo_list",
     "theme_repo_apply",
     "collections_list",

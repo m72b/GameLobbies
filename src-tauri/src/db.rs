@@ -1654,9 +1654,10 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
         persist_game(&tx, &GamePatch::from(game))?;
     }
     if let Some(settings) = &backup.settings {
-        let Value::Object(patch) = serde_json::to_value(settings)? else {
+        let Value::Object(mut patch) = serde_json::to_value(settings)? else {
             unreachable!()
         };
+        crate::appearance::keep_wallpaper(&tx, &mut patch)?;
         put_settings(&tx, patch)?;
     }
     for emulator in backup.emulators.iter().flatten() {

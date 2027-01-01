@@ -1,0 +1,11 @@
+.accent-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 4px}
+.accent-swatch{width:28px;height:28px;padding:0;border:1px solid var(--line-strong);border-radius:50%;display:grid;place-items:center;color:#0f1410}
+.accent-swatch[aria-pressed=true]{outline:2px solid var(--text);outline-offset:2px}
+.accent-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.accent-custom{display:inline-flex;align-items:center;gap:8px;padding:2px 12px 2px 4px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--text-2);cursor:pointer}
+.accent-custom.active{background:var(--surface-2);border-color:var(--line-strong);color:var(--text)}
+.settings-card .accent-custom input[type=color],.settings-card .setting-row input[type=color]{flex:none;width:48px;min-width:0;height:28px;margin:0;padding:2px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-2);cursor:pointer}
+.settings-card .accent-custom input[type=color]{width:24px;border-radius:50%;padding:0;overflow:hidden}
+.accent-custom input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.accent-custom input[type=color]::-webkit-color-swatch{border:0}
+.background-fields{margin-top:8px}

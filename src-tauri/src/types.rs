@@ -267,6 +267,40 @@ pub struct Settings {
     pub achievement_notifications: bool,
     #[serde(default = "default_grid_density")]
     pub grid_density: String,
+    #[serde(default = "default_accent_color")]
+    pub accent_color: String,
+    #[serde(default)]
+    pub background: AppBackground,
+}
+
+pub const BACKGROUND_KINDS: &[&str] = &["theme", "solid", "gradient", "image"];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppBackground {
+    pub kind: String,
+    pub color: String,
+    pub color2: String,
+    pub angle: i64,
+    pub image: String,
+    pub dim: i64,
+}
+
+impl Default for AppBackground {
+    fn default() -> Self {
+        Self {
+            kind: "theme".into(),
+            color: "#1b2030".into(),
+            color2: "#2a1b30".into(),
+            angle: 135,
+            image: String::new(),
+            dim: 85,
+        }
+    }
+}
+
+fn default_accent_color() -> String {
+    "theme".to_string()
 }
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
@@ -317,6 +351,8 @@ impl Default for Settings {
             wikimedia_enabled: true,
             achievement_notifications: true,
             grid_density: default_grid_density(),
+            accent_color: default_accent_color(),
+            background: AppBackground::default(),
         }
     }
 }

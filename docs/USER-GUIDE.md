@@ -472,6 +472,17 @@ GameLobbies ships with a built-in dark fallback theme. Additional themes can be 
 
 Theme JSON example: [`themes/example.json`](../themes/example.json). CSS themes should define supported `--token-name` values inside a `:root` block.
 
+### Colors and background
+
+**Settings → Appearance → Colors and background** changes two things on top of any theme, so they stay when you switch themes:
+
+- **Accent**: the theme's own color, one of eight ready-made colors, or **Custom**. If a color would be hard to read, a lighter or darker version is used and the card says so. "OK" marks and high scores stay green.
+- **Background**: the theme's own, **Solid**, **Gradient** (two colors and a direction) or **Wallpaper**. Solid and gradient colors are also adjusted when text would be hard to read on them. The game page keeps a plain background, because its banner fades into it.
+
+A wallpaper is a PNG, JPEG or WebP picture of at most 20 MB. GameLobbies keeps its own copy (made smaller if it is larger than 4K, without the details stored in the picture) and never changes your file. **Darken** sets how much of the theme color lies over it; below 85%, small text can be hard to read on bright pictures. **Remove wallpaper** deletes the copy. A library backup remembers that you use a wallpaper but doesn't contain the picture: on another PC the theme background shows until you choose it again.
+
+Changes show at once. **Reset** goes back to the theme's look. Library backups made from 2.5.0 on can't be read by older versions.
+
 ### Theme repository
 
 **Settings → Appearance → Theme repository** lists ready-made themes. Press **Browse themes** to load the list, then **Apply** on a card; the colours on each card show what the theme looks like. The built-in list comes from this project's [`themes`](../themes/index.json) folder. To use another list, paste its HTTPS address into **Index address**; **Use the default index** goes back.

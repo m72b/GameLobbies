@@ -1,7 +1,7 @@
 /* Collections: side menu marks, the add dialog, game page labels and the Settings card. */
 .coll-mark{flex:none;width:16px;height:16px;display:grid;place-items:center;border:1px solid var(--line-strong);border-radius:4px;font-size:12px;line-height:1;font-weight:500;color:var(--text-2);transition:color var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out)}
 .side-row:hover .coll-mark{color:var(--text);border-color:var(--muted)}
-.side-row.active .coll-mark{color:#0f1410;border-color:#0f141066}
+.side-row.active .coll-mark{color:var(--on-accent);border-color:color-mix(in srgb,var(--on-accent) 40%,transparent)}
 .coll-side .side-text{overflow:hidden;text-overflow:ellipsis}
 .coll-modal{width:min(440px,92vw);display:flex;flex-direction:column}
 .coll-modal .coll-game{margin:-8px 0 12px;overflow-wrap:anywhere}

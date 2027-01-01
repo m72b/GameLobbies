@@ -11,6 +11,7 @@ import { EmulatorsSection, LibraryFoldersSection, useLocalScan } from './library
 import { ReviewSection } from './review-panel'
 import { LaunchersSection } from './launcher-settings'
 import { UpdatesSection } from './updates-section'
+import { AppearanceCard } from './appearance-card'
 import { ThemeRepository } from './theme-repository'
 import { CollectionsSettings, type Collections } from './collections'
 import { SaveBackupsSettings } from './save-backups-settings'
@@ -240,6 +241,7 @@ export function SettingsView({ settings, onSettings, collections, say, keys, acc
             {settings.motion === 'system' && osReduced && <p className="setting-note" role="note">Windows animation effects are off, so GameLobbies reduces motion. Choose Full to always animate.</p>}
             <label className="setting-row"><span><b>Grid density</b><small className="setting-help">How much room there is between posters and under their titles. Default follows your theme.</small></span><select value={settings.gridDensity} aria-label="Grid density" onChange={event => void save({ gridDensity: event.target.value as GridDensity })}>{gridDensities.map(item => <option key={item} value={item}>{gridDensityLabels[item]}</option>)}</select></label>
           </div>
+          <AppearanceCard settings={settings} onSettings={setSettings} say={say} />
           <div className="settings-card" id="settings-cover-art">
           <div className="sgdb-card plain">
             <h3>Cover art</h3>

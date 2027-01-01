@@ -636,3 +636,57 @@ fn backup_page_custom_entries_are_validated() {
         .game_page_custom
         .is_none());
 }
+
+#[test]
+fn accent_and_background_settings_are_checked() {
+    let good = json!({ "kind": "gradient", "color": "#102030", "color2": "#ABCDEF", "angle": 0, "image": "", "dim": 65 });
+    for patch in [
+        json!({ "accentColor": "theme" }),
+        json!({ "accentColor": "#ff00AA" }),
+        json!({ "background": good }),
+        json!({ "background": { "kind": "image", "color": "#102030", "color2": "#102030", "angle": 359,
+            "image": "wallpaper-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.jpg", "dim": 95 } }),
+    ] {
+        settings_patch(&patch).unwrap();
+    }
+    for accent in [
+        json!("red"),
+        json!("#fff"),
+        json!("#12345g"),
+        json!("#123456\n"),
+        json!("url(x)"),
+        json!(7),
+    ] {
+        assert!(settings_patch(&json!({ "accentColor": accent })).is_err());
+    }
+    for (key, bad) in [
+        ("kind", json!("video")),
+        ("color", json!("blue")),
+        ("color2", json!("#12345678")),
+        ("angle", json!(360)),
+        ("angle", json!(-1)),
+        ("dim", json!(64)),
+        ("dim", json!(96)),
+        ("image", json!("..\\library.sqlite")),
+        ("image", json!("https://example.com/a.jpg")),
+        ("extra", json!(1)),
+    ] {
+        let mut value = good.clone();
+        value[key] = bad;
+        assert!(
+            settings_patch(&json!({ "background": value })).is_err(),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn settings_saved_before_accents_existed_still_load() {
+    let mut old = serde_json::to_value(Settings::default()).unwrap();
+    let map = old.as_object_mut().unwrap();
+    map.remove("accentColor");
+    map.remove("background");
+    let loaded = settings(&old).unwrap();
+    assert_eq!(loaded.accent_color, "theme");
+    assert_eq!(loaded.background, AppBackground::default());
+}

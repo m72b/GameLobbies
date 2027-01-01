@@ -2,6 +2,13 @@
 
 Checks that need a real desktop session and are not covered by `cargo test`.
 
+## Colors and background
+
+1. In **Settings → Appearance → Colors and background**, try each ready-made accent, then a very dark, a very light and a red custom one. Look at the library, a game page, Statistics, Achievements and Settings: links, buttons and the selected side menu row stay readable, and "OK" marks stay green.
+2. Choose each background type, restart GameLobbies, then apply another theme. Your choice is still there both times.
+3. Choose a phone photo as wallpaper: it is the right way up. Cancel the file window: nothing changes. Choose a text file renamed to `.png`: it is refused and the old wallpaper stays.
+4. Press **Reset**: the app looks the same as before this feature.
+
 ## Single instance
 
 Run these with a build you made yourself (never with the installed copy of your own library

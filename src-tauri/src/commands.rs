@@ -28,7 +28,7 @@ fn notify_library(app: &AppHandle) {
     let _ = app.emit("library:changed", ());
 }
 
-fn notify_settings(app: &AppHandle, settings: Settings) -> Settings {
+pub(crate) fn notify_settings(app: &AppHandle, settings: Settings) -> Settings {
     crate::tray::apply_settings(app, &settings);
     let _ = app.emit("settings:changed", &settings);
     settings
@@ -442,14 +442,19 @@ pub async fn settings_get(state: State<'_, AppState>) -> CmdResult<Settings> {
     db::get_settings(&state.db.lock()).map_err(err)
 }
 
+// The wallpaper file changes only through its own commands, so a late save can't bring back a deleted one.
 #[tauri::command]
 pub async fn settings_save(
     app: AppHandle,
     state: State<'_, AppState>,
     settings: Value,
 ) -> CmdResult<Settings> {
-    let patch = validation::settings_patch(&settings).map_err(err)?;
-    let saved = db::put_settings(&state.db.lock(), patch).map_err(err)?;
+    let mut patch = validation::settings_patch(&settings).map_err(err)?;
+    let saved = {
+        let conn = state.db.lock();
+        crate::appearance::keep_wallpaper(&conn, &mut patch).map_err(err)?;
+        db::put_settings(&conn, patch).map_err(err)?
+    };
     scan::configure_schedule(&app, saved.scan_interval_hours);
     state.tracker.wake();
     Ok(notify_settings(&app, saved))

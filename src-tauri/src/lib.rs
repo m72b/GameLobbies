@@ -18,6 +18,7 @@ macro_rules! legacy_github_repo {
 
 mod accounts;
 mod achievements;
+mod appearance;
 mod applog;
 mod art;
 mod autostart;
@@ -313,6 +314,8 @@ pub fn run() {
             commands::settings_open,
             commands::theme_load,
             commands::theme_reset,
+            appearance::appearance_choose_wallpaper,
+            appearance::appearance_remove_wallpaper,
             commands::theme_repo_list,
             commands::theme_repo_apply,
             collection_commands::collections_list,

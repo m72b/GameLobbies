@@ -67,6 +67,10 @@ const api: LobbyAPI = {
     open: section => call('settings_open', { section: section ?? null }),
     onOpen: callback => subscribe<SettingsSection | null>('settings:open', callback)
   },
+  appearance: {
+    chooseWallpaper: () => call('appearance_choose_wallpaper'),
+    removeWallpaper: () => call('appearance_remove_wallpaper')
+  },
   theme: {
     load: url => call('theme_load', { url }),
     reset: () => call('theme_reset'),

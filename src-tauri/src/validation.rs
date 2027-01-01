@@ -89,6 +89,8 @@ const SETTINGS_KEYS: &[&str] = &[
     "wikimediaEnabled",
     "achievementNotifications",
     "gridDensity",
+    "accentColor",
+    "background",
 ];
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
 const EMULATOR_KEYS: &[&str] = &[
@@ -603,6 +605,25 @@ fn grid_styles(value: &Value) -> Result<()> {
     Ok(())
 }
 
+static SOLID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A#[0-9a-fA-F]{6}\z").unwrap());
+
+fn app_background(value: &Value) -> Result<AppBackground> {
+    let background: AppBackground = decode(value.clone(), "Background")?;
+    if !BACKGROUND_KINDS.contains(&background.kind.as_str()) {
+        bail!("Background must be \"theme\", \"solid\", \"gradient\" or \"image\".");
+    }
+    if !SOLID.is_match(&background.color) || !SOLID.is_match(&background.color2) {
+        bail!("Background colors must be colors like #1b2030.");
+    }
+    if !(0..=359).contains(&background.angle) || !(65..=95).contains(&background.dim) {
+        bail!("Background angle or darkness is out of range.");
+    }
+    if !background.image.is_empty() && !crate::appearance::wallpaper_name_ok(&background.image) {
+        bail!("Background image is not a wallpaper.");
+    }
+    Ok(background)
+}
+
 pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
     let Value::Object(mut map) = strict(value, SETTINGS_KEYS, "Settings")? else {
         unreachable!()
@@ -645,6 +666,17 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         {
             bail!("gridDensity must be \"comfortable\", \"default\" or \"compact\".");
         }
+    }
+    if let Some(v) = map.get("accentColor") {
+        if !v
+            .as_str()
+            .is_some_and(|c| c == "theme" || SOLID.is_match(c))
+        {
+            bail!("accentColor must be \"theme\" or a color like #75d18a.");
+        }
+    }
+    if let Some(v) = map.get("background") {
+        app_background(v)?;
     }
     if let Some(v) = map.get("steamGridDbStyles") {
         grid_styles(v)?;
