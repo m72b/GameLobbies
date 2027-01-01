@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, RefreshCw } from 'lucide-react'
 import type { AchievementsDashboard, DashboardGame, DashboardUnlock } from '../shared/types'
-import { PROVIDERS, PROVIDER_FILTERS, RECENT_PAGE, STATE_FILTERS, dashboardTotals, emptyText, filterGames, fixedInSettings, gameBarPercent, gameProgressText, openTarget, otherAccountText, pointsLabel, providerName, providerNote, recentUnlocks, retroSignature, settingsPage, unlockTarget, visibleProviders, type OpenTarget, type ProviderFilter, type StateFilter } from '../shared/achievements'
+import { PROVIDERS, RECENT_PAGE, dashboardTotals, emptyText, filterGames, fixedInSettings, gameBarPercent, gameProgressText, openTarget, otherAccountText, pointsLabel, providerFilters, providerName, providerNote, recentUnlocks, retroSignature, settingsPage, stateFilters, unlockTarget, visibleProviders, type OpenTarget, type ProviderFilter, type StateFilter } from '../shared/achievements'
 import { coverSrc, cssUrl } from './cover'
 import { formatDate, formatTime } from './format'
 import { Icon, HardcoreMark, errorText } from './achievement-parts'
 import { ProviderIcon } from './store-icons'
+import { formatNumber, t } from '../shared/i18n'
 import './achievements.css'
 
 const GAME_PAGE = 200
@@ -18,7 +19,7 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
 
 function Entry({ target, label, className, onOpen, children }: { target: OpenTarget | null; label: string; className: string; onOpen(gameId: string): void; children: React.ReactNode }) {
   if (target?.kind === 'library') return <button type="button" className={className} aria-label={label} onClick={() => onOpen(target.gameId)}>{children}</button>
-  if (target?.kind === 'external') return <a className={className} href={target.url} aria-label={label + ', on the RetroAchievements website'}>{children}</a>
+  if (target?.kind === 'external') return <a className={className} href={target.url} aria-label={t('stats.onRetroSite', { label })}>{children}</a>
   return <div className={className + ' static'}>{children}</div>
 }
 
@@ -26,19 +27,19 @@ function GameRow({ game, onOpen }: { game: DashboardGame; onOpen(gameId: string)
   const src = coverSrc(game.cover ?? undefined) ?? coverSrc(game.icon ?? undefined)
   const percent = gameBarPercent(game)
   return <li>
-    <Entry target={openTarget(game)} label={'Open ' + game.title} className="ach-dash-open" onOpen={onOpen}>
+    <Entry target={openTarget(game)} label={t('stats.openTitle', { title: game.title })} className="ach-dash-open" onOpen={onOpen}>
       <span className={'ach-dash-cover' + (game.cover ? '' : ' square')} style={src ? { backgroundImage: cssUrl(src), backgroundSize: 'cover', backgroundPosition: 'center' } : undefined} aria-hidden="true">{!src && <ProviderIcon provider={game.provider} size={16} />}</span>
       <span className="ach-dash-main">
         <span className="ach-dash-title" title={game.title}>{game.title}</span>
-        <span className="ach-dash-meta"><span><ProviderIcon provider={game.provider} size={12} /> {providerName(game.provider)}</span>{game.consoleName && <span>{game.consoleName}</span>}{game.otherAccount && <span>{otherAccountText}</span>}</span>
+        <span className="ach-dash-meta"><span><ProviderIcon provider={game.provider} size={12} /> {providerName(game.provider)}</span>{game.consoleName && <span>{game.consoleName}</span>}{game.otherAccount && <span>{otherAccountText()}</span>}</span>
         <span className="ach-dash-progress">
-          {percent !== null && <span className="ach-bar" role="progressbar" aria-label={'Progress in ' + game.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={gameProgressText(game)}><span style={{ width: percent + '%' }} /></span>}
+          {percent !== null && <span className="ach-bar" role="progressbar" aria-label={t('stats.progressIn', { title: game.title })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={gameProgressText(game)}><span style={{ width: percent + '%' }} /></span>}
           <span>{gameProgressText(game)}</span>
         </span>
       </span>
       <span className="ach-dash-side">
-        {game.points && game.state !== 'unknown' && <span className="ach-points">{game.points.earned} of {game.points.total} points</span>}
-        {game.lastUnlockAt ? <span>Last unlock {formatDate(game.lastUnlockAt)}</span> : game.state !== 'unknown' ? <span>No unlocks yet</span> : null}
+        {game.points && game.state !== 'unknown' && <span className="ach-points">{t('stats.pointsOf', { earned: String(game.points.earned), total: String(game.points.total) })}</span>}
+        {game.lastUnlockAt ? <span>{t('stats.lastUnlock', { date: formatDate(game.lastUnlockAt) })}</span> : game.state !== 'unknown' ? <span>{t('stats.noUnlocks')}</span> : null}
       </span>
     </Entry>
   </li>
@@ -46,7 +47,7 @@ function GameRow({ game, onOpen }: { game: DashboardGame; onOpen(gameId: string)
 
 function UnlockRow({ item, onOpen }: { item: DashboardUnlock; onOpen(gameId: string): void }) {
   return <li>
-    <Entry target={unlockTarget(item)} label={item.name + ' in ' + item.gameTitle} className="ach-dash-open" onOpen={onOpen}>
+    <Entry target={unlockTarget(item)} label={t('stats.nameInGame', { name: item.name, game: item.gameTitle })} className="ach-dash-open" onOpen={onOpen}>
       <Icon src={item.icon} locked={false} masked={false} />
       <span className="ach-dash-main">
         <span className="ach-dash-title" title={item.name}>{item.name}</span>
@@ -78,7 +79,7 @@ export function AchievementsDashboardView({ onClose, onOpenGame }: { onClose(): 
     if (refresh) setBusy(true)
     return window.lobby.achievements.dashboard(refresh)
       .then(next => { if (live.current && mine === seq.current) { setData(next); setError('') } })
-      .catch(reason => { if (live.current && mine === seq.current) setError(errorText(reason, 'Could not load achievements')) })
+      .catch(reason => { if (live.current && mine === seq.current) setError(errorText(reason, t('stats.loadFailed'))) })
       .finally(() => { if (live.current && mine === seq.current) setBusy(false) })
   }, [])
 
@@ -110,23 +111,23 @@ export function AchievementsDashboardView({ onClose, onOpenGame }: { onClose(): 
   const body = () => {
     if (!data) return error
       ? <div className="ach-note" role="alert"><span>{error}</span></div>
-      : <div className="stats-loading" role="status">Loading achievements{'\u2026'}</div>
+      : <div className="stats-loading" role="status">{t('stats.loading')}</div>
     return <>
       <div className="stat-tiles">
-        <Tile label="Games with progress" value={totals.games ? totals.games.toLocaleString() : 'No data'} note={totals.unknown ? totals.unknown.toLocaleString() + ' not loaded yet' : undefined} />
-        <Tile label="Achievements unlocked" value={totals.total ? totals.unlocked.toLocaleString() : 'No data'} note={totals.total ? 'of ' + totals.total.toLocaleString() + (totals.percent !== null ? ' \u00b7 ' + totals.percent + '%' : '') : undefined} />
-        <Tile label="Completed games" value={totals.games ? totals.completed.toLocaleString() : 'No data'} note={totals.inProgress ? totals.inProgress.toLocaleString() + ' in progress' : undefined} />
-        <Tile label="Points earned" value={totals.points !== null ? totals.points.toLocaleString() : 'No data'} note={PROVIDERS.retroachievements.name + ' only'} />
+        <Tile label={t('stats.gamesWithProgress')} value={totals.games ? formatNumber(totals.games) : t('stats.noData')} note={totals.unknown ? t('stats.notLoadedCount', { count: formatNumber(totals.unknown) }) : undefined} />
+        <Tile label={t('stats.achievementsUnlocked')} value={totals.total ? formatNumber(totals.unlocked) : t('stats.noData')} note={totals.total ? t('stats.ofTotal', { total: formatNumber(totals.total) }) + (totals.percent !== null ? ' \u00b7 ' + totals.percent + '%' : '') : undefined} />
+        <Tile label={t('stats.completedGames')} value={totals.games ? formatNumber(totals.completed) : t('stats.noData')} note={totals.inProgress ? t('stats.inProgressCount', { count: formatNumber(totals.inProgress) }) : undefined} />
+        <Tile label={t('stats.pointsEarned')} value={totals.points !== null ? formatNumber(totals.points) : t('stats.noData')} note={t('stats.onlyProvider', { name: PROVIDERS.retroachievements.name })} />
       </div>
       <div className="ach-dash-filters">
-        <div className="segmented" role="group" aria-label="Provider">
-          {PROVIDER_FILTERS.map(([id, label]) => <button key={id} type="button" className={provider === id ? 'active' : ''} aria-pressed={provider === id} onClick={() => setProvider(id)}>{id !== 'all' && <ProviderIcon provider={id} size={14} />}{label}</button>)}
+        <div className="segmented" role="group" aria-label={t('stats.provider')}>
+          {providerFilters().map(([id, label]) => <button key={id} type="button" className={provider === id ? 'active' : ''} aria-pressed={provider === id} onClick={() => setProvider(id)}>{id !== 'all' && <ProviderIcon provider={id} size={14} />}{label}</button>)}
         </div>
-        <div className="segmented" role="group" aria-label="Show">
-          {STATE_FILTERS.map(([id, label]) => <button key={id} type="button" className={state === id ? 'active' : ''} aria-pressed={state === id} onClick={() => setState(id)}>{label}</button>)}
+        <div className="segmented" role="group" aria-label={t('stats.show')}>
+          {stateFilters().map(([id, label]) => <button key={id} type="button" className={state === id ? 'active' : ''} aria-pressed={state === id} onClick={() => setState(id)}>{label}</button>)}
         </div>
       </div>
-      {error && <div className="ach-note" role="alert"><span>{error}</span><span className="ach-note-sub">Showing the last loaded data.</span></div>}
+      {error && <div className="ach-note" role="alert"><span>{error}</span><span className="ach-note-sub">{t('stats.lastLoaded')}</span></div>}
       {notes.length > 0 && <div className="ach-dash-notes">{notes.map(({ item, note }) => <div className="ach-note" key={item.provider} role={note?.problem?.kind === 'rejected' ? 'alert' : 'status'}>
         <span className="ach-note-title"><ProviderIcon provider={item.provider} size={14} /> {providerName(item.provider)}</span>
         <span>{note?.message}</span>
@@ -136,24 +137,24 @@ export function AchievementsDashboardView({ onClose, onOpenGame }: { onClose(): 
         ? <div className="ach-quiet" role="status">{emptyText(provider, state, providers)}</div>
         : recent
           ? <>
-            <ul className="ach-dash-list" aria-label="Recently unlocked">{unlocks.slice(0, recentShown).map(item => <UnlockRow key={item.provider + '|' + item.externalId + '|' + item.id + '|' + item.hardcore} item={item} onOpen={onOpenGame} />)}</ul>
-            {unlocks.length > recentShown && <button type="button" className="secondary-button ach-dash-more" onClick={() => setRecentShown(value => value + RECENT_PAGE)}>Show {Math.min(RECENT_PAGE, unlocks.length - recentShown)} more</button>}
+            <ul className="ach-dash-list" aria-label={t('stats.recentlyUnlocked')}>{unlocks.slice(0, recentShown).map(item => <UnlockRow key={item.provider + '|' + item.externalId + '|' + item.id + '|' + item.hardcore} item={item} onOpen={onOpenGame} />)}</ul>
+            {unlocks.length > recentShown && <button type="button" className="secondary-button ach-dash-more" onClick={() => setRecentShown(value => value + RECENT_PAGE)}>{t('stats.showMore', { count: String(Math.min(RECENT_PAGE, unlocks.length - recentShown)) })}</button>}
           </>
           : <>
-            <ul className="ach-dash-list" aria-label="Games with achievements">{games.slice(0, shown).map(game => <GameRow key={game.provider + '|' + game.externalId} game={game} onOpen={onOpenGame} />)}</ul>
-            {games.length > shown && <button type="button" className="secondary-button ach-dash-more" onClick={() => setShown(value => value + GAME_PAGE)}>Show {Math.min(GAME_PAGE, games.length - shown)} more of {games.length - shown}</button>}
+            <ul className="ach-dash-list" aria-label={t('stats.gamesWithAchievements')}>{games.slice(0, shown).map(game => <GameRow key={game.provider + '|' + game.externalId} game={game} onOpen={onOpenGame} />)}</ul>
+            {games.length > shown && <button type="button" className="secondary-button ach-dash-more" onClick={() => setShown(value => value + GAME_PAGE)}>{t('stats.showMoreOf', { count: String(Math.min(GAME_PAGE, games.length - shown)), rest: String(games.length - shown) })}</button>}
           </>}
     </>
   }
 
   return <div className="settings-view stats-view">
     <header className="settings-head" data-tauri-drag-region="deep">
-      <button className="back-button" onClick={onClose} aria-label="Back to the library" title="Back (Esc)"><ArrowLeft size={16} /></button>
+      <button className="back-button" onClick={onClose} aria-label={t('stats.backToLibrary')} title={t('stats.backEsc')}><ArrowLeft size={16} /></button>
       <span className="meta-spacer" />
-      <button type="button" className="secondary-button ach-refresh" disabled={refreshing} aria-label="Refresh achievements" title="Ask for the latest progress" onClick={() => void load(true)}><RefreshCw size={16} className={refreshing ? 'ach-spin' : undefined} aria-hidden="true" /> Refresh</button>
+      <button type="button" className="secondary-button ach-refresh" disabled={refreshing} aria-label={t('stats.refreshAchievements')} title={t('stats.askProgress')} onClick={() => void load(true)}><RefreshCw size={16} className={refreshing ? 'ach-spin' : undefined} aria-hidden="true" /> {t('common.refresh')}</button>
     </header>
     <div className="stats-body">
-      <h1>Achievements</h1>
+      <h1>{t('stats.achievements')}</h1>
       <div aria-busy={refreshing}>{body()}</div>
     </div>
   </div>

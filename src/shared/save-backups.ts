@@ -1,6 +1,7 @@
 // Pure helpers for save backups: which state a game is in, the wording, what blocks an action, restore
 // gating, settings and folder validation, delete and notice text. Sizes are formatted by the caller
 // (formatBytes in storage.ts) so this file has no runtime imports. Run the tests with `npm run test:web`.
+import { t } from './i18n.ts'
 import type { ImportOutcome, PickedSaveFolder, RestorePlan, SaveBackupNotice, SaveBackupOperation, SaveBackupOverview, SaveBackupPhase, SaveBackupReason, SaveBackupsView, SaveFoundFolder, SaveJob, SaveJobResult, SaveMapping, SaveMappingInput, SaveSearch, SaveSearchGame, SaveSnapshot } from './types'
 
 export type SaveState = 'interrupted' | 'unavailable' | 'busy' | 'none' | 'disabled' | 'missing' | 'failed' | 'ready'
@@ -23,25 +24,25 @@ export function saveBackupState(view: StateInput): SaveState {
 }
 
 const stateText: Record<SaveState, { label: string; tone: SaveTone; hint: string }> = {
-  interrupted: { label: 'Restore interrupted', tone: 'error', hint: 'A restore stopped part way. Decide what to do with the files before anything else.' },
-  unavailable: { label: 'Backup location unavailable', tone: 'error', hint: "GameLobbies can't reach the place where backups are kept. Reconnect that drive, or choose a new location in Settings under Backup and sync." },
-  busy: { label: 'Working', tone: 'busy', hint: '' },
-  none: { label: 'Not set up', tone: 'off', hint: 'No save folder is set up for this game yet.' },
-  disabled: { label: 'Turned off', tone: 'off', hint: 'Every save folder for this game is turned off. Turn one on in Configure folders.' },
-  missing: { label: 'Folder not found', tone: 'warn', hint: "The save folder can't be found right now. It may have moved, or its drive may be disconnected." },
-  failed: { label: 'Last backup failed', tone: 'error', hint: '' },
-  ready: { label: 'Ready', tone: 'ok', hint: '' }
+  interrupted: { get label() { return t('saves.stateInterrupted') }, tone: 'error', get hint() { return t('saves.hintInterrupted') } },
+  unavailable: { get label() { return t('saves.stateUnavailable') }, tone: 'error', get hint() { return t('saves.hintUnavailable') } },
+  busy: { get label() { return t('saves.working') }, tone: 'busy', hint: '' },
+  none: { get label() { return t('saves.stateNone') }, tone: 'off', get hint() { return t('saves.hintNone') } },
+  disabled: { get label() { return t('saves.turnedOff') }, tone: 'off', get hint() { return t('saves.hintDisabled') } },
+  missing: { get label() { return t('saves.folderNotFound') }, tone: 'warn', get hint() { return t('saves.hintMissing') } },
+  failed: { get label() { return t('saves.stateFailed') }, tone: 'error', hint: '' },
+  ready: { get label() { return t('saves.stateReady') }, tone: 'ok', hint: '' }
 }
 export const stateInfo = (state: SaveState) => stateText[state]
 
-const reasons: Record<SaveBackupReason, string> = { manual: 'Manual', gameClosed: 'Game closed', preRestore: 'Before a restore', import: 'Imported' }
-export const reasonText = (reason: SaveBackupReason) => reasons[reason] ?? 'Backup'
+const reasons: Record<SaveBackupReason, string> = { get manual() { return t('saves.reasonManual') }, get gameClosed() { return t('saves.reasonGameClosed') }, get preRestore() { return t('saves.reasonPreRestore') }, get import() { return t('saves.reasonImport') } }
+export const reasonText = (reason: SaveBackupReason) => reasons[reason] ?? t('saves.reasonOther')
 
-const phases: Record<SaveBackupPhase, string> = { checking: 'Checking files', copying: 'Copying files', verifying: 'Verifying the copy', applying: 'Applying files' }
-export const phaseText = (phase: SaveBackupPhase) => phases[phase] ?? 'Working'
+const phases: Record<SaveBackupPhase, string> = { get checking() { return t('saves.phaseChecking') }, get copying() { return t('saves.phaseCopying') }, get verifying() { return t('saves.phaseVerifying') }, get applying() { return t('saves.phaseApplying') } }
+export const phaseText = (phase: SaveBackupPhase) => phases[phase] ?? t('saves.working')
 
-const operations: Record<SaveBackupOperation, string> = { backup: 'Backing up', restore: 'Restoring', import: 'Importing', export: 'Exporting', move: 'Moving backups' }
-export const operationText = (operation: SaveBackupOperation) => operations[operation] ?? 'Working'
+const operations: Record<SaveBackupOperation, string> = { get backup() { return t('saves.opBackup') }, get restore() { return t('saves.opRestore') }, get import() { return t('saves.opImport') }, get export() { return t('saves.opExport') }, get move() { return t('saves.opMove') } }
+export const operationText = (operation: SaveBackupOperation) => operations[operation] ?? t('saves.working')
 
 export function jobPercent(job: Pick<SaveJob, 'done' | 'total'>): number | null {
   if (!(job.total > 0)) return null
@@ -51,32 +52,32 @@ export function jobPercent(job: Pick<SaveJob, 'done' | 'total'>): number | null 
 export function jobText(job: SaveJob): string {
   const parts = [operationText(job.operation), phaseText(job.phase)]
   const percent = jobPercent(job)
-  if (job.phase === 'applying' && job.total > 0) parts.push(Math.min(job.done, job.total) + ' of ' + countText(job.total, 'file'))
-  else if (percent !== null) parts.push(percent + '%')
+  if (job.phase === 'applying' && job.total > 0) parts.push(t('saves.jobOfFiles', { done: String(Math.min(job.done, job.total)), count: String(job.total) }))
+  else if (percent !== null) parts.push(t('saves.percent', { percent: String(percent) }))
   return parts.join(' · ')
 }
 
-const nouns: Record<SaveBackupOperation, string> = { backup: 'Backup', restore: 'Restore', import: 'Import', export: 'Export', move: 'Move' }
+const nouns: Record<SaveBackupOperation, string> = { get backup() { return t('saves.nounBackup') }, get restore() { return t('saves.nounRestore') }, get import() { return t('saves.nounImport') }, get export() { return t('saves.nounExport') }, get move() { return t('saves.nounMove') } }
 export function resultText(result: SaveJobResult): string {
-  const noun = nouns[result.operation] ?? 'Backup'
+  const noun = nouns[result.operation] ?? t('saves.nounBackup')
   const message = result.message?.trim()
   switch (result.state) {
-    case 'done': return message || noun + ' finished'
-    case 'unchanged': return message || noun + ': nothing had changed'
-    case 'failed': return noun + ' failed' + (message ? ': ' + message : '')
-    case 'cancelled': return noun + ' cancelled'
-    case 'interrupted': return noun + ' was interrupted' + (message ? ': ' + message : '')
-    case 'deferred': return message || noun + ' is waiting'
+    case 'done': return message || t('saves.resultDone', { noun })
+    case 'unchanged': return message || t('saves.resultUnchanged', { noun })
+    case 'failed': return message ? t('saves.resultFailedMessage', { noun, message }) : t('saves.resultFailed', { noun })
+    case 'cancelled': return t('saves.resultCancelled', { noun })
+    case 'interrupted': return message ? t('saves.resultInterruptedMessage', { noun, message }) : t('saves.resultInterrupted', { noun })
+    case 'deferred': return message || t('saves.resultDeferred', { noun })
   }
   return message || noun
 }
 
 export function backupSummary(count: number, bytes: number, format: Bytes): string {
-  return count <= 0 ? 'No backups yet' : countText(count, 'backup') + ' · ' + format(bytes)
+  return count <= 0 ? t('saves.noBackups') : t('saves.backups', { count: String(count) }) + ' · ' + format(bytes)
 }
 
-export const routeText = (item: { routeLabel?: string }) => item.routeLabel?.trim() || 'Any version'
-export const sourceText = (mapping: Pick<SaveMapping, 'source'>) => mapping.source === 'catalog' ? 'Found automatically' : 'Chosen by you'
+export const routeText = (item: { routeLabel?: string }) => item.routeLabel?.trim() || t('saves.anyVersion')
+export const sourceText = (mapping: Pick<SaveMapping, 'source'>) => mapping.source === 'catalog' ? t('saves.sourceCatalog') : t('saves.sourceUser')
 
 export const pickKey = (gameId: string, candidateId: string) => gameId + '|' + candidateId
 
@@ -99,15 +100,15 @@ export function pickedGames(games: readonly SaveSearchGame[], picks: ReadonlySet
 }
 
 export function searchIntro(found: SaveSearch): string {
-  if (found.checked === 0) return 'Your library has no games yet.'
-  const already = found.setUp > 0 ? ' ' + countText(found.setUp, 'game') + (found.setUp === 1 ? ' is' : ' are') + ' already set up.' : ''
-  if (found.games.length === 0) return 'No ' + (found.setUp > 0 ? 'other ' : '') + 'saves were found for the ' + countText(found.checked, 'game') + ' in your library.' + already + ' You can still choose a save folder yourself on the page of a game.'
-  return 'Found possible saves for ' + countText(found.games.length, 'game') + ' out of ' + found.checked + '.' + already + ' Check the folders, then back up the ones you want.'
+  if (found.checked === 0) return t('saves.searchEmpty')
+  const already = found.setUp > 0 ? ' ' + t('saves.alreadySetUp', { count: String(found.setUp) }) : ''
+  if (found.games.length === 0) return t(found.setUp > 0 ? 'saves.noOtherSavesFound' : 'saves.noSavesFound', { count: String(found.checked) }) + already + ' ' + t('saves.chooseYourself')
+  return t('saves.foundSaves', { count: String(found.games.length), checked: String(found.checked) }) + already + ' ' + t('saves.checkFolders')
 }
 
 export function searchDoneText(done: number, automatic: boolean): string {
-  if (done === 0) return 'No backup was made.'
-  return countText(done, 'game') + ' backed up.' + (automatic ? '' : ' To back up again whenever you finish playing, turn on Back up automatically below.')
+  if (done === 0) return t('saves.noBackupMade')
+  return t('saves.gamesBackedUp', { count: String(done) }) + (automatic ? '' : ' ' + t('saves.backUpAgain'))
 }
 
 export function newestFirst(snapshots: readonly SaveSnapshot[]): SaveSnapshot[] {
@@ -118,34 +119,34 @@ export const latestRestorable = (snapshots: readonly SaveSnapshot[]) => newestFi
 export interface ActionBlocks { backup: string; restore: string; configure: string }
 export function actionBlocks(view: StateInput & Pick<SaveBackupsView, 'snapshots'>): ActionBlocks {
   const state = saveBackupState(view)
-  const shared = state === 'interrupted' ? 'Finish recovering the interrupted restore first.' : state === 'unavailable' ? "The backup location isn't available." : state === 'busy' ? 'Another backup or restore is running.' : ''
-  const noFolder = state === 'none' ? 'Set up a save folder first.' : ''
+  const shared = state === 'interrupted' ? t('saves.blockInterrupted') : state === 'unavailable' ? t('saves.blockUnavailable') : state === 'busy' ? t('saves.blockBusy') : ''
+  const noFolder = state === 'none' ? t('saves.blockNone') : ''
   return {
-    backup: shared || noFolder || (state === 'disabled' ? 'Every save folder is turned off.' : state === 'missing' ? "The save folder can't be found." : ''),
-    restore: shared || noFolder || (latestRestorable(view.snapshots) ? '' : 'There are no backups to restore yet.'),
+    backup: shared || noFolder || (state === 'disabled' ? t('saves.blockDisabled') : state === 'missing' ? t('saves.blockMissing') : ''),
+    restore: shared || noFolder || (latestRestorable(view.snapshots) ? '' : t('saves.blockNoBackups')),
     configure: state === 'interrupted' || state === 'busy' ? shared : ''
   }
 }
 
 export function automaticLine(view: Pick<SaveBackupsView, 'automatic' | 'override' | 'trackingOff'>): { text: string; note: string } {
   return {
-    text: 'Automatic backups are ' + (view.automatic ? 'on' : 'off') + ' for this game' + (view.override === 'default' ? ' (following the general setting).' : '.') + (view.automatic ? ' One is made after the game closes.' : ''),
-    note: view.trackingOff ? 'Automatic backups need playtime tracking, and it is off. Turn it on in Settings under Playtime and stats.' : ''
+    text: t(view.automatic ? (view.override === 'default' ? 'saves.autoOnGeneral' : 'saves.autoOn') : (view.override === 'default' ? 'saves.autoOffGeneral' : 'saves.autoOff')) + (view.automatic ? ' ' + t('saves.autoAfterClose') : ''),
+    note: view.trackingOff ? t('saves.autoTrackingOff') : ''
   }
 }
-export const EMULATED_WARNING = "This game runs in an emulator. Memory cards and save states can be shared between games, so restoring a backup can also change the saves of other games."
+export const emulatedWarning = () => t('saves.emulatedWarning')
 
 export interface RestoreChoice { confirmedClosed: boolean; differentRoute: boolean }
 
 export function restoreBlock(plan: RestorePlan | null, choice: RestoreChoice, busy = false): string {
-  if (!plan) return 'The preview is not ready yet.'
-  if (plan.snapshot.missing) return "This backup's files are missing."
-  if (plan.foldersUnsure) return 'Choose where each folder of the backup goes.'
-  if (plan.add + plan.replace === 0) return 'Nothing to restore. The folder already matches this backup.'
-  if (plan.running === 'running') return plan.runningDetail?.trim() || 'The game is running. Close it, then check again.'
-  if (plan.running === 'unknown' && !choice.confirmedClosed) return "Confirm that you've closed the game."
-  if (plan.differentRoute && !choice.differentRoute) return 'Confirm that you want to restore into a different version of the game.'
-  if (busy) return 'Restoring…'
+  if (!plan) return t('saves.restoreNoPreview')
+  if (plan.snapshot.missing) return t('saves.restoreMissing')
+  if (plan.foldersUnsure) return t('saves.restoreUnsure')
+  if (plan.add + plan.replace === 0) return t('saves.restoreNothing')
+  if (plan.running === 'running') return plan.runningDetail?.trim() || t('saves.restoreRunning')
+  if (plan.running === 'unknown' && !choice.confirmedClosed) return t('saves.restoreConfirmClosed')
+  if (plan.differentRoute && !choice.differentRoute) return t('saves.restoreConfirmRoute')
+  if (busy) return t('saves.restoring')
   return ''
 }
 
@@ -155,53 +156,54 @@ export function restoreConfirmation(plan: RestorePlan, choice: RestoreChoice) {
 
 export type FolderPairs = Record<string, string>
 export const pairsOf = (plan: Pick<RestorePlan, 'roots'>): FolderPairs => Object.fromEntries(plan.roots.map(root => [root.id, root.folderId]))
-export const pairsProblem = (pairs: FolderPairs) => new Set(Object.values(pairs)).size < Object.keys(pairs).length ? 'Choose a different folder for each part of the backup.' : ''
+export const pairsProblem = (pairs: FolderPairs) => new Set(Object.values(pairs)).size < Object.keys(pairs).length ? t('saves.pairsProblem') : ''
 export function folderSample(plan: Pick<RestorePlan, 'files'>, rootId: string, max = 3): string {
   const files = plan.files.filter(file => file.rootId === rootId)
   return files.slice(0, max).map(file => file.path).join(', ') + (files.length > max ? ' ' + moreText(files.length - max) : '')
 }
 
 export function restoreHeadline(plan: Pick<RestorePlan, 'add' | 'replace' | 'same'>): string {
-  const change = [plan.add > 0 && countText(plan.add, 'file') + ' will be added', plan.replace > 0 && countText(plan.replace, 'file') + ' will be replaced'].filter(Boolean) as string[]
-  if (change.length === 0) return 'Nothing to restore: every file already matches this backup.'
-  const same = plan.same > 0 ? ' ' + countText(plan.same, 'file') + (plan.same === 1 ? ' already matches' : ' already match') + ' and will not change.' : ''
-  return change.join(' and ') + '.' + same
+  const added = plan.add > 0 ? t('saves.willBeAdded', { count: String(plan.add) }) : ''
+  const replaced = plan.replace > 0 ? t('saves.willBeReplaced', { count: String(plan.replace) }) : ''
+  if (!added && !replaced) return t('saves.headlineNothing')
+  const same = plan.same > 0 ? ' ' + t('saves.alreadyMatch', { count: String(plan.same) }) : ''
+  return (added && replaced ? t('saves.changeBoth', { added, replaced }) : t('saves.changeOne', { change: added || replaced })) + same
 }
-export const keptLine = (plan: Pick<RestorePlan, 'kept'>) => plan.kept > 0 ? countText(plan.kept, 'other file') + " in the folder " + (plan.kept === 1 ? "isn't" : "aren't") + ' part of this backup and will be left alone.' : ''
+export const keptLine = (plan: Pick<RestorePlan, 'kept'>) => plan.kept > 0 ? t('saves.keptLine', { count: String(plan.kept) }) : ''
 
 export const MAX_ROWS = 500
 export function capRows<T>(rows: readonly T[], max = MAX_ROWS, total = rows.length): { shown: T[]; hidden: number } {
   const shown = rows.slice(0, max)
   return { shown, hidden: Math.max(0, total - shown.length) }
 }
-export const moreText = (hidden: number) => 'and ' + hidden + ' more'
+export const moreText = (hidden: number) => t('saves.andMore', { count: String(hidden) })
 export const changedFiles = (plan: Pick<RestorePlan, 'files'>) => plan.files.filter(file => file.action !== 'same')
 
 export function deleteConfirm(snapshots: readonly SaveSnapshot[]) {
   const count = snapshots.length
   const pinned = snapshots.filter(snapshot => snapshot.pinned).length
   return {
-    title: 'Delete ' + countText(count, 'backup') + '?',
-    message: (count === 1 ? 'This backup' : 'These backups') + " will be deleted permanently. This can't be undone.",
+    title: t('saves.deleteTitle', { count: String(count) }),
+    message: t('saves.deleteMessage', { count: String(count) }),
     pinned,
-    pinnedMessage: pinned === 0 ? '' : pinned === count ? (count === 1 ? 'It is pinned.' : 'All of them are pinned.') : pinned === 1 ? '1 of them is pinned.' : pinned + ' of them are pinned.',
-    confirm: count === 1 ? 'Delete backup' : 'Delete ' + count + ' backups'
+    pinnedMessage: pinned === 0 ? '' : pinned === count ? (count === 1 ? t('saves.itIsPinned') : t('saves.allPinned')) : t('saves.somePinned', { count: String(pinned) }),
+    confirm: t('saves.deleteConfirm', { count: String(count) })
   }
 }
 
 export function removeMappingText(mapping: Pick<SaveMapping, 'label' | 'snapshotCount'>) {
-  const kept = mapping.snapshotCount === 0 ? 'It has no backups.' : (mapping.snapshotCount === 1 ? 'Its 1 backup is kept.' : 'Its ' + mapping.snapshotCount + ' backups are kept.')
-  return { title: 'Stop backing up "' + mapping.label + '"?', message: "GameLobbies stops backing up this folder. Your save files aren't touched. " + kept + ' You can set the folder up again later.' }
+  const kept = mapping.snapshotCount === 0 ? t('saves.noBackupsKept') : t('saves.backupsKept', { count: String(mapping.snapshotCount) })
+  return { title: t('saves.removeTitle', { label: mapping.label }), message: t('saves.removeMessage', { kept }) }
 }
 
 export function removeBackupsPrompt(title: string, count: number, bytesText: string) {
-  return '"' + title + '" has ' + countText(count, 'save backup') + ' (' + bytesText + ').\n\nAlso delete them? OK deletes the backups and this can\'t be undone. Cancel keeps them: you can still open them from Settings under Backup and sync.'
+  return t('saves.removeBackupsPrompt', { title, count: String(count), bytes: bytesText })
 }
 
 export function importNotice(outcome: Pick<ImportOutcome, 'originTitle' | 'sameGame'>, gameTitle: string) {
   return {
-    text: 'Imported a backup from "' + outcome.originTitle + '". It has not been applied: use Restore to preview it first.',
-    warning: outcome.sameGame ? '' : 'This backup was made for "' + outcome.originTitle + '", not for "' + gameTitle + '". Restoring it could put another game\'s saves here.'
+    text: t('saves.importedText', { title: outcome.originTitle }),
+    warning: outcome.sameGame ? '' : t('saves.importedWarning', { title: outcome.originTitle, game: gameTitle })
   }
 }
 
@@ -212,24 +214,24 @@ type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export function parseKeep(text: string): Parsed<number> {
   const value = text.trim()
-  if (!/^\d+$/.test(value)) return { ok: false, error: 'Enter a whole number from ' + KEEP_MIN + ' to ' + KEEP_MAX + '.' }
+  if (!/^\d+$/.test(value)) return { ok: false, error: t('saves.keepEnter', { min: String(KEEP_MIN), max: String(KEEP_MAX) }) }
   const number = Number(value)
-  if (number < KEEP_MIN || number > KEEP_MAX) return { ok: false, error: 'Keep between ' + KEEP_MIN + ' and ' + KEEP_MAX + ' backups per game.' }
+  if (number < KEEP_MIN || number > KEEP_MAX) return { ok: false, error: t('saves.keepBetween', { min: String(KEEP_MIN), max: String(KEEP_MAX) }) }
   return { ok: true, value: number }
 }
 
 export function parseBudgetGb(text: string): Parsed<number> {
   const value = text.trim().replace(',', '.')
-  if (!/^\d+(\.\d{1,2})?$/.test(value)) return { ok: false, error: 'Enter a size in GB, like 5 or 2.5, or 0 for no limit.' }
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) return { ok: false, error: t('saves.budgetEnter') }
   const gb = Number(value)
-  if (gb > BUDGET_MAX_GB) return { ok: false, error: 'Enter a size of at most ' + BUDGET_MAX_GB + ' GB.' }
+  if (gb > BUDGET_MAX_GB) return { ok: false, error: t('saves.budgetMax', { max: String(BUDGET_MAX_GB) }) }
   return { ok: true, value: Math.round(gb * 1024) }
 }
 export const budgetGbText = (budgetMb: number) => budgetMb > 0 ? String(Number((budgetMb / 1024).toFixed(2))) : '0'
 
 export function overviewSummary(overview: Pick<SaveBackupOverview, 'snapshots' | 'totalBytes' | 'games'>, format: Bytes): string {
-  if (overview.snapshots <= 0) return 'No backups yet'
-  return format(overview.totalBytes) + ' in ' + countText(overview.snapshots, 'backup') + ' of ' + countText(overview.games.length, 'game')
+  if (overview.snapshots <= 0) return t('saves.noBackups')
+  return t('saves.overviewSummary', { size: format(overview.totalBytes), backups: t('saves.backups', { count: String(overview.snapshots) }), games: t('common.games', { count: String(overview.games.length) }) })
 }
 
 export interface DraftFolder { path: string; exists?: boolean; files?: number; bytes?: number; tooLarge?: boolean; warning?: string }
@@ -261,10 +263,10 @@ export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).
 export function draftProblems(draft: MappingDraft): string[] {
   const problems: string[] = []
   const label = draft.label.trim()
-  if (!label) problems.push('Enter a name for this save location.')
-  else if (label.length > MAX_LABEL) problems.push('Keep the name under ' + (MAX_LABEL + 1) + ' characters.')
-  if (draft.folders.length === 0) problems.push('Add at least one folder.')
-  for (const folder of draft.folders) if (folder.tooLarge) problems.push('"' + folderName(folder.path) + '" is too large to back up. Choose a smaller folder.')
+  if (!label) problems.push(t('saves.problemName'))
+  else if (label.length > MAX_LABEL) problems.push(t('saves.problemNameLength', { count: String(MAX_LABEL + 1) }))
+  if (draft.folders.length === 0) problems.push(t('saves.problemFolder'))
+  for (const folder of draft.folders) if (folder.tooLarge) problems.push(t('saves.problemTooLarge', { name: folderName(folder.path) }))
   return problems
 }
 
@@ -281,8 +283,8 @@ export interface NoticeCard extends SaveBackupNotice { key: string }
 export const SAVED_NOTICE_MS = 7000
 export const MAX_NOTICES = 5
 export const noticeSticky = (kind: SaveBackupNotice['kind']) => kind !== 'saved'
-export const noticeKicker = (kind: SaveBackupNotice['kind']) => kind === 'saved' ? 'Save backed up' : kind === 'failed' ? 'Save backup failed' : 'Save backup waiting'
-export const noticeLabel = (card: SaveBackupNotice) => noticeKicker(card.kind) + ': ' + card.title + '. ' + card.message
+export const noticeKicker = (kind: SaveBackupNotice['kind']) => kind === 'saved' ? t('saves.noticeSaved') : kind === 'failed' ? t('saves.noticeFailed') : t('saves.noticeWaiting')
+export const noticeLabel = (card: SaveBackupNotice) => t('saves.noticeLabel', { kicker: noticeKicker(card.kind), title: card.title, message: card.message })
 
 export function addNotice(list: readonly NoticeCard[], notice: SaveBackupNotice, key: string): NoticeCard[] {
   let next = list.filter(card => !(card.gameId === notice.gameId && (card.kind === notice.kind || notice.kind === 'saved')))

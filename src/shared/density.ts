@@ -1,10 +1,15 @@
 // Grid density: how much room the library grid leaves between and under the cards.
 // Tested by density.test.mjs (`npm run test:web`; Node strips the TypeScript types).
+import { t } from './i18n.ts'
 
 export const gridDensities = ['comfortable', 'default', 'compact'] as const
 export type GridDensity = typeof gridDensities[number]
 
-export const gridDensityLabels: Record<GridDensity, string> = { comfortable: 'Comfortable', default: 'Default', compact: 'Compact' }
+export const gridDensityLabels: Record<GridDensity, string> = {
+  get comfortable() { return t('settings.densityComfortable') },
+  get default() { return t('settings.densityDefault') },
+  get compact() { return t('settings.densityCompact') }
+}
 
 export interface GridMetrics {
   /** Space between cards, in px. */

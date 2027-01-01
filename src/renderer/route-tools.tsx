@@ -3,7 +3,9 @@
 import { useEffect, useId, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { LAUNCH_OPTIONS_HELP, argsSupport, argsText, type ArgsSupport } from '../shared/routes'
+import { t } from '../shared/i18n'
 import { formatTotal } from './format'
+import { T } from './language'
 import type { ArgsPreview, CustomLauncher, GameRoute, UnlinkPreview } from '../shared/types'
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
@@ -27,7 +29,7 @@ function useOptionsCheck(text: string, check: (text: string) => Promise<ArgsPrev
     const timer = window.setTimeout(() => {
       check(text)
         .then(preview => { if (live) setResult({ state: 'ok', preview }) })
-        .catch(caught => { if (live) setResult({ state: 'error', message: errorText(caught, 'These launch options can’t be used.') }) })
+        .catch(caught => { if (live) setResult({ state: 'error', message: errorText(caught, t('folders.loCannotBeUsed')) }) })
     }, 350)
     return () => { live = false; window.clearTimeout(timer) }
   }, [text, key]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -47,21 +49,21 @@ export function LaunchOptionsField({ value, onChange, check, checkKey, launcher,
   const result = useOptionsCheck(value, check, checkKey)
   const invalid = result.state === 'error'
   return <div className="lo-field">
-    <label htmlFor={id + '-input'}>Launch options <span className="lo-optional">(optional)</span></label>
-    <input id={id + '-input'} value={value} maxLength={1000} placeholder="For example -windowed -nosplash" autoFocus={autoFocus} disabled={disabled}
+    <label htmlFor={id + '-input'}>{t('folders.launchOptions')} <span className="lo-optional">{t('folders.optionalParen')}</span></label>
+    <input id={id + '-input'} value={value} maxLength={1000} placeholder={t('folders.loPlaceholder')} autoFocus={autoFocus} disabled={disabled}
       spellCheck={false} autoComplete="off" aria-invalid={invalid} aria-describedby={id + '-feedback ' + id + '-hint'} onChange={event => onChange(event.target.value)} />
     <div id={id + '-feedback'} aria-live="polite">
       {result.state === 'error' && <div className="lo-error">{result.message}</div>}
       {result.state === 'ok' && result.preview.argv.length > 0 && <div className="lo-preview" title={result.preview.program + ' ' + commandText(result.preview.argv)}>
-        <span>Runs</span><code>{fileName(result.preview.program)} {commandText(result.preview.argv)}</code>
+        <span>{t('folders.loRuns')}</span><code>{fileName(result.preview.program)} {commandText(result.preview.argv)}</code>
       </div>}
     </div>
     <p id={id + '-hint'} className="lo-hint">
       {launcher
-        ? <>Added after {launcher}’s own arguments and the game. Files must be inside {launcher}’s folder.</>
-        : <>Passed to the game’s .exe. Files must be inside the game’s folder.</>}
-      {' '}Separate options with spaces and quote parts that contain spaces. No command prompt is used, and Windows shows exactly what will run before anything is saved.
-      {' '}<a className="lo-help" href={LAUNCH_OPTIONS_HELP}>How launch options work <ExternalLink size={16} /></a>
+        ? <>{t('folders.loAfterLauncher', { launcher })}</>
+        : <>{t('folders.loPassedToExe')}</>}
+      {' '}{t('folders.loSeparate')}
+      {' '}<a className="lo-help" href={LAUNCH_OPTIONS_HELP}>{t('folders.loHelp')} <ExternalLink size={16} /></a>
     </p>
   </div>
 }
@@ -84,17 +86,17 @@ export function LaunchOptionsEditor({ route, support, pending, autoFocus, onSave
   const save = async (text: string) => {
     setBusy(true); setError('')
     try { await onSave(text); onClose() }
-    catch (caught) { setError(errorText(caught, 'Could not save the launch options')) }
+    catch (caught) { setError(errorText(caught, t('folders.couldNotSaveOptions'))) }
     finally { setBusy(false) }
   }
   return <form className="lo-editor" onSubmit={event => { event.preventDefault(); void save(args) }}>
     <LaunchOptionsField value={args} onChange={setArgs} check={onCheck} checkKey={route.sourceId + '|' + route.launchTarget} launcher={support.launcher} autoFocus={autoFocus} disabled={busy} />
-    {confirming && <div className="lo-pending" role="status"><b>Needs confirmation</b> These options came from a backup or an older version, or {support.launcher ? support.launcher + '’s program, arguments or working folder, or the game’s target,' : 'the game’s .exe'} changed, so Play won’t use them until you confirm them.</div>}
+    {confirming && <div className="lo-pending" role="status"><b>{t('folders.needsConfirmation')}</b> {support.launcher ? t('folders.loPendingLauncher', { launcher: support.launcher }) : t('folders.loPendingExe')}</div>}
     {error && <div className="form-error" role="alert">{error}</div>}
     <div className="settings-actions">
-      <button className="primary-button" disabled={busy || (unchanged && !confirming)}>{confirming ? 'Confirm options…' : args.trim() ? 'Save options…' : 'Remove options'}</button>
-      {stored && args.trim() && <button type="button" className="secondary-button" disabled={busy} onClick={() => void save('')}>Remove</button>}
-      <button type="button" className="secondary-button" onClick={onClose}>Cancel</button>
+      <button className="primary-button" disabled={busy || (unchanged && !confirming)}>{confirming ? t('folders.confirmOptions') : args.trim() ? t('folders.saveOptions') : t('folders.removeOptions')}</button>
+      {stored && args.trim() && <button type="button" className="secondary-button" disabled={busy} onClick={() => void save('')}>{t('common.remove')}</button>}
+      <button type="button" className="secondary-button" onClick={onClose}>{t('common.cancel')}</button>
     </div>
   </form>
 }
@@ -102,8 +104,8 @@ export function LaunchOptionsEditor({ route, support, pending, autoFocus, onSave
 export function LaunchOptionsDialog({ title, routeLabel, ...editor }: Parameters<typeof LaunchOptionsEditor>[0] & { title: string; routeLabel: string }) {
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget) editor.onClose() }}>
     <div className="modal lo-dialog" role="dialog" aria-modal="true" aria-labelledby="lo-dialog-title">
-      <div className="modal-head"><h2 id="lo-dialog-title">Launch options</h2></div>
-      <p className="lo-for">For <b>{title}</b> when played from <b>{routeLabel}</b>.</p>
+      <div className="modal-head"><h2 id="lo-dialog-title">{t('folders.launchOptions')}</h2></div>
+      <p className="lo-for"><T id="folders.loFor" values={{ title, route: routeLabel }} tags={{ b: text => <b>{text}</b> }} /></p>
       <LaunchOptionsEditor {...editor} autoFocus />
     </div>
   </div>
@@ -140,7 +142,7 @@ export function RouteToolPanel({ tool, route, launchers, canUnlink, onRename, on
     if (tool !== 'unlink' || !canUnlink) return
     let live = true
     setPreview(null); setError('')
-    onUnlinkPreview().then(next => { if (live) setPreview(next) }).catch(caught => { if (live) setError(errorText(caught, 'Could not prepare this')) })
+    onUnlinkPreview().then(next => { if (live) setPreview(next) }).catch(caught => { if (live) setError(errorText(caught, t('folders.couldNotPrepare'))) })
     return () => { live = false }
   }, [tool, route.sourceId, route.launchTarget]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -152,25 +154,25 @@ export function RouteToolPanel({ tool, route, launchers, canUnlink, onRename, on
   }
 
   return <div className="gp-route-tool">
-    {tool === 'name' && <form onSubmit={event => { event.preventDefault(); void run(() => onRename(name), 'Could not rename this route') }}>
-      <label>Route name<input value={name} maxLength={60} placeholder="For example Java Edition" autoFocus onChange={event => setName(event.target.value)} /></label>
-      <p className="muted-text">Shown after the store under Play from. It only changes how the route reads, never what it starts. Leave empty for none.</p>
-      <div className="settings-actions"><button className="primary-button" disabled={busy}>Save name</button><button type="button" className="secondary-button" onClick={onClose}>Cancel</button></div>
+    {tool === 'name' && <form onSubmit={event => { event.preventDefault(); void run(() => onRename(name), t('folders.couldNotRename')) }}>
+      <label>{t('folders.routeName')}<input value={name} maxLength={60} placeholder={t('folders.routeNamePlaceholder')} autoFocus onChange={event => setName(event.target.value)} /></label>
+      <p className="muted-text">{t('folders.routeNameHelp')}</p>
+      <div className="settings-actions"><button className="primary-button" disabled={busy}>{t('folders.saveName')}</button><button type="button" className="secondary-button" onClick={onClose}>{t('common.cancel')}</button></div>
     </form>}
     {tool === 'args' && (support.ok
       ? <LaunchOptionsEditor route={route} support={support} pending={pending} autoFocus onSave={onArgs} onCheck={onArgsCheck} onClose={onClose} />
-      : <><p className="muted-text">{support.reason}</p><div className="settings-actions"><button type="button" className="secondary-button" onClick={onClose}>Close</button></div></>)}
+      : <><p className="muted-text">{support.reason}</p><div className="settings-actions"><button type="button" className="secondary-button" onClick={onClose}>{t('common.close')}</button></div></>)}
     {tool === 'unlink' && (!canUnlink
-      ? <><p className="muted-text">This is the game’s only launch route, so there is nothing to unlink</p><div className="settings-actions"><button type="button" className="secondary-button" onClick={onClose}>Close</button></div></>
+      ? <><p className="muted-text">{t('folders.onlyRoute')}</p><div className="settings-actions"><button type="button" className="secondary-button" onClick={onClose}>{t('common.close')}</button></div></>
       : preview
         ? <>
           <p className="muted-text">{preview.restores
-            ? <>This route came from <b>{preview.title}</b> when the games were linked. It becomes its own game again with its title, cover, favourite, notes and other details, {preview.sessions} session{preview.sessions === 1 ? '' : 's'} and {formatTotal(preview.playtimeSeconds)} of playtime it brought. Sessions played since linking stay here.</>
-            : <>It becomes a new game, <b>{preview.title}</b>, with the store’s cover. Your notes, sessions and playtime stay with this game.</>}</p>
-          <ul className="review-games"><li>Moves: {preview.routes.join(', ')}</li><li>Stays: {preview.remaining.join(', ')}</li></ul>
-          <div className="settings-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void run(onUnlink, 'Could not unlink this route')}>Unlink</button><button type="button" className="secondary-button" onClick={onClose}>Cancel</button></div>
+            ? <T id="folders.unlinkRestores" values={{ title: preview.title, count: preview.sessions, playtime: formatTotal(preview.playtimeSeconds) }} tags={{ b: text => <b>{text}</b> }} />
+            : <T id="folders.unlinkNewGame" values={{ title: preview.title }} tags={{ b: text => <b>{text}</b> }} />}</p>
+          <ul className="review-games"><li>{t('folders.moves', { routes: preview.routes.join(', ') })}</li><li>{t('folders.stays', { routes: preview.remaining.join(', ') })}</li></ul>
+          <div className="settings-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void run(onUnlink, t('folders.couldNotUnlink'))}>{t('folders.unlink')}</button><button type="button" className="secondary-button" onClick={onClose}>{t('common.cancel')}</button></div>
         </>
-        : !error && <p className="muted-text">Preparing…</p>)}
+        : !error && <p className="muted-text">{t('folders.preparing')}</p>)}
     {tool !== 'args' && error && <div className="form-error" role="alert">{error}</div>}
   </div>
 }

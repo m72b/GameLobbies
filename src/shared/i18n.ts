@@ -8,7 +8,7 @@ export const LANGUAGES: readonly { id: LanguageId; name: string; beta: boolean }
   { id: 'en', name: 'English', beta: false }
 ]
 export type LanguageId = 'en' | 'ar' | 'es' | 'fr'
-export type TextKey = string
+export type TextKey = keyof typeof en
 export type Forms = Partial<Record<Intl.LDMLPluralRule, string>>
 export type Messages = Partial<Record<string, string | Forms>>
 export type Values = Record<string, string | number>

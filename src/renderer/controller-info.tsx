@@ -5,12 +5,23 @@ import { Gamepad2 } from 'lucide-react'
 import { MAX_INPUT_NOTES_CHARS, MAX_PREFERRED_CHARS } from '../shared/notes-types'
 import type { ControllerSupport, GameInput } from '../shared/notes-types'
 import { Fold } from './fold'
+import { t } from '../shared/i18n'
 import './game-notes.css'
 
 const none: GameInput = { support: 'unknown', supportSource: '', preferred: '', notes: '', updatedAt: 0, steamCheckedAt: 0 }
-export const SUPPORT_LABELS: Record<ControllerSupport, string> = { full: 'Full controller support', partial: 'Partial controller support', none: 'Keyboard & mouse only', unknown: 'Unknown (automatic)' }
-const SHORT_LABELS: Record<ControllerSupport, string> = { full: 'Full', partial: 'Partial', none: 'Keyboard & mouse', unknown: 'Unknown' }
-const CONTROLLERS = ['Xbox', 'PlayStation', 'Switch Pro', 'Steam Controller', 'Keyboard & mouse', 'Other']
+export const SUPPORT_LABELS: Record<ControllerSupport, string> = {
+  get full() { return t('game.ctrlFull') },
+  get partial() { return t('game.ctrlPartial') },
+  get none() { return t('game.ctrlNone') },
+  get unknown() { return t('game.ctrlUnknown') }
+}
+const SHORT_LABELS: Record<ControllerSupport, string> = {
+  get full() { return t('game.ctrlShortFull') },
+  get partial() { return t('game.ctrlShortPartial') },
+  get none() { return t('game.ctrlShortNone') },
+  get unknown() { return t('common.unknown') }
+}
+const CONTROLLERS = ['Xbox', 'PlayStation', 'Switch Pro', 'Steam Controller', 'Keyboard & mouse', 'Other'] // i18n-same
 
 export function useGameInput(gameId: string) {
   const [input, setInput] = useState<GameInput>(none)
@@ -31,9 +42,9 @@ export type GameInputState = ReturnType<typeof useGameInput>
 
 export function ControllerBadge({ input }: { input: GameInput }) {
   if (input.support !== 'full' && input.support !== 'partial') return null
-  const label = input.support === 'full' ? 'Full' : 'Partial'
-  return <div className={'yn-badge ' + input.support} title={SUPPORT_LABELS[input.support] + (input.supportSource === 'steam' ? ' (from Steam)' : '')}>
-    <Gamepad2 size={16} /> <span>Controller: {label}</span>
+  const label = input.support === 'full' ? t('game.ctrlShortFull') : t('game.ctrlShortPartial')
+  return <div className={'yn-badge ' + input.support} title={input.supportSource === 'steam' ? t('game.ctrlFromSteam', { label: SUPPORT_LABELS[input.support] }) : SUPPORT_LABELS[input.support]}>
+    <Gamepad2 size={16} /> <span>{t('game.ctrlBadge', { label })}</span>
   </div>
 }
 
@@ -52,7 +63,7 @@ export function ControllerBlock({ gameId, state }: { gameId: string; state: Game
     pending.current = null
     window.lobby.notes.saveInput(job.gameId, { support: job.value.support, preferred: job.value.preferred, notes: job.value.notes })
       .then(next => { setInput(prev => pending.current ? prev : { ...prev, supportSource: next.supportSource, support: next.support }); setError(''); setSaved(true) })
-      .catch(e => { setError(e instanceof Error ? e.message : 'Could not save'); setSaved(false) })
+      .catch(e => { setError(e instanceof Error ? e.message : t('game.couldNotSave')); setSaved(false) })
   }, [setInput])
   useEffect(() => flush, [gameId, flush])
 
@@ -67,26 +78,26 @@ export function ControllerBlock({ gameId, state }: { gameId: string; state: Game
     timer.current = window.setTimeout(flush, patch.support !== undefined ? 0 : 800)
   }
 
-  const source = input.supportSource === 'steam' ? 'From Steam' : input.supportSource === 'user' ? 'Set by you' : ''
-  return <Fold side name="controller" title="Controller" summary={SHORT_LABELS[input.support]} after={error && <div className="form-error" role="alert">{error}</div>}>
+  const source = input.supportSource === 'steam' ? t('game.fromSteam') : input.supportSource === 'user' ? t('game.setByYou') : ''
+  return <Fold side name="controller" title={t('game.controller')} summary={SHORT_LABELS[input.support]} after={error && <div className="form-error" role="alert">{error}</div>}>
     <div className="yn-fields">
-      <label>Support
+      <label>{t('game.support')}
         <select value={input.support} disabled={!loaded} onChange={event => change({ support: event.target.value as ControllerSupport })}>
-          <option value="unknown">Unknown (automatic)</option>
-          <option value="full">Full</option>
-          <option value="partial">Partial</option>
-          <option value="none">Keyboard &amp; mouse only</option>
+          <option value="unknown">{t('game.ctrlUnknown')}</option>
+          <option value="full">{t('game.ctrlShortFull')}</option>
+          <option value="partial">{t('game.ctrlShortPartial')}</option>
+          <option value="none">{t('game.ctrlNone')}</option>
         </select>
       </label>
-      {source && <small className="muted-text">{source}{input.supportSource === 'user' && ' · Steam will not change it'}</small>}
-      <label>Preferred controller
-        <input list="yn-controllers" value={input.preferred} maxLength={MAX_PREFERRED_CHARS} disabled={!loaded} placeholder="Pick one or type your own" onChange={event => change({ preferred: event.target.value })} />
+      {source && <small className="muted-text">{source}{input.supportSource === 'user' && ' · ' + t('game.steamWontChange')}</small>}
+      <label>{t('game.preferredController')}
+        <input list="yn-controllers" value={input.preferred} maxLength={MAX_PREFERRED_CHARS} disabled={!loaded} placeholder={t('game.preferredPlaceholder')} onChange={event => change({ preferred: event.target.value })} />
         <datalist id="yn-controllers">{CONTROLLERS.map(name => <option key={name} value={name} />)}</datalist>
       </label>
-      <label>Input notes
-        <textarea value={input.notes} rows={3} maxLength={MAX_INPUT_NOTES_CHARS} disabled={!loaded} placeholder="e.g. use Steam Input layout X" onChange={event => change({ notes: event.target.value })} />
+      <label>{t('game.inputNotes')}
+        <textarea value={input.notes} rows={3} maxLength={MAX_INPUT_NOTES_CHARS} disabled={!loaded} placeholder={t('game.inputNotesPlaceholder')} onChange={event => change({ notes: event.target.value })} />
       </label>
-      <small className="muted-text" role="status">{saved ? 'Saved' : ''}</small>
+      <small className="muted-text" role="status">{saved ? t('common.saved') : ''}</small>
     </div>
   </Fold>
 }

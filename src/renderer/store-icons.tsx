@@ -28,7 +28,7 @@ const textMarks: Record<string, string> = { Xbox: 'X', 'Amazon Games': 'a' }
 
 const displayNames: Record<string, string> = {
   'Xbox / Microsoft Store': 'Xbox',
-  'Ubisoft Connect': 'Ubisoft'
+  'Ubisoft Connect': 'Ubisoft' // i18n-same
 }
 
 export function normalizeStoreName(name: string): string {

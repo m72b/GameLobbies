@@ -62,7 +62,7 @@ for (const { id } of LANGUAGES) test('the ' + id + ' file has every text, with t
     else {
       assert.deepEqual(needed.filter(name => !(name in text)), [], key)
       // A singular form may leave the number out ("one game"), but no form may bring an unknown placeholder.
-      const known = new Set(marks(source.other).split(' '))
+      const known = new Set(forms(source).flatMap(form => marks(form).split(' ')))
       for (const form of forms(text)) for (const mark of marks(form).split(' ')) if (mark) assert.ok(known.has(mark), key + ' ' + mark)
       assert.equal(marks(text.other), marks(source.other), key)
     }

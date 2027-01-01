@@ -2,6 +2,7 @@
 // history view. Tested by sessions.test.mjs (`npm run test:web`).
 
 import type { PlaySource } from './types'
+import { t } from './i18n.ts'
 
 export interface SessionShot { id: string; src: string }
 export interface SessionEntry { id: number; gameId: string; gameTitle: string; startedAt: number; endedAt?: number; seconds: number; source: PlaySource; edited: boolean; interrupted: boolean; note?: string; screenshots: SessionShot[] }
@@ -32,12 +33,12 @@ export function fromLocalInput(value: string): number | null {
 }
 
 export function editProblem(startedAt: number | null, endedAt: number | null, now: number): string | null {
-  if (startedAt === null || endedAt === null) return 'Enter a start and an end.'
-  if (startedAt < MIN_START_MS) return 'The start must be after 1 January 2000.'
-  if (endedAt <= startedAt) return 'The end must be after the start.'
-  if (endedAt > now) return "The end can't be in the future."
-  if (endedAt - startedAt < 1000) return 'A session must be at least one second long.'
-  if (endedAt - startedAt > MAX_SESSION_MS) return 'A session can be at most 30 days long.'
+  if (startedAt === null || endedAt === null) return t('stats.editEnter')
+  if (startedAt < MIN_START_MS) return t('stats.editStartAfter')
+  if (endedAt <= startedAt) return t('stats.editEndAfter')
+  if (endedAt > now) return t('stats.editEndFuture')
+  if (endedAt - startedAt < 1000) return t('stats.editMinLength')
+  if (endedAt - startedAt > MAX_SESSION_MS) return t('stats.editMaxLength')
   return null
 }
 
@@ -53,11 +54,11 @@ export function backloggdSearchUrl(title: string): string {
 }
 
 export function formatRange(startedAt: number, endedAt: number | undefined, clock: (ms: number) => string): string {
-  if (endedAt === undefined) return clock(startedAt) + ' – now'
+  if (endedAt === undefined) return t('stats.rangeNow', { time: clock(startedAt) })
   const startDay = new Date(startedAt); startDay.setHours(0, 0, 0, 0)
   const endDay = new Date(endedAt); endDay.setHours(0, 0, 0, 0)
   const days = Math.round((endDay.getTime() - startDay.getTime()) / 86_400_000)
-  return clock(startedAt) + ' – ' + clock(endedAt) + (days > 0 ? ' (+' + days + (days === 1 ? ' day)' : ' days)') : '')
+  return clock(startedAt) + ' – ' + clock(endedAt) + (days > 0 ? ' ' + t('stats.rangeDays', { count: days }) : '')
 }
 
-export const sourceLabel = (source: PlaySource) => source === 'launch' ? 'Launched from GameLobbies' : 'Detected'
+export const sourceLabel = (source: PlaySource) => source === 'launch' ? t('game.launchedFrom') : t('game.detected')

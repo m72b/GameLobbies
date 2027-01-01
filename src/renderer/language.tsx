@@ -1,7 +1,8 @@
 // The language on screen: loads its texts, sets the reading direction, and redraws the app when it changes.
 
 import { Fragment, useSyncExternalStore, type ReactNode } from 'react'
-import { currentLanguage, isRtl, onLanguage, pickLanguage, pieces, setLanguage, type LanguageId, type Messages, type TextKey, type Values } from '../shared/i18n'
+import { LANGUAGES, currentLanguage, isRtl, onLanguage, pickLanguage, pieces, setLanguage, t, type LanguageId, type Messages, type TextKey, type Values } from '../shared/i18n'
+import type { Settings } from '../shared/types'
 
 const loaders: Partial<Record<LanguageId, () => Promise<{ default: unknown }>>> = {
   en: () => import('../shared/locales/en.json')
@@ -26,6 +27,14 @@ export async function applyLanguage(setting: string) {
 export const rememberedLanguage = () => localStorage.getItem(REMEMBERED) ?? 'system'
 
 export const useLanguage = () => useSyncExternalStore(onLanguage, currentLanguage)
+
+/** The language choice of Settings and the first-time setup. */
+export function LanguageRow({ value, onChange }: { value: Settings['language']; onChange(next: Settings['language']): void }) {
+  return <label className="setting-row"><span><b>{t('settings.language')}</b><small className="setting-help">{t('settings.languageHelp')}</small></span><select value={value} aria-label={t('settings.language')} onChange={event => onChange(event.target.value as Settings['language'])}>
+    <option value="system">{t('settings.languageSystem')}</option>
+    {LANGUAGES.map(item => <option key={item.id} value={item.id} lang={item.id}>{item.beta ? t('settings.languageBeta', { name: item.name }) : item.name}</option>)}
+  </select></label>
+}
 
 /** A text with simple tags: `<T id={key} tags={{ b: text => <b>{text}</b> }} />`. */
 export function T({ id, values, tags }: { id: TextKey; values?: Values; tags: Record<string, (text: string) => ReactNode> }) {

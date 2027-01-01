@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, FolderOpen, Heart, MoreHorizontal, Pencil, Play, SlidersHorizontal, Unlink } from 'lucide-react'
 import { LauncherIcon, RouteIcon } from './launcher-icon'
+import { t } from '../shared/i18n'
+import { T } from './language'
 import { CustomizePanel, useLogoLayout } from './customize-page'
 import { coverUrl } from './lobby-api'
 import { defaultGamePageCustom } from '../shared/defaults'
@@ -120,7 +122,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
     if (!chosen) return
     setArgsBusy(true); setArgsError('')
     try { await actions.setRouteArgs(game, routeIdx, argsText(chosen.launchArgs)); setArgsPending(false) }
-    catch (caught) { setArgsError(caught instanceof Error ? caught.message : 'Could not confirm the launch options') }
+    catch (caught) { setArgsError(caught instanceof Error ? caught.message : t('game.launchOptionsFailed')) }
     finally { setArgsBusy(false) }
   }
 
@@ -143,7 +145,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   useEffect(() => { setEmuError('') }, [game.id])
   const changeEmulator = (index: number, value: string) => {
     setEmuError('')
-    actions.setEmulator(game, index, value === '' ? null : value).catch(error => setEmuError(error instanceof Error ? error.message : 'Could not change the emulator'))
+    actions.setEmulator(game, index, value === '' ? null : value).catch(error => setEmuError(error instanceof Error ? error.message : t('game.emulatorFailed')))
   }
   const closeCustomize = useCallback(() => { flushLayout(); setCustomizing(false) }, [flushLayout])
   const closeIgdb = useCallback(() => setIgdbPicking(false), [])
@@ -180,7 +182,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const totalSeconds = stats?.totalSeconds ?? game.playtimeSeconds ?? game.playtimeMinutes * 60
   const lastPlayed = stats?.lastPlayed ?? game.lastPlayed
   const installFolder = game.routes.find(item => item.installPath)?.installPath
-  const sourceLabel = (source: string) => source === 'launch' ? 'Launched from GameLobbies' : 'Detected'
+  const sourceLabel = (source: string) => source === 'launch' ? t('game.launchedFrom') : t('game.detected')
   const hasLiveRow = sessions.some(item => !item.endedAt)
   const steamEntry = additionOf(game, stats?.store)
   const activityRows = mergeActivity(sessions, steamEntry ? [steamEntry] : [])
@@ -188,18 +190,18 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const hasActivity = activityRows.length > 0 || isRunning
   const shownRows = activityFold.open ? activityRows : activityRows.slice(0, liveOnTop ? 0 : 1)
   const menuItems: Array<[string, () => void]> = [
-    ['Edit metadata', () => actions.edit(game)],
-    ['Customize page', () => setCustomizing(true)],
-    ['Set custom cover', () => actions.setCover(game)],
-    ['Find cover on SteamGridDB', () => actions.findCover(game)],
-    ['Find details on IGDB', () => setIgdbPicking(true)],
-    ['Find details on Wikidata', () => setWikiPicking(true)],
-    ['Link other games…', () => actions.link(game)],
-    ...(launchers.length > 0 ? [['Link to launcher…', () => actions.linkLauncher(game)] as [string, () => void]] : []),
-    ['Add to collection…', () => actions.editCollections(game)],
-    [game.hidden ? 'Unhide' : 'Hide', () => actions.toggleHidden(game)],
-    ['Open install folder', () => actions.openFolder(game)],
-    ['Remove from library', () => actions.remove(game)]
+    [t('game.menuEdit'), () => actions.edit(game)],
+    [t('game.menuCustomize'), () => setCustomizing(true)],
+    [t('game.menuSetCover'), () => actions.setCover(game)],
+    [t('game.menuFindCover'), () => actions.findCover(game)],
+    [t('game.menuFindIgdb'), () => setIgdbPicking(true)],
+    [t('game.menuFindWiki'), () => setWikiPicking(true)],
+    [t('game.menuLink'), () => actions.link(game)],
+    ...(launchers.length > 0 ? [[t('game.menuLinkLauncher'), () => actions.linkLauncher(game)] as [string, () => void]] : []),
+    [t('game.menuCollection'), () => actions.editCollections(game)],
+    [game.hidden ? t('game.menuUnhide') : t('game.menuHide'), () => actions.toggleHidden(game)],
+    [t('game.menuOpenFolder'), () => actions.openFolder(game)],
+    [t('game.menuRemove'), () => actions.remove(game)]
   ]
 
   return <div className="game-page" ref={pageRef}>
@@ -209,8 +211,8 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         : <div className="gp-hero-fallback" style={cover.src && cover.status === 'loaded' ? coverLayerStyle(cover.src) : coverStyle(game, index)} />}
       <div className="gp-hero-fade" />
       <div className="gp-drag" data-tauri-drag-region />
-      <button className="gp-back" onClick={actions.back}><ArrowLeft size={16} /> Library</button>
-      <button className="gp-customize" onClick={() => setCustomizing(true)} aria-haspopup="dialog" title="Customize hero, logo and layout"><Pencil size={16} /> Customize</button>
+      <button className="gp-back" onClick={actions.back}><ArrowLeft size={16} /> {t('game.library')}</button>
+      <button className="gp-customize" onClick={() => setCustomizing(true)} aria-haspopup="dialog" title={t('game.customizeTitle')}><Pencil size={16} /> {t('game.customize')}</button>
       <div className={'gp-logo-wrap pos-' + layout.position} style={{ '--logo-scale': layout.scale } as React.CSSProperties}>
         {logoSrc
           ? <FadeImg key={logoSrc} className="gp-logo" src={logoSrc} alt={game.title} onError={() => setLogoIdx(value => value + 1)} />
@@ -228,29 +230,29 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
 
     <div className="gp-bar">
       {launching
-        ? <button className="gp-play" disabled><Play size={16} fill="currentColor" /> Launching…</button>
+        ? <button className="gp-play" disabled><Play size={16} fill="currentColor" /> {t('game.launching')}</button>
         : isRunning
-          ? <button className="gp-play running" disabled><span className="gp-live-dot" /> Running <span className="gp-clock">{formatClock(elapsedSeconds(running.startedAt, now))}</span></button>
-          : <button className="gp-play" onClick={() => actions.play(game, routeIdx)} title={route ? 'Play from ' + labelTitle(route) : undefined}><Play size={16} fill="currentColor" /> Play{playVia
+          ? <button className="gp-play running" disabled><span className="gp-live-dot" /> {t('game.running')} <span className="gp-clock">{formatClock(elapsedSeconds(running.startedAt, now))}</span></button>
+          : <button className="gp-play" onClick={() => actions.play(game, routeIdx)} title={route ? t('game.playFrom', { route: labelTitle(route) }) : undefined}><Play size={16} fill="currentColor" /> {t('game.play')}{playVia
             ? <span className="gp-play-via"><LauncherIcon launcher={playVia} size={12} /> {route ? label(route) : playVia.name}</span>
             : route && (game.routes.length > 1 || route.name) && <span className="gp-play-via">{label(route)}</span>}</button>}
       {game.routes.length > 0 && <div className="gp-route">
         <label className="gp-route-pick">
-          <span className="gp-route-label">Play from</span>
+          <span className="gp-route-label">{t('game.playFromLabel')}</span>
           <span className="gp-route-select">
             {route && <RouteIcon route={route} launchers={launchers} size={14} />}
-            <select value={routeIdx} onChange={event => setRouteIdx(Number(event.target.value))} aria-label="Play from">
-              {game.routes.map((item, i) => <option key={item.sourceId + '-' + i} value={i} title={labelTitle(item)}>{label(item)}{item.installed ? '' : ' (not installed)'}</option>)}
+            <select value={routeIdx} onChange={event => setRouteIdx(Number(event.target.value))} aria-label={t('game.playFromLabel')}>
+              {game.routes.map((item, i) => <option key={item.sourceId + '-' + i} value={i} title={labelTitle(item)}>{item.installed ? label(item) : t('game.routeNotInstalled', { label: label(item) })}</option>)}
             </select>
             <ChevronDown size={16} />
           </span>
         </label>
         {route && argsSupport(route, launchers).ok && <div className="gp-route-options">
           {route.launchArgs
-            ? <span className="gp-options-text" title={argsText(route.launchArgs)}>Options: <code>{argsText(route.launchArgs)}</code></span>
+            ? <span className="gp-options-text" title={argsText(route.launchArgs)}><T id="game.options" values={{ args: argsText(route.launchArgs) }} tags={{ code: text => <code>{text}</code> }} /></span>
             : null}
-          {route.launchArgs && argsPending && <><span className="gp-options-pending">Needs confirmation</span><button type="button" className="gp-options-button strong" disabled={argsBusy} onClick={() => void confirmArgs()}>Confirm…</button></>}
-          <button type="button" className="gp-options-button" onClick={() => setOptionsOpen(true)}>{route.launchArgs ? 'Edit' : <><SlidersHorizontal size={16} /> Launch options</>}</button>
+          {route.launchArgs && argsPending && <><span className="gp-options-pending">{t('game.needsConfirmation')}</span><button type="button" className="gp-options-button strong" disabled={argsBusy} onClick={() => void confirmArgs()}>{t('game.confirm')}</button></>}
+          <button type="button" className="gp-options-button" onClick={() => setOptionsOpen(true)}>{route.launchArgs ? t('common.edit') : <><SlidersHorizontal size={16} /> {t('game.launchOptions')}</>}</button>
         </div>}
         {argsError && <div className="gp-options-error" role="alert">{argsError}</div>}
       </div>}
@@ -263,24 +265,24 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
           onSave={args => actions.setRouteArgs(game, routeIdx, args)} onCheck={args => actions.routeArgsCheck(game, routeIdx, args)} onClose={() => setOptionsOpen(false)} />
       })()}
       <div className="gp-stats">
-        <div className="gp-stat"><span>Last played</span><b>{formatDate(lastPlayed)}</b></div>
-        <div className="gp-stat"><span>Play time</span><b>{formatTotal(totalSeconds)}</b></div>
-        <div className="gp-stat"><span>Last two weeks</span><b>{formatTotal(stats?.lastTwoWeeksSeconds ?? 0)}</b></div>
+        <div className="gp-stat"><span>{t('game.lastPlayed')}</span><b>{formatDate(lastPlayed)}</b></div>
+        <div className="gp-stat"><span>{t('game.playTime')}</span><b>{formatTotal(totalSeconds)}</b></div>
+        <div className="gp-stat"><span>{t('game.lastTwoWeeks')}</span><b>{formatTotal(stats?.lastTwoWeeksSeconds ?? 0)}</b></div>
       </div>
       <div className="gp-tail">
       <div className={'gp-track' + (!settings.tracking ? ' off' : running ? ' on' : '')}
-        title={running ? (running.exe ? 'Tracking ' + running.exe + ' · ' : '') + (running.source === 'detected' ? 'detected running' : 'launched from GameLobbies') : undefined}>
+        title={running ? (running.exe ? t('game.trackingExe', { exe: running.exe }) + ' · ' : '') + (running.source === 'detected' ? t('game.detectedRunning') : t('game.launchedFromLower')) : undefined}>
         {settings.tracking && running ? <span className="gp-live-dot" /> : <span className="gp-dot-off" />}
-        {!settings.tracking ? 'Tracking off' : running ? 'Tracking' : 'Not running'}
+        {!settings.tracking ? t('game.trackingOff') : running ? t('game.tracking') : t('game.notRunning')}
       </div>
       <ControllerBadge input={inputState.input} />
-      <button className={'gp-icon' + (game.favorite ? ' active' : '')} aria-pressed={game.favorite} title={game.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => actions.toggleFavorite(game)}><Heart size={16} fill={game.favorite ? 'currentColor' : 'none'} /></button>
+      <button className={'gp-icon' + (game.favorite ? ' active' : '')} aria-pressed={game.favorite} title={game.favorite ? t('game.removeFavorite') : t('game.addFavorite')} onClick={() => actions.toggleFavorite(game)}><Heart size={16} fill={game.favorite ? 'currentColor' : 'none'} /></button>
       <div className="gp-more">
-        <button className="gp-icon" title="More actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MoreHorizontal size={16} /></button>
+        <button className="gp-icon" title={t('game.moreActions')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><MoreHorizontal size={16} /></button>
         {menuOpen && <>
           <div className="menu-dismiss gp-dismiss" onMouseDown={() => setMenuOpen(false)} />
           <div className="context-menu gp-menu" role="menu">
-            {menuItems.map(([label, run]) => <button key={label} role="menuitem" className={label.startsWith('Remove') ? 'danger' : ''} onClick={() => { setMenuOpen(false); run() }}>{label}</button>)}
+            {menuItems.map(([label, run]) => <button key={label} role="menuitem" className={label === t('game.menuRemove') ? 'danger' : ''} onClick={() => { setMenuOpen(false); run() }}>{label}</button>)}
           </div>
         </>}
       </div>
@@ -290,11 +292,11 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
     <div className="gp-body">
       <section className="gp-activity">
         {hasActivity
-          ? <FoldHead title="Activity" summary={activityFold.open ? '' : 'Latest'} open={activityFold.open} onToggle={activityFold.toggle} controls="gp-activity-list">{activityFold.open && <button type="button" className="secondary-button" onClick={() => setHistoryOpen(true)}>All sessions</button>}</FoldHead>
-          : <div className="gp-activity-head"><h2>Activity</h2></div>}
+          ? <FoldHead title={t('game.activity')} summary={activityFold.open ? '' : t('game.latest')} open={activityFold.open} onToggle={activityFold.toggle} controls="gp-activity-list">{activityFold.open && <button type="button" className="secondary-button" onClick={() => setHistoryOpen(true)}>{t('game.allSessions')}</button>}</FoldHead>
+          : <div className="gp-activity-head"><h2>{t('game.activity')}</h2></div>}
         {historyOpen && <SessionHistory gameId={game.id} title={game.title} running={running ? [running] : []} onClose={() => setHistoryOpen(false)} />}
         {!hasActivity
-          ? <div className="gp-empty">No play sessions recorded yet. Sessions appear here once you play{settings.tracking ? '.' : ' (tracking is off in settings).'}</div>
+          ? <div className="gp-empty">{settings.tracking ? t('game.noSessions') : t('game.noSessionsTrackingOff')}</div>
           : <ul className="gp-sessions" id="gp-activity-list">
             {running && liveOnTop && <li className="live">
               <div><b>{formatDate(running.startedAt)}</b><small>{formatTime(running.startedAt)}</small></div>
@@ -311,15 +313,15 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
               const inProgress = !session.endedAt
               const live = inProgress && isRunning
               return <li key={session.id} className={inProgress ? 'live' : ''}>
-                <div><b>{formatDate(session.startedAt)}</b><small>{formatRange(session.startedAt, session.endedAt, formatTime)}{session.interrupted ? ' · Interrupted' : ''}{session.edited ? ' · Edited' : ''}</small></div>
+                <div><b>{formatDate(session.startedAt)}</b><small>{formatRange(session.startedAt, session.endedAt, formatTime)}{session.interrupted ? ' · ' + t('game.interrupted') : ''}{session.edited ? ' · ' + t('game.edited') : ''}</small></div>
                 <span className="gp-tag">{sourceLabel(session.source)}</span>
                 <span className="gp-dur">{live ? <><span className="gp-live-dot" /> {formatClock(elapsedSeconds(session.startedAt, now))}</> : formatSession(session.seconds)}</span>
               </li>
             })}
           </ul>}
         {hasActivity && activityFold.open && <div className="gp-summary">
-          <div><span>Sessions</span><b>{stats?.sessionCount ?? 0}</b></div>
-          <div><span>First played</span><b>{formatDate(stats?.firstPlayed)}</b></div>
+          <div><span>{t('game.sessions')}</span><b>{stats?.sessionCount ?? 0}</b></div>
+          <div><span>{t('game.firstPlayed')}</span><b>{formatDate(stats?.firstPlayed)}</b></div>
         </div>}
         <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
         <div className="gp-folds">
@@ -337,18 +339,18 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
       <aside className="gp-side">
         <div className={'gp-poster cover-' + cover.status} style={coverStyle(game, index)}><CoverLayer src={cover.src} status={cover.status} />{cover.status !== 'loaded' && <span>{game.title}</span>}</div>
         {wiki.coverCredit && <ImageCredit image={wiki.coverCredit} className="gp-cover-credit" />}
-        <div className="gp-side-block"><div className="detail-label">Status</div><StatusBlock gameId={game.id} title={game.title} backlog={backlog} /></div>
+        <div className="gp-side-block"><div className="detail-label">{t('game.status')}</div><StatusBlock gameId={game.id} title={game.title} backlog={backlog} /></div>
         <CompletionHistory gameId={game.id} backlog={backlog} />
-        <div className="gp-side-block"><div className="detail-label">Stores</div>
-          {game.routes.length === 0 && <div className="muted-text">No launch routes</div>}
+        <div className="gp-side-block"><div className="detail-label">{t('game.stores')}</div>
+          {game.routes.length === 0 && <div className="muted-text">{t('game.noRoutes')}</div>}
           {game.routes.map((item, i) => <div key={item.sourceId + '-' + i}>
             <div className="gp-route-row">
               <span className="store-badge small"><RouteIcon route={item} launchers={launchers} /></span>
-              <span className="route-name"><span className="route-label" title={labelTitle(item)}>{label(item)}</span><small>{item.installed ? 'Installed' : item.owned ? 'Owned · not installed' : 'Launch route'}{item.launchArgs ? ' · launch options' : ''}</small></span>
+              <span className="route-name"><span className="route-label" title={labelTitle(item)}>{label(item)}</span><small>{item.installed ? t('game.installed') : item.owned ? t('game.ownedNotInstalled') : t('game.launchRoute')}{item.launchArgs ? ' · ' + t('game.launchOptionsNote') : ''}</small></span>
               <span className="gp-route-actions">
-                <button type="button" title="Name this route" aria-label={'Rename ' + label(item)} onClick={() => toggleTool(i, 'name')}><Pencil size={16} /></button>
-                <button type="button" title="Launch options" aria-label={'Launch options for ' + label(item)} onClick={() => toggleTool(i, 'args')}><SlidersHorizontal size={16} /></button>
-                {game.routes.length > 1 && <button type="button" title="Unlink into its own game" aria-label={'Unlink ' + label(item)} onClick={() => toggleTool(i, 'unlink')}><Unlink size={16} /></button>}
+                <button type="button" title={t('game.nameRoute')} aria-label={t('game.renameRoute', { name: label(item) })} onClick={() => toggleTool(i, 'name')}><Pencil size={16} /></button>
+                <button type="button" title={t('game.launchOptions')} aria-label={t('game.launchOptionsFor', { name: label(item) })} onClick={() => toggleTool(i, 'args')}><SlidersHorizontal size={16} /></button>
+                {game.routes.length > 1 && <button type="button" title={t('game.unlinkTitle')} aria-label={t('game.unlinkRoute', { name: label(item) })} onClick={() => toggleTool(i, 'unlink')}><Unlink size={16} /></button>}
               </span>
             </div>
             {tool && tool.index === i && <RouteToolPanel key={tool.tool + i} tool={tool.tool} route={item} launchers={launchers} canUnlink={game.routes.length > 1}
@@ -357,20 +359,20 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
           </div>)}
           {game.routes.map((item, i) => {
             if (!isEmulatorRoute(item)) return null
-            const systemName = item.system ? catalog?.systems.find(system => system.id === item.system)?.name ?? item.system : 'Unknown system'
+            const systemName = item.system ? catalog?.systems.find(system => system.id === item.system)?.name ?? item.system : t('game.unknownSystem')
             const candidates = emulators.filter(profile => profile.enabled !== false && !!item.system && (profile.systems ?? []).includes(item.system))
             const assigned = item.emulatorId ? emulators.find(profile => profile.id === item.emulatorId) : undefined
             const options = assigned && !candidates.some(profile => profile.id === assigned.id) ? [...candidates, assigned] : candidates
             return <div className="gp-emulator" key={'emu-' + item.sourceId + '-' + i}>
               <label>
-                <span className="detail-label">Emulator · {systemName}</span>
-                <select aria-label={'Emulator for ' + systemName} value={assigned ? assigned.id : ''} onChange={event => changeEmulator(i, event.target.value)}>
-                  <option value="">Default (automatic)</option>
-                  {options.map(profile => <option key={profile.id} value={profile.id}>{profile.name}{profile.enabled === false ? ' (disabled)' : profile.available === false ? ' (not found)' : profile.needsConfiguration ? ' (needs setup)' : ''}</option>)}
+                <span className="detail-label">{t('game.emulatorSystem', { system: systemName })}</span>
+                <select aria-label={t('game.emulatorFor', { system: systemName })} value={assigned ? assigned.id : ''} onChange={event => changeEmulator(i, event.target.value)}>
+                  <option value="">{t('game.emulatorDefault')}</option>
+                  {options.map(profile => <option key={profile.id} value={profile.id}>{profile.enabled === false ? t('game.emulatorDisabled', { name: profile.name }) : profile.available === false ? t('game.emulatorNotFound', { name: profile.name }) : profile.needsConfiguration ? t('game.emulatorNeedsSetup', { name: profile.name }) : profile.name}</option>)}
                 </select>
               </label>
-              {!item.system && <div className="inline-warning">System unknown. Choose an emulator to play this ROM.</div>}
-              {item.system && candidates.length === 0 && <div className="inline-warning">No emulator is configured for {systemName}. Add an emulator folder or profile in Settings, then pick the system there.</div>}
+              {!item.system && <div className="inline-warning">{t('game.systemUnknown')}</div>}
+              {item.system && candidates.length === 0 && <div className="inline-warning">{t('game.noEmulator', { system: systemName })}</div>}
             </div>
           })}
           {emuError && <div className="form-error" role="alert">{emuError}</div>}
@@ -382,9 +384,9 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         <IgdbRatings view={igdb} />
         <ControllerBlock gameId={game.id} state={inputState} />
         <BackloggdGameRow gameId={game.id} title={game.title} onAdded={onBackloggdAdded} hidden={game.hidden} tracked={!settings.trackingExcludedGameIds.includes(game.id)} connected={backloggdConnected} />
-        <Fold side name="folder" title="Install folder" summary={installFolder ? folderName(installFolder) : 'Unknown'}>
-          <div className="muted-text gp-path">{installFolder || 'Unknown'}</div>
-          <button className="secondary-button gp-folder" onClick={() => actions.openFolder(game)}><FolderOpen size={16} /> Open folder</button>
+        <Fold side name="folder" title={t('game.installFolder')} summary={installFolder ? folderName(installFolder) : t('common.unknown')}>
+          <div className="muted-text gp-path">{installFolder || t('common.unknown')}</div>
+          <button className="secondary-button gp-folder" onClick={() => actions.openFolder(game)}><FolderOpen size={16} /> {t('game.openFolder')}</button>
         </Fold>
       </aside>
     </div>

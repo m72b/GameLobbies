@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { NOTICE_MS, dismissNotice, emptyQueue, enqueueNotices, noticeLabel, noticeMeta, type NoticeCard } from '../shared/achievements'
 import { HardcoreMark, Icon } from './achievement-parts'
 import { ProviderIcon } from './store-icons'
+import { t } from '../shared/i18n'
 
 function UnlockCard({ card, onClose, onOpen }: { card: NoticeCard; onClose(key: string): void; onOpen(gameId: string): void }) {
   const [hover, setHover] = useState(false)
@@ -22,7 +23,7 @@ function UnlockCard({ card, onClose, onOpen }: { card: NoticeCard; onClose(key: 
   const body = <>
     <Icon src={card.icon} locked={false} masked={false} />
     <span className="unlock-body">
-      <span className="unlock-kicker">Achievement unlocked</span>
+      <span className="unlock-kicker">{t('stats.achievementUnlocked')}</span>
       <b className="unlock-name">{card.name}</b>
       <span className="unlock-game">{card.gameTitle}</span>
       <span className="unlock-meta"><span><ProviderIcon provider={card.provider} size={12} /> {noticeMeta(card)}</span>{card.hardcore && <HardcoreMark />}</span>
@@ -30,9 +31,9 @@ function UnlockCard({ card, onClose, onOpen }: { card: NoticeCard; onClose(key: 
   </>
   return <div className="unlock-card" role="status" aria-label={noticeLabel(card)} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setFocus(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus(false) }}>
     {card.gameId
-      ? <button type="button" className="unlock-main" aria-label={'Open ' + card.gameTitle} onClick={() => { const id = card.gameId; onClose(card.key); if (id) onOpen(id) }}>{body}</button>
+      ? <button type="button" className="unlock-main" aria-label={t('stats.openTitle', { title: card.gameTitle })} onClick={() => { const id = card.gameId; onClose(card.key); if (id) onOpen(id) }}>{body}</button>
       : <div className="unlock-main">{body}</div>}
-    <button type="button" className="unlock-close" aria-label="Dismiss" onClick={() => onClose(card.key)}><X size={16} /></button>
+    <button type="button" className="unlock-close" aria-label={t('stats.dismiss')} onClick={() => onClose(card.key)}><X size={16} /></button>
   </div>
 }
 

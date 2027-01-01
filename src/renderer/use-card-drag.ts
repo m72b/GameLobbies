@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { slotDuringDrag } from '../shared/custom-order'
+import { isRtl } from '../shared/i18n'
 import { currentMotion, durationFor, play } from './motion'
 
 const START_PX = 6
@@ -54,7 +55,7 @@ export function useCardDrag(options: Options) {
       const { grid, cols, count, rowStart } = latest.current
       const area = grid.current?.getBoundingClientRect()
       if (!area || count === 0) return
-      const col = Math.max(0, Math.min(cols - 1, Math.floor((x - area.left) / (area.width / cols))))
+      const col = Math.max(0, Math.min(cols - 1, Math.floor((isRtl() ? area.right - x : x - area.left) / (area.width / cols))))
       const lastRow = Math.ceil(count / cols) - 1
       let row = 0
       while (row < lastRow && y - area.top >= rowStart(row + 1)) row++
@@ -95,7 +96,8 @@ export function useCardDrag(options: Options) {
       const area = grid.current?.getBoundingClientRect()
       const ms = durationFor(200, currentMotion())
       if (!area || currentMotion() !== 'full') { copy.remove(); return }
-      const left = area.left + (index % cols) * ((area.width + (area.width - cols * box.width) / Math.max(1, cols - 1)) / cols)
+      const column = isRtl() ? cols - 1 - index % cols : index % cols
+      const left = area.left + column * ((area.width + (area.width - cols * box.width) / Math.max(1, cols - 1)) / cols)
       const top = area.top + rowStart(Math.floor(index / cols))
       const slide = play(copy, [{ transform: copy.style.transform }, { transform: 'translate(' + left + 'px,' + top + 'px)' }], ms, { fill: 'forwards' })
       if (!slide) { copy.remove(); return }
@@ -167,7 +169,7 @@ export function useCardDrag(options: Options) {
     if (!held) return undefined
     const slot = slotDuringDrag(index, held.from, held.to)
     const { cols, rowStart } = options
-    const across = slot % cols - index % cols
+    const across = (slot % cols - index % cols) * (isRtl() ? -1 : 1)
     const down = rowStart(Math.floor(slot / cols)) - rowStart(Math.floor(index / cols))
     return { transform: 'translate(calc(' + across + ' * (100% + var(--grid-gap,var(--gap)))),' + down + 'px)' }
   }

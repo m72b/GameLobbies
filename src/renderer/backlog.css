@@ -19,9 +19,9 @@
 .bk-flag{flex:none;color:var(--accent);margin-top:2px}
 .bk-years{margin-top:16px}.bk-years h3{margin:0;font-size:16px}
 .bk-year{margin-top:12px}.bk-year>summary{cursor:pointer;font-size:14px;color:var(--text);padding:4px 0}
-.bk-year>summary span{color:var(--muted);font-size:13px;margin-left:8px}
-.bk-year ul{list-style:none;margin:8px 0 0;padding:0 0 0 16px}
+.bk-year>summary span{color:var(--muted);font-size:13px;margin-inline-start:8px}
+.bk-year ul{list-style:none;margin:8px 0 0;padding-block:0;padding-inline:16px 0}
 .bk-year li{display:flex;align-items:baseline;gap:12px;padding:4px 0;font-size:13px}
-.bk-year li button{border:0;background:transparent;color:var(--text);padding:0;text-align:left;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-year li button{border:0;background:transparent;color:var(--text);padding:0;text-align:start;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bk-year li button:hover{text-decoration:underline}
 .bk-year li small{color:var(--muted);font-size:12px;flex:none}

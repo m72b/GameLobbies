@@ -1,5 +1,6 @@
 // Pure helpers for collections (named groups of games that also work as tags).
 // Tested by collections.test.mjs (`npm run test:web`; Node strips the TypeScript types).
+import { t } from './i18n.ts'
 
 export interface CollectionLike { id: string; name: string; gameIds: string[] }
 
@@ -20,12 +21,12 @@ export function filterCollectionId(filter: string): string | undefined {
 export function nameProblem(raw: string, collections: readonly CollectionLike[], except?: string): string {
   const name = raw.trim()
   const length = Array.from(name).length
-  if (length === 0) return 'Give the collection a name.'
-  if (length > maxCollectionName) return 'A name can have at most ' + maxCollectionName + ' characters.'
-  if (HIDDEN.test(name)) return 'A name cannot have line breaks or hidden characters.'
+  if (length === 0) return t('app.collectionNameEmpty')
+  if (length > maxCollectionName) return t('app.collectionNameLong', { max: maxCollectionName })
+  if (HIDDEN.test(name)) return t('app.collectionNameHidden')
   const key = name.toLowerCase()
-  if (collections.some(item => item.id !== except && item.name.toLowerCase() === key)) return 'There is already a collection called “' + name + '”.'
-  if (except === undefined && collections.length >= maxCollections) return 'You can have at most ' + maxCollections + ' collections.'
+  if (collections.some(item => item.id !== except && item.name.toLowerCase() === key)) return t('app.collectionNameTaken', { name })
+  if (except === undefined && collections.length >= maxCollections) return t('app.collectionsMax', { max: maxCollections })
   return ''
 }
 

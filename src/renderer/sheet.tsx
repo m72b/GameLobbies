@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { currentMotion, durationFor, play } from './motion'
+import { isRtl, t } from '../shared/i18n'
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])'
 const ENTER_MS = 220
@@ -26,7 +27,7 @@ export function Sheet({ open, title, subtitle, onClose, children }: { open: bool
     restore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const level = currentMotion()
     const ms = durationFor(ENTER_MS, level)
-    if (panel.current) play(panel.current, level === 'full' ? [{ transform: 'translateX(28px)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }], ms)
+    if (panel.current) play(panel.current, level === 'full' ? [{ transform: 'translateX(' + (isRtl() ? -28 : 28) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }], ms)
     if (scrim.current) play(scrim.current, [{ opacity: 0 }, { opacity: 1 }], ms)
     const first = panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current?.querySelector<HTMLElement>(FOCUSABLE)
     first?.focus({ preventScroll: true })
@@ -40,7 +41,7 @@ export function Sheet({ open, title, subtitle, onClose, children }: { open: bool
     const level = currentMotion()
     const ms = durationFor(EXIT_MS, level)
     const done = () => setShown(false)
-    const slide = panel.current && play(panel.current, level === 'full' ? [{ transform: 'none', opacity: 1 }, { transform: 'translateX(20px)', opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }], ms, { fill: 'forwards' })
+    const slide = panel.current && play(panel.current, level === 'full' ? [{ transform: 'none', opacity: 1 }, { transform: 'translateX(' + (isRtl() ? -20 : 20) + 'px)', opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }], ms, { fill: 'forwards' })
     if (scrim.current) play(scrim.current, [{ opacity: 1 }, { opacity: 0 }], ms, { fill: 'forwards' })
     if (slide) slide.finished.then(done, done)
     else done()
@@ -69,7 +70,7 @@ export function Sheet({ open, title, subtitle, onClose, children }: { open: bool
     <div className="sheet" ref={panel} role="dialog" aria-modal="true" aria-label={title}>
       <header className="sheet-head">
         <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
-        <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}><X size={16} /></button>
+        <button type="button" className="sheet-close" aria-label={t('common.close')} onClick={onClose}><X size={16} /></button>
       </header>
       <div className="sheet-body">{children}</div>
     </div>

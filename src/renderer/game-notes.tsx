@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Flag, Pencil, Star, Trash2 } from 'lucide-react'
 import { coverUrl } from './lobby-api'
+import { dateLocale, t } from '../shared/i18n'
+import { T } from './language'
 import { MAX_MEMORY_CHARS, MAX_NOTES_CHARS } from '../shared/notes-types'
 import type { GameMemory, GameNotes } from '../shared/notes-types'
 import type { Screenshot } from '../shared/types'
@@ -16,7 +18,7 @@ import { firstLine } from '../shared/folds'
 import './game-notes.css'
 
 const empty: GameNotes = { rating: null, notes: '', updatedAt: 0, memories: [] }
-const errorText = (error: unknown) => error instanceof Error ? error.message : 'Could not save'
+const errorText = (error: unknown) => error instanceof Error ? error.message : t('game.couldNotSave')
 
 export function todayIso() {
   const d = new Date()
@@ -25,7 +27,7 @@ export function todayIso() {
 
 export function formatDay(iso: string) {
   const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return new Date(y, m - 1, d).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 export function useGameNotes(gameId: string) {
@@ -43,7 +45,7 @@ export function useGameNotes(gameId: string) {
 function StarPicker({ value, onChange, disabled }: { value: number | null; onChange(next: number | null): void; disabled?: boolean }) {
   const [hover, setHover] = useState<number | null>(null)
   const shown = hover ?? value ?? 0
-  return <div className="yn-stars" role="group" aria-label="Your score" onMouseLeave={() => setHover(null)}>
+  return <div className="yn-stars" role="group" aria-label={t('game.yourScore')} onMouseLeave={() => setHover(null)}>
     {[1, 2, 3, 4, 5].map(star => {
       const fill = Math.max(0, Math.min(1, shown - (star - 1)))
       return <span className="yn-star" key={star}>
@@ -51,7 +53,7 @@ function StarPicker({ value, onChange, disabled }: { value: number | null; onCha
         <span className="yn-star-fill" style={{ width: fill * 100 + '%' }}><Star size={22} fill="currentColor" /></span>
         {[star - 0.5, star].map((half, i) => <button key={half} type="button" disabled={disabled}
           className={'yn-star-hit ' + (i === 0 ? 'left' : 'right')}
-          aria-label={half + ' stars'} aria-pressed={value === half}
+          aria-label={t('game.stars', { value: String(half) })} aria-pressed={value === half}
           onMouseEnter={() => setHover(half)} onFocus={() => setHover(half)} onBlur={() => setHover(null)}
           onClick={() => onChange(value === half ? null : half)} />)}
       </span>
@@ -67,11 +69,11 @@ export function YourScore({ gameId }: { gameId: string }) {
     setError('')
     window.lobby.notes.setRating(gameId, rating).then(next => setData(prev => ({ ...prev, rating: next.rating }))).catch(e => setError(errorText(e)))
   }
-  return <div className="gp-side-block"><div className="detail-label">Your score</div>
+  return <div className="gp-side-block"><div className="detail-label">{t('game.yourScore')}</div>
     <StarPicker value={data.rating} onChange={change} disabled={!loaded} />
     <div className="yn-score-line">
-      <span className="muted-text">{data.rating === null ? 'Not rated' : <b className="yn-score">{data.rating}</b>}{data.rating !== null && ' out of 5'}</span>
-      {data.rating !== null && <button className="yn-link" onClick={() => change(null)}>Clear</button>}
+      <span className="muted-text">{data.rating === null ? t('game.notRated') : <T id="game.scoreOutOf" values={{ rating: String(data.rating) }} tags={{ b: text => <b className="yn-score">{text}</b> }} />}</span>
+      {data.rating !== null && <button className="yn-link" onClick={() => change(null)}>{t('game.clear')}</button>}
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
   </div>
@@ -140,12 +142,12 @@ export function GameNotesSection({ gameId, shots, sets, completions }: { gameId:
   const { data, setData, loaded } = useGameNotes(gameId)
   const { text, edit, blur, state, error } = useAutoText(gameId, loaded, data.notes, saveNotes)
 
-  return <><Fold name="notes" title="Notes" summary={firstLine(text) || (loaded ? 'None' : '')} after={error && <div className="form-error" role="alert">{error}</div>}>
+  return <><Fold name="notes" title={t('game.notes')} summary={firstLine(text) || (loaded ? t('common.none') : '')} after={error && <div className="form-error" role="alert">{error}</div>}>
     <textarea className="yn-notes" value={text} maxLength={MAX_NOTES_CHARS} rows={5} disabled={!loaded}
-      placeholder="Quick notes about this game, only for you" aria-label="Notes"
+      placeholder={t('game.notesPlaceholder')} aria-label={t('game.notes')}
       onChange={event => edit(event.target.value)} onBlur={blur} />
     <div className="yn-hint">
-      <span role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : ''}</span>
+      <span role="status">{state === 'saving' ? t('common.saving') : state === 'saved' ? t('common.saved') : ''}</span>
       <span>{text.length} / {MAX_NOTES_CHARS}</span>
     </div>
     </Fold>
@@ -153,7 +155,14 @@ export function GameNotesSection({ gameId, shots, sets, completions }: { gameId:
   </>
 }
 
-const FILTERS: Array<[TimelineFilter, string]> = [['all', 'All'], ['written', 'Written'], ['finished', 'Finished'], ['achievements', 'Achievements'], ['screenshots', 'Screenshots']]
+const FILTERS: TimelineFilter[] = ['all', 'written', 'finished', 'achievements', 'screenshots']
+const FILTER_NAMES: Record<TimelineFilter, string> = {
+  get all() { return t('game.filterAll') },
+  get written() { return t('game.filterWritten') },
+  get finished() { return t('game.filterFinished') },
+  get achievements() { return t('game.filterAchievements') },
+  get screenshots() { return t('game.filterScreenshots') }
+}
 
 function Memories({ gameId, memories, shots, sets, completions, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; sets: AchievementSet[]; completions: Completion[]; onData(next: GameNotes): void }) {
   const [editing, setEditing] = useState<number | 'new' | null>(null)
@@ -178,7 +187,7 @@ function Memories({ gameId, memories, shots, sets, completions, onData }: { game
   const filtered = useMemo(() => filterTimeline(timeline, active), [timeline, active])
   const days = limitDays(filtered, allDays)
   const pictures = useMemo(() => timelinePictures(filtered), [filtered])
-  const lightboxImages: LightboxImage[] = useMemo(() => pictures.map(shot => ({ full: shot.src, alt: 'Screenshot', igdb: false, caption: shotCaption(shot) })), [pictures])
+  const lightboxImages: LightboxImage[] = useMemo(() => pictures.map(shot => ({ full: shot.src, alt: t('game.screenshot'), igdb: false, caption: shotCaption(shot) })), [pictures])
   const viewerIndex = viewer ? pictures.findIndex(shot => shot.id === viewer) : -1
   const closeViewer = useCallback(() => setViewer(null), [])
   const togglePart = (key: string) => setOpenParts(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
@@ -194,7 +203,7 @@ function Memories({ gameId, memories, shots, sets, completions, onData }: { game
     if (editing === 'new' && !dateTouched && day) setDate(day)
   }
   const submit = () => {
-    if (!text.trim()) { setError('Write something first.'); return }
+    if (!text.trim()) { setError(t('game.writeFirst')); return }
     window.lobby.notes.saveMemory(gameId, { id: editing === 'new' || editing === null ? undefined : editing, date, text, screenshotId: shotId || null })
       .then(next => { onData(next); setEditing(null); setError('') })
       .catch(e => setError(errorText(e)))
@@ -202,31 +211,31 @@ function Memories({ gameId, memories, shots, sets, completions, onData }: { game
   const remove = (memory: GameMemory) => {
     window.lobby.notes.deleteMemory(gameId, memory.id).then(onData).catch(e => setError(errorText(e)))
   }
-  const shotLabel = (shot: Screenshot, index: number) => `Screenshot ${index + 1} · ${shotMoment(shot).taken ? 'taken' : 'added'} ${new Date(shotMoment(shot).at).toLocaleDateString()}`
+  const shotLabel = (shot: Screenshot, index: number) => t(shotMoment(shot).taken ? 'game.screenshotTaken' : 'game.screenshotAdded', { n: String(index + 1), date: new Date(shotMoment(shot).at).toLocaleDateString(dateLocale()) })
 
-  return <Fold name="memories" title="Memories" summary={total > 0 ? String(total) : 'None'}
-    action={editing === null && <button type="button" className="secondary-button" onClick={() => open()}>Add memory</button>}
+  return <Fold name="memories" title={t('game.memories')} summary={total > 0 ? String(total) : t('common.none')}
+    action={editing === null && <button type="button" className="secondary-button" onClick={() => open()}>{t('game.addMemory')}</button>}
     after={viewerIndex >= 0 && <Lightbox images={lightboxImages} index={viewerIndex} onIndex={index => setViewer(pictures[index]?.id ?? null)} onClose={closeViewer} />}>
     {editing !== null && <form className="yn-form" onSubmit={event => { event.preventDefault(); submit() }}>
-      <label>Date<input type="date" value={date} min="1970-01-01" max="2200-12-31" required onChange={event => { setDate(event.target.value); setDateTouched(true) }} /></label>
-      <label>What happened<textarea value={text} maxLength={MAX_MEMORY_CHARS} rows={3} autoFocus onChange={event => setText(event.target.value)} /></label>
-      {shots.length > 0 && <label>Screenshot
+      <label>{t('game.date')}<input type="date" value={date} min="1970-01-01" max="2200-12-31" required onChange={event => { setDate(event.target.value); setDateTouched(true) }} /></label>
+      <label>{t('game.whatHappened')}<textarea value={text} maxLength={MAX_MEMORY_CHARS} rows={3} autoFocus onChange={event => setText(event.target.value)} /></label>
+      {shots.length > 0 && <label>{t('game.screenshot')}
         <select value={shotId} onChange={event => pickShot(event.target.value)}>
-          <option value="">None</option>
+          <option value="">{t('common.none')}</option>
           {shots.map((shot, i) => <option key={shot.id} value={shot.id}>{shotLabel(shot, i)}</option>)}
         </select>
       </label>}
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="yn-form-actions">
-        <button type="button" className="secondary-button" onClick={() => setEditing(null)}>Cancel</button>
-        <button type="submit" className="primary-button">{editing === 'new' ? 'Add' : 'Save'}</button>
+        <button type="button" className="secondary-button" onClick={() => setEditing(null)}>{t('common.cancel')}</button>
+        <button type="submit" className="primary-button">{editing === 'new' ? t('common.add') : t('common.save')}</button>
       </div>
     </form>}
     {editing === null && error && <div className="form-error" role="alert">{error}</div>}
-    {timeline.length === 0 && editing === null && <div className="gp-empty">Nothing here yet. Write down a moment worth remembering. Achievements you unlock and screenshots you add show up here by the day.</div>}
-    {showFilter && <div className="segmented yn-filter" role="group" aria-label="Show in memories">
-      {FILTERS.filter(([id]) => id === 'all' || counts[id] > 0).map(([id, label]) =>
-        <button key={id} type="button" className={active === id ? 'active' : ''} aria-pressed={active === id} onClick={() => { setFilter(id); setAllDays(false) }}>{label}</button>)}
+    {timeline.length === 0 && editing === null && <div className="gp-empty">{t('game.memoriesEmpty')}</div>}
+    {showFilter && <div className="segmented yn-filter" role="group" aria-label={t('game.showInMemories')}>
+      {FILTERS.filter(id => id === 'all' || counts[id] > 0).map(id =>
+        <button key={id} type="button" className={active === id ? 'active' : ''} aria-pressed={active === id} onClick={() => { setFilter(id); setAllDays(false) }}>{FILTER_NAMES[id]}</button>)}
     </div>}
     {days.length > 0 && <ol className="yn-days">
       {days.map(entry => {
@@ -237,11 +246,11 @@ function Memories({ gameId, memories, shots, sets, completions, onData }: { game
           <ul className="yn-list">
             {entry.finished.map(item => <li key={'f' + item.id}><Flag size={16} className="bk-flag" aria-hidden="true" /><div className="yn-body"><b>{STATUS_NAMES[item.outcome]}{item.full ? ' · 100%' : ''}</b>{item.note && <p>{item.note}</p>}</div></li>)}
             {entry.written.map(({ memory, shot }) => <li key={'w' + memory.id}>
-              {shot && <button type="button" className="yn-thumb-open" aria-label={'Open linked screenshot. ' + shotCaption(shot)} onClick={() => setViewer(shot.id)}><img className="yn-thumb" src={coverUrl(shot.src)} alt="" loading="lazy" decoding="async" /></button>}
+              {shot && <button type="button" className="yn-thumb-open" aria-label={t('game.openLinkedShot', { caption: shotCaption(shot) })} onClick={() => setViewer(shot.id)}><img className="yn-thumb" src={coverUrl(shot.src)} alt="" loading="lazy" decoding="async" /></button>}
               <div className="yn-body"><p>{memory.text}</p>{shot && <small className="yn-caption">{shotCaption(shot)}</small>}</div>
               <div className="yn-row-actions">
-                <button className="gp-icon" title="Edit memory" aria-label="Edit memory" onClick={() => open(memory)}><Pencil size={16} /></button>
-                <button className="gp-icon" title="Delete memory" aria-label="Delete memory" onClick={() => remove(memory)}><Trash2 size={16} /></button>
+                <button className="gp-icon" title={t('game.editMemory')} aria-label={t('game.editMemory')} onClick={() => open(memory)}><Pencil size={16} /></button>
+                <button className="gp-icon" title={t('game.deleteMemory')} aria-label={t('game.deleteMemory')} onClick={() => remove(memory)}><Trash2 size={16} /></button>
               </div>
             </li>)}
             {ach.shown.map(({ achievement, at }) => <li key={'a' + (achievement.provider ?? '') + '|' + achievement.id} className="yn-ach">
@@ -253,24 +262,24 @@ function Memories({ gameId, memories, shots, sets, completions, onData }: { game
                 {unlockDetail(achievement) && <small className="yn-caption">{unlockDetail(achievement)}</small>}
               </div>
             </li>)}
-            {ach.more > 0 && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>Show {ach.more} more achievements</button></li>}
-            {openParts.has(entry.day + ':a') && entry.achievements.length > ACHIEVEMENT_LIMIT && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>Show fewer achievements</button></li>}
+            {ach.more > 0 && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>{t('game.showMoreAchievements', { count: ach.more })}</button></li>}
+            {openParts.has(entry.day + ':a') && entry.achievements.length > ACHIEVEMENT_LIMIT && <li className="yn-more"><button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':a')}>{t('game.showFewerAchievements')}</button></li>}
             {shotsShown.shown.length > 0 && <li className="yn-shots">
               <ul className="yn-thumbs">
                 {shotsShown.shown.map(({ shot, at, taken }) => <li key={shot.id}>
-                  <button type="button" className="yn-thumb-open" aria-label={'Open screenshot. ' + shotCaption(shot)} onClick={() => setViewer(shot.id)}>
+                  <button type="button" className="yn-thumb-open" aria-label={t('game.openShot', { caption: shotCaption(shot) })} onClick={() => setViewer(shot.id)}>
                     <img className="yn-shot" src={coverUrl(shot.src)} alt="" loading="lazy" decoding="async" onError={event => event.currentTarget.closest('li')?.setAttribute('hidden', '')} />
                   </button>
-                  <small>{taken ? 'Taken ' : 'Added '}{formatTime(at)}</small>
+                  <small>{t(taken ? 'game.takenAt' : 'game.addedAt', { time: formatTime(at) })}</small>
                 </li>)}
               </ul>
-              {shotsShown.more > 0 && <button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':s')}>Show {shotsShown.more} more screenshots</button>}
-              {openParts.has(entry.day + ':s') && entry.screenshots.length > SHOT_LIMIT && <button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':s')}>Show fewer screenshots</button>}
+              {shotsShown.more > 0 && <button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':s')}>{t('game.showMoreScreenshots', { count: shotsShown.more })}</button>}
+              {openParts.has(entry.day + ':s') && entry.screenshots.length > SHOT_LIMIT && <button type="button" className="yn-link" onClick={() => togglePart(entry.day + ':s')}>{t('game.showFewerScreenshots')}</button>}
             </li>}
           </ul>
         </li>
       })}
     </ol>}
-    {filtered.length > days.length || (allDays && filtered.length > 5) ? <button type="button" className="secondary-button yn-more-days" aria-expanded={allDays} onClick={() => setAllDays(value => !value)}>{allDays ? 'Show fewer days' : 'Show all ' + filtered.length + ' days'}</button> : null}
+    {filtered.length > days.length || (allDays && filtered.length > 5) ? <button type="button" className="secondary-button yn-more-days" aria-expanded={allDays} onClick={() => setAllDays(value => !value)}>{allDays ? t('game.showFewerDays') : t('game.showAllDays', { days: String(filtered.length) })}</button> : null}
   </Fold>
 }

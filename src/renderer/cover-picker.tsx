@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { previewKind } from '../shared/preview'
 import { Spinner } from './loading-image'
+import { t } from '../shared/i18n'
 import type { SteamGridDbCover, SteamGridDbCoverPage } from '../shared/types'
 
 export type SgdbPickerKind = 'grid' | 'hero' | 'logo'
@@ -58,7 +59,7 @@ export function useSgdbPages(kind: SgdbPickerKind, gameId: string, settingsKey =
       if (id === run.current) setState('ready')
     } catch (e) {
       if (id !== run.current) return
-      setError(e instanceof Error ? e.message : 'Could not search SteamGridDB'); setState('error')
+      setError(e instanceof Error ? e.message : t('game.sgdbSearchFailed')); setState('error')
     } finally { if (id === run.current) busy.current = false }
   }, [load])
 
@@ -68,19 +69,19 @@ export function useSgdbPages(kind: SgdbPickerKind, gameId: string, settingsKey =
     busy.current = true
     setLoadingMore(true); setError('')
     try { await load(page + 1, id) }
-    catch (e) { if (id === run.current) setError(e instanceof Error ? e.message : 'Could not load more from SteamGridDB') }
+    catch (e) { if (id === run.current) setError(e instanceof Error ? e.message : t('game.sgdbMoreFailed')) }
     finally { if (id === run.current) { busy.current = false; setLoadingMore(false) } }
   }, [hasMore, load, page])
 
   return { state, covers, hasMore, loadingMore, error, start, loadMore, reset }
 }
 
-export function LoadMore({ shown, hasMore, loading, onMore, noun }: { shown: number; hasMore: boolean; loading: boolean; onMore(): void; noun: string }) {
+export function LoadMore({ shown, hasMore, loading, onMore, noun }: { shown: number; hasMore: boolean; loading: boolean; onMore(): void; noun: 'cover' | 'hero' | 'logo' }) {
   return <div className="sgdb-more" role="status" aria-live="polite">
-    <span>Showing {shown} {noun}{shown === 1 ? '' : 's'}</span>
+    <span>{t(noun === 'hero' ? 'game.showingHeros' : noun === 'logo' ? 'game.showingLogos' : 'game.showingCovers', { count: shown })}</span>
     {hasMore
-      ? <button type="button" className="secondary-button" onClick={onMore} disabled={loading}>{loading ? 'Loading…' : 'Load more'}</button>
-      : <span className="sgdb-more-end">No more results on SteamGridDB</span>}
+      ? <button type="button" className="secondary-button" onClick={onMore} disabled={loading}>{loading ? t('common.loading') : t('game.loadMore')}</button>
+      : <span className="sgdb-more-end">{t('game.noMoreResults')}</span>}
   </div>
 }
 
@@ -90,12 +91,14 @@ export function pickerCovers(covers: SteamGridDbCover[], animated: boolean) {
 
 function CoverTile({ cover, kind, disabled, onApply }: { cover: SteamGridDbCover; kind: 'image' | 'video'; disabled: boolean; onApply(cover: SteamGridDbCover): void }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const label = (kind === 'video' ? 'Animated cover option' : 'Cover option') + (cover.author ? ' by ' + cover.author : ' ' + cover.id)
+  const label = cover.author
+    ? t(kind === 'video' ? 'game.animatedCoverOptionBy' : 'game.coverOptionBy', { author: cover.author })
+    : t(kind === 'video' ? 'game.animatedCoverOptionId' : 'game.coverOptionId', { id: String(cover.id) })
   const ready = () => setState('ready')
   const failed = () => setState('failed')
-  return <button type="button" className={'sgdb-tile ' + state} disabled={disabled} onClick={() => onApply(cover)} aria-label={label} title={cover.author ? 'By ' + cover.author : undefined}>
+  return <button type="button" className={'sgdb-tile ' + state} disabled={disabled} onClick={() => onApply(cover)} aria-label={label} title={cover.author ? t('game.byAuthor', { author: cover.author }) : undefined}>
     {state === 'loading' && <span className="sgdb-skeleton" aria-hidden="true"><Spinner /></span>}
-    {state === 'failed' && <span className="sgdb-tile-note" aria-hidden="true">Preview unavailable</span>}
+    {state === 'failed' && <span className="sgdb-tile-note" aria-hidden="true">{t('game.previewUnavailable')}</span>}
     {kind === 'video'
       ? <video
           src={cover.thumb}
@@ -111,7 +114,7 @@ function CoverTile({ cover, kind, disabled, onApply }: { cover: SteamGridDbCover
           onError={failed}
         />
       : <img src={cover.thumb} alt="" decoding="async" draggable={false} onLoad={ready} onError={failed} />}
-    {kind === 'video' && <span className="sgdb-badge">Animated</span>}
+    {kind === 'video' && <span className="sgdb-badge">{t('game.animated')}</span>}
   </button>
 }
 

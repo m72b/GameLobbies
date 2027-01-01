@@ -1,5 +1,6 @@
 // Games that are in the library more than once: turning the backend's pairs into groups, which copy to keep,
 // where each copy comes from, and the wording. Run the tests with `npm run test:web`.
+import { t } from './i18n.ts'
 import { launcherOfRoute } from './launchers.ts'
 import { defaultRoute, isConsoleRoute, routeLabel } from './routes.ts'
 import type { CustomLauncher, Game, GameRoute, ReviewItem } from './types'
@@ -43,28 +44,29 @@ export function duplicateGroups(items: readonly ReviewItem[], games: readonly Ga
 export function sourceName(route: GameRoute, launchers: readonly CustomLauncher[], allRoutes: GameRoute[] = [route]): string {
   const launcher = launcherOfRoute(route, launchers)
   if (launcher) return launcher.name
-  if (route.sourceId === 'local' && route.store === 'Custom') return 'File on this PC'
+  if (route.sourceId === 'local' && route.store === 'Custom') return t('folders.fileOnThisPc')
   return routeLabel(route, allRoutes)
 }
 
 // Sony's title ids start with CUSA for PS4 games and PPSA for PS5 games; most entries only have a number.
 export function sourceState(route: GameRoute): string {
-  if (isConsoleRoute(route)) return /title-CUSA/.test(route.launchTarget) ? 'PS4 game' : /title-PPSA/.test(route.launchTarget) ? 'PS5 game' : 'Console game'
-  return route.installed ? 'Installed' : 'Not installed'
+  if (isConsoleRoute(route)) return /title-CUSA/.test(route.launchTarget) ? t('folders.ps4Game') : /title-PPSA/.test(route.launchTarget) ? t('folders.ps5Game') : t('folders.consoleGame')
+  return route.installed ? t('folders.installed') : t('folders.notInstalled')
 }
 
 const unique = (values: string[]) => [...new Set(values)]
-export function sourcesText(games: readonly Game[], launchers: readonly CustomLauncher[]): string {
+export function sourcesText(games: readonly Game[], launchers: readonly CustomLauncher[], both = false): string {
   const names = unique(games.map(game => sourceName(game.routes[defaultRoute(game.routes)] ?? { sourceId: '', store: game.store, launchTarget: '' }, launchers)))
-  if (names.length < 2) return 'all from ' + (names[0] ?? '')
-  return 'from ' + names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]
+  if (names.length < 2) return t(both ? 'folders.bothFrom' : 'folders.allFrom', { name: names[0] ?? '' })
+  return t('folders.fromList', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] })
 }
 
 export function bannerText(groups: readonly DuplicateGroup[], launchers: readonly CustomLauncher[]): { title: string; detail: string } {
   const first = groups[0]
-  const from = first.games.length === 2 ? sourcesText(first.games, launchers).replace(/^all /, 'both ') : sourcesText(first.games, launchers)
-  if (groups.length === 1) return { title: first.games[0].title + ' is in your library ' + (first.games.length === 2 ? 'twice' : first.games.length + ' times'), detail: from[0].toUpperCase() + from.slice(1) + '. Merge them into one game?' }
-  return { title: groups.length + ' games are in your library more than once', detail: 'For example ' + first.games[0].title + ', ' + from + '. Merge them?' }
+  const from = sourcesText(first.games, launchers, first.games.length === 2)
+  const title = first.games[0].title
+  if (groups.length === 1) return { title: first.games.length === 2 ? t('folders.inLibraryTwice', { title }) : t('folders.inLibraryTimes', { title, count: first.games.length }), detail: t('folders.mergeIntoOne', { from: from[0].toUpperCase() + from.slice(1) }) }
+  return { title: t('folders.gamesMoreThanOnce', { count: groups.length }), detail: t('folders.forExample', { title, from }) }
 }
 
 export function parseSeen(raw: string | null): string[] {

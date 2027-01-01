@@ -3,21 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { directText, usedKeys } from './screen-text.mjs'
 
-// Screens whose text has not moved yet, and files without text for the user.
-const LATER = new Set([
-  'App.tsx', 'about.ts', 'accounts.ts', 'accounts.tsx', 'achievement-parts.tsx', 'achievements-dashboard.tsx',
-  'achievements.ts', 'achievements.tsx', 'api-keys.ts', 'api-keys.tsx', 'appearance-card.tsx', 'appearance.ts',
-  'backlog.ts', 'backlog.tsx', 'backloggd.ts', 'backloggd.tsx', 'collections.ts', 'collections.tsx',
-  'controller-info.tsx', 'cover-picker.tsx', 'customize-page.tsx', 'defaults.ts', 'density.ts', 'duplicates.ts',
-  'duplicates.tsx', 'format.ts', 'game-notes.tsx', 'game-page.tsx', 'game-shortcuts.tsx', 'health-items.tsx',
-  'i18n.ts', 'igdb-details.tsx', 'igdb-setup.tsx', 'image-wall.tsx', 'launcher-assign.tsx', 'launcher-settings.tsx',
-  'launchers.ts', 'library-settings.tsx', 'link-review.tsx', 'main.tsx', 'memories.ts', 'recent-shelf.tsx',
-  'retro-match.tsx', 'retro-setup.tsx', 'review-panel.tsx', 'rom-watch.ts', 'route-tools.tsx', 'routes.ts',
-  'save-backup-notices.tsx', 'save-backups-settings.tsx', 'save-backups.ts', 'save-backups.tsx', 'save-list-licence.ts', 'save-search.tsx',
-  'session-history.tsx', 'sessions.ts', 'settings-view.tsx', 'setup-view.tsx', 'sheet.tsx', 'stats-view.tsx',
-  'stats.ts', 'steam-added.tsx', 'steam-owned-setup.tsx', 'storage-view.tsx', 'storage.ts', 'store-icons.tsx',
-  'store-time.ts', 'theme-repository.tsx', 'unknown-game-notice.tsx', 'unknown-games.ts', 'unlock-notices.tsx', 'updates-section.tsx',
-  'wiki-details.tsx', 'your-review.tsx'
+// A theme name, the languages' own names, a developer warning and a licence text.
+const ENGLISH = new Set([
+  'defaults.ts', 'i18n.ts', 'main.tsx', 'save-list-licence.ts'
 ])
 
 const folders = ['../renderer/', './']
@@ -30,7 +18,7 @@ test('the finder sees direct text and leaves code alone', () => {
 })
 
 test('no screen has text written directly in it', () => {
-  assert.deepEqual(files.filter(file => !LATER.has(file.name)).flatMap(file => directText(file.name, file.source)), [])
+  assert.deepEqual(files.filter(file => !ENGLISH.has(file.name)).flatMap(file => directText(file.name, file.source)), [])
 })
 
 test('every message name that is used exists', () => {

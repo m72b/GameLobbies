@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Check, KeyRound, X } from 'lucide-react'
 import type { IgdbCredentialStatus, RetroStatus, SteamOwnedStatus } from '../shared/types'
 import { igdbSummary, keyInfo, keyOrder, pillWord, retroSummary, sgdbSummary, steamSummary, type KeyId, type KeySummary } from '../shared/api-keys'
+import { t } from '../shared/i18n'
+import { T } from './language'
 import { IgdbSetup, cleanPaste } from './igdb-setup'
 import { SteamOwnedSetup } from './steam-owned-setup'
 import { RetroSetup } from './retro-setup'
@@ -53,15 +55,15 @@ export function useApiKeys(say: (text: string) => void) {
     try {
       const result = await window.lobby.steamGridDb.saveKey(key)
       setSgdbSet(result.keySet); setSgdbTest(null)
-      sayRef.current(result.keySet ? 'SteamGridDB key saved' : 'SteamGridDB key removed')
+      sayRef.current(result.keySet ? t('settings.sgdbSaved') : t('settings.sgdbRemoved'))
       return true
-    } catch (error) { sayRef.current(errorText(error, 'Could not save the SteamGridDB key')); return false }
+    } catch (error) { sayRef.current(errorText(error, t('settings.sgdbSaveFailed'))); return false }
     finally { setSgdbBusy(false) }
   }
   const testSgdb = async () => {
     setSgdbTesting(true)
     try { const result = await window.lobby.steamGridDb.testKey(); setSgdbTest(result); sayRef.current(result.message) }
-    catch (error) { const text = errorText(error, 'Could not test the SteamGridDB key'); setSgdbTest({ ok: false, message: text }); sayRef.current(text) }
+    catch (error) { const text = errorText(error, t('settings.sgdbTestFailed')); setSgdbTest({ ok: false, message: text }); sayRef.current(text) }
     finally { setSgdbTesting(false) }
   }
   const saveIgdb = async (clientId: string, secret: string) => {
@@ -69,21 +71,21 @@ export function useApiKeys(say: (text: string) => void) {
     try {
       const result = await window.lobby.igdb.saveCredentials(cleanPaste(clientId), cleanPaste(secret))
       setIgdbStatus(result); setIgdbTest(null)
-      sayRef.current(result.clientIdSet && result.clientSecretSet ? 'IGDB credentials saved' : 'Saved. Enter both the Client ID and the Client Secret.')
+      sayRef.current(result.clientIdSet && result.clientSecretSet ? t('settings.igdbSaved') : t('settings.igdbSavedPartial'))
       return true
-    } catch (error) { sayRef.current(errorText(error, 'Could not save the IGDB credentials')); return false }
+    } catch (error) { sayRef.current(errorText(error, t('settings.igdbSaveFailed'))); return false }
     finally { setIgdbBusy(false) }
   }
   const clearIgdb = async () => {
     setIgdbBusy(true)
-    try { setIgdbStatus(await window.lobby.igdb.clearCredentials()); setIgdbTest(null); sayRef.current('IGDB credentials removed') }
-    catch (error) { sayRef.current(errorText(error, 'Could not remove the IGDB credentials')) }
+    try { setIgdbStatus(await window.lobby.igdb.clearCredentials()); setIgdbTest(null); sayRef.current(t('settings.igdbRemoved')) }
+    catch (error) { sayRef.current(errorText(error, t('settings.igdbRemoveFailed'))) }
     finally { setIgdbBusy(false) }
   }
   const testIgdb = async () => {
     setIgdbTesting(true)
     try { const result = await window.lobby.igdb.test(); setIgdbTest(result); sayRef.current(result.message) }
-    catch (error) { const text = errorText(error, 'Could not test the IGDB connection'); setIgdbTest({ ok: false, message: text }); sayRef.current(text) }
+    catch (error) { const text = errorText(error, t('settings.igdbTestFailed')); setIgdbTest({ ok: false, message: text }); sayRef.current(text) }
     finally { setIgdbTesting(false) }
   }
   const saveSteam = async (key: string, steamId: string) => {
@@ -91,15 +93,15 @@ export function useApiKeys(say: (text: string) => void) {
     try {
       const next = await window.lobby.steamOwned.save(cleanPaste(key), cleanPaste(steamId))
       setSteamStatus(next)
-      sayRef.current(next.keySet && next.steamIdSet ? (next.last?.message ?? 'Steam key saved') : 'Saved. Enter both the API key and the SteamID64.')
+      sayRef.current(next.keySet && next.steamIdSet ? (next.last?.message ?? t('settings.steamSaved')) : t('settings.steamSavedPartial'))
       return true
-    } catch (caught) { setSteamError(errorText(caught, 'Could not save the Steam key')); return false }
+    } catch (caught) { setSteamError(errorText(caught, t('settings.steamSaveFailed'))); return false }
     finally { setSteamBusy(false) }
   }
   const removeSteam = async () => {
     setSteamBusy(true); setSteamError('')
-    try { setSteamStatus(await window.lobby.steamOwned.remove()); sayRef.current('Steam key removed') }
-    catch (caught) { setSteamError(errorText(caught, 'Could not remove the Steam key')) }
+    try { setSteamStatus(await window.lobby.steamOwned.remove()); sayRef.current(t('settings.steamRemoved')) }
+    catch (caught) { setSteamError(errorText(caught, t('settings.steamRemoveFailed'))) }
     finally { setSteamBusy(false) }
   }
 
@@ -108,33 +110,33 @@ export function useApiKeys(say: (text: string) => void) {
     try {
       const next = await window.lobby.retro.save(username, key)
       setRetroStatus(next)
-      sayRef.current(next.keySet && next.username ? (next.last?.message ?? 'RetroAchievements saved') : 'Saved. Enter both the username and the Web API key.')
+      sayRef.current(next.keySet && next.username ? (next.last?.message ?? t('settings.retroSaved')) : t('settings.retroSavedPartial'))
       return true
-    } catch (caught) { setRetroError(errorText(caught, 'Could not save the RetroAchievements key')); return false }
+    } catch (caught) { setRetroError(errorText(caught, t('settings.retroSaveFailed'))); return false }
     finally { setRetroBusy(false) }
   }
   const testRetro = async () => {
     setRetroTesting(true); setRetroError('')
-    try { const next = await window.lobby.retro.test(); setRetroStatus(next); sayRef.current(next.last?.message ?? 'Connection tested') }
-    catch (caught) { setRetroError(errorText(caught, 'Could not test the RetroAchievements connection')) }
+    try { const next = await window.lobby.retro.test(); setRetroStatus(next); sayRef.current(next.last?.message ?? t('settings.retroTested')) }
+    catch (caught) { setRetroError(errorText(caught, t('settings.retroTestFailed'))) }
     finally { setRetroTesting(false) }
   }
   const removeRetro = async () => {
     setRetroBusy(true); setRetroError('')
-    try { setRetroStatus(await window.lobby.retro.remove()); sayRef.current('RetroAchievements key removed') }
-    catch (caught) { setRetroError(errorText(caught, 'Could not remove the RetroAchievements key')) }
+    try { setRetroStatus(await window.lobby.retro.remove()); sayRef.current(t('settings.retroRemoved')) }
+    catch (caught) { setRetroError(errorText(caught, t('settings.retroRemoveFailed'))) }
     finally { setRetroBusy(false) }
   }
   const enableRetro = async (enabled: boolean) => {
     setRetroBusy(true); setRetroError('')
-    try { setRetroStatus(await window.lobby.retro.setEnabled(enabled)); sayRef.current(enabled ? 'RetroAchievements turned on' : 'RetroAchievements turned off') }
-    catch (caught) { setRetroError(errorText(caught, 'Could not change RetroAchievements')) }
+    try { setRetroStatus(await window.lobby.retro.setEnabled(enabled)); sayRef.current(enabled ? t('settings.retroOn') : t('settings.retroOff')) }
+    catch (caught) { setRetroError(errorText(caught, t('settings.retroChangeFailed'))) }
     finally { setRetroBusy(false) }
   }
   const refreshRetro = async () => {
     setRetroRefreshing(true); setRetroError('')
-    try { setRetroStatus(await window.lobby.retro.refreshProgress()); sayRef.current('RetroAchievements progress refreshed') }
-    catch (caught) { setRetroError(errorText(caught, 'Could not refresh RetroAchievements progress')) }
+    try { setRetroStatus(await window.lobby.retro.refreshProgress()); sayRef.current(t('settings.retroRefreshed')) }
+    catch (caught) { setRetroError(errorText(caught, t('settings.retroRefreshFailed'))) }
     finally { setRetroRefreshing(false) }
   }
 
@@ -166,7 +168,7 @@ export function KeyStatusLine({ id, keys, note }: { id: KeyId; keys: ApiKeys; no
   return <div className="key-status-line">
     <span className={'key-pill ' + state}>{pillWord(state)}</span>
     <span><b>{keyInfo[id].name}</b> · {label}{note ? ' · ' + note : ''}</span>
-    <button type="button" className="link-button" onClick={openTab}>Manage in API keys</button>
+    <button type="button" className="link-button" onClick={openTab}>{t('settings.manageApiKeys')}</button>
   </div>
 }
 
@@ -175,7 +177,7 @@ export function ApiKeysSection({ keys }: { keys: ApiKeys }) {
   const [confirming, setConfirming] = useState<KeyId | null>(null)
   return <>
     <div className="settings-card">
-      <div className="card-heading"><div><h3>Optional keys</h3><p>GameLobbies works without any of these. Each one unlocks extra information or art from a free service. Keys are encrypted by Windows, are never shown again after saving, and never leave this PC except to the service they belong to.</p></div><button className="primary-button" onClick={() => openSheet()}><KeyRound size={16} /> Add keys</button></div>
+      <div className="card-heading"><div><h3>{t('settings.optionalKeys')}</h3><p>{t('settings.optionalKeysHelp')}</p></div><button className="primary-button" onClick={() => openSheet()}><KeyRound size={16} /> {t('settings.addKeys')}</button></div>
       {keyOrder.map(id => {
         const { state, label } = keys.summary[id]
         const saved = state !== 'unset'
@@ -189,8 +191,8 @@ export function ApiKeysSection({ keys }: { keys: ApiKeys }) {
           </div>
           <div className="key-row-actions">
             {confirming === id
-              ? <><span className="key-confirm">Remove this key?</span><button type="button" className="secondary-button danger" onClick={() => { setConfirming(null); void keys.remove(id) }}>Remove</button><button type="button" className="secondary-button" onClick={() => setConfirming(null)}>Cancel</button></>
-              : <><button type="button" className="secondary-button" onClick={() => openSheet(id)}>{saved ? 'Change' : 'Add'}</button>{saved && <button type="button" className="secondary-button" onClick={() => setConfirming(id)}>Remove</button>}</>}
+              ? <><span className="key-confirm">{t('settings.removeThisKey')}</span><button type="button" className="secondary-button danger" onClick={() => { setConfirming(null); void keys.remove(id) }}>{t('common.remove')}</button><button type="button" className="secondary-button" onClick={() => setConfirming(null)}>{t('common.cancel')}</button></>
+              : <><button type="button" className="secondary-button" onClick={() => openSheet(id)}>{saved ? t('common.change') : t('common.add')}</button>{saved && <button type="button" className="secondary-button" onClick={() => setConfirming(id)}>{t('common.remove')}</button>}</>}
           </div>
         </div>
       })}
@@ -202,19 +204,19 @@ function SgdbForm({ keys }: { keys: ApiKeys }) {
   const [value, setValue] = useState('')
   const { sgdb } = keys
   return <>
-    <p className="muted-text">Sign in at steamgriddb.com, then open Profile → Preferences → API and copy your key. <a className="external-link inline" href={SGDB_URL}>Get an API key</a></p>
+    <p className="muted-text"><T id="settings.sgdbSteps" tags={{ a: text => <a className="external-link inline" href={SGDB_URL}>{text}</a> }} /></p>
     <form className="sheet-form" onSubmit={event => { event.preventDefault(); const key = cleanPaste(value); if (key) void sgdb.save(key).then(saved => { if (saved) setValue('') }) }}>
-      <label className="sheet-field">SteamGridDB API key
-        <input type="password" value={value} onChange={event => setValue(event.target.value)} placeholder={sgdb.keySet ? 'Saved · enter a new key to replace it' : 'Paste your API key'} autoComplete="new-password" spellCheck={false} maxLength={256} />
+      <label className="sheet-field">{t('settings.sgdbApiKey')}
+        <input type="password" value={value} onChange={event => setValue(event.target.value)} placeholder={sgdb.keySet ? t('settings.keySavedPlaceholder') : t('settings.keyPlaceholder')} autoComplete="new-password" spellCheck={false} maxLength={256} />
       </label>
       <div className="settings-actions">
-        <button className="secondary-button" disabled={sgdb.busy || !cleanPaste(value)}>Save</button>
-        {sgdb.keySet && <button type="button" className="secondary-button" disabled={sgdb.busy} onClick={() => void sgdb.save('')}>Remove key</button>}
+        <button className="secondary-button" disabled={sgdb.busy || !cleanPaste(value)}>{t('common.save')}</button>
+        {sgdb.keySet && <button type="button" className="secondary-button" disabled={sgdb.busy} onClick={() => void sgdb.save('')}>{t('settings.removeKey')}</button>}
       </div>
     </form>
     <div className="sgdb-status-row" role="status">
       <span className="sgdb-status">{keys.summary.steamgriddb.label}</span>
-      <button type="button" className="secondary-button" disabled={!sgdb.keySet || sgdb.testing} onClick={() => void sgdb.runTest()}>{sgdb.testing ? 'Testing…' : 'Test key'}</button>
+      <button type="button" className="secondary-button" disabled={!sgdb.keySet || sgdb.testing} onClick={() => void sgdb.runTest()}>{sgdb.testing ? t('settings.testing') : t('settings.testKey')}</button>
       {sgdb.test && <span className={'sgdb-test ' + (sgdb.test.ok ? 'ok' : 'fail')}>{sgdb.test.ok ? <Check size={14} strokeWidth={1.5} /> : <X size={14} strokeWidth={1.5} />} {sgdb.test.message}</span>}
     </div>
   </>
@@ -241,13 +243,13 @@ export function ApiKeysSheet({ open, focus, keys, onClose }: { open: boolean; fo
     })
     return () => cancelAnimationFrame(frame)
   }, [open, focus])
-  return <Sheet open={open} title="API keys" subtitle="All optional. Add the ones you want; each unlocks something extra." onClose={onClose}>
+  return <Sheet open={open} title={t('settings.pageApiKeys')} subtitle={t('settings.apiKeysSubtitle')} onClose={onClose}>
     <div ref={body} className="key-cards">
       {keyOrder.map(id => {
         const { state, label } = keys.summary[id]
         return <section className={'key-card' + (focus === id ? ' focus' : '')} key={id} id={'key-card-' + id} aria-label={keyInfo[id].name}>
           <div className="key-card-head"><h3>{keyInfo[id].name}</h3><span className={'key-pill ' + state} title={label}>{pillWord(state)}</span></div>
-          <p className="key-unlocks">Unlocks: {keyInfo[id].unlocks}</p>
+          <p className="key-unlocks">{t('settings.unlocks', { what: keyInfo[id].unlocks })}</p>
           {id === 'steamgriddb' && <SgdbForm keys={keys} />}
           {id === 'igdb' && <IgdbForm keys={keys} />}
           {id === 'steam' && <SteamOwnedSetup status={keys.steam.status} busy={keys.steam.busy} error={keys.steam.error} onSave={keys.steam.save} onRemove={keys.steam.remove} />}

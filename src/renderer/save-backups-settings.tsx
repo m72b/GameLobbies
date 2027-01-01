@@ -5,13 +5,14 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen, LoaderCircle, TriangleAlert } from 'lucide-react'
 import type { SaveBackupOverview, SaveBackupSettings, SaveJob } from '../shared/types'
 import { formatBytes } from '../shared/storage'
-import { KEEP_MAX, KEEP_MIN, budgetGbText, countText, jobText, overviewSummary, parseBudgetGb, parseKeep } from '../shared/save-backups'
+import { t } from '../shared/i18n'
+import { KEEP_MAX, KEEP_MIN, budgetGbText, jobText, overviewSummary, parseBudgetGb, parseKeep } from '../shared/save-backups'
 import { SAVE_LIST_LICENCE } from '../shared/save-list-licence'
 import { ConfirmDialog, SaveHistorySheet } from './save-backups'
 import { SaveSearchCard } from './save-search'
 import { formatDate } from './format'
 
-const errorText = (error: unknown) => error instanceof Error && error.message ? error.message : 'Something went wrong'
+const errorText = (error: unknown) => error instanceof Error && error.message ? error.message : t('saves.wentWrong')
 const api = () => window.lobby.saveBackups
 
 export function SaveBackupsSettings({ say }: { say(text: string): void }) {
@@ -50,8 +51,8 @@ export function SaveBackupsSettings({ say }: { say(text: string): void }) {
     return () => { ticket.current++; offChanged(); offProgress() }
   }, [load])
 
-  if (!overview) return <div className="settings-card sb-settings"><h3>Game save backups</h3>
-    {loadError ? <div className="form-error" role="alert">{loadError} <button type="button" className="sb-link" onClick={() => void load()}>Try again</button></div> : <p className="muted-text" role="status">Loading…</p>}
+  if (!overview) return <div className="settings-card sb-settings"><h3>{t('saves.settingsTitle')}</h3>
+    {loadError ? <div className="form-error" role="alert">{loadError} <button type="button" className="sb-link" onClick={() => void load()}>{t('common.retry')}</button></div> : <p className="muted-text" role="status">{t('common.loading')}</p>}
   </div>
 
   const settings = overview.settings
@@ -87,35 +88,35 @@ export function SaveBackupsSettings({ say }: { say(text: string): void }) {
     lock.current = true; setMoving(true); setError('')
     try {
       const next = await api().moveStorage()
-      if (next) { adopt(next); say('Backups now use the new location. The old copy was kept.') }
+      if (next) { adopt(next); say(t('saves.movedSaid')) }
     } catch (caught) { setError(errorText(caught)); void load() }
     finally { lock.current = false; setMoving(false); setMoveJob(null) }
   }
   const openFolder = async () => { try { await api().openFolder() } catch (caught) { setError(errorText(caught)) } }
   const removeOld = async () => {
     setDeleteOld({ busy: true, error: '' })
-    try { const next = await api().removeOldStorage(); adopt(next); setDeleteOld(null); say(next.message ?? 'The old copy was deleted.') }
+    try { const next = await api().removeOldStorage(); adopt(next); setDeleteOld(null); say(next.message ?? t('saves.oldDeletedSaid')) }
     catch (caught) { setDeleteOld({ busy: false, error: errorText(caught) }) }
   }
   const games = [...overview.games].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
 
-  const blocked = !overview.available ? "The backup location isn't available, so backups can't be made right now." : moving || job?.operation === 'move' ? 'Backups are being moved. Wait until that has finished.' : ''
+  const blocked = !overview.available ? t('saves.blockedUnavailable') : moving || job?.operation === 'move' ? t('saves.blockedMoving') : ''
 
   return <>
     <SaveSearchCard automatic={settings.automatic} blocked={blocked} />
     <div className="settings-card sb-settings">
-      <h3>Game save backups</h3>
-      <p>Copies the save files of your games, so you can go back to an earlier save. This is separate from the library export above, which keeps only your list of games and settings, never save files.</p>
-      {!overview.available && <div className="sb-alert" role="alert"><TriangleAlert size={16} aria-hidden="true" /><div><b>The backup location isn't available</b><p>The drive may be disconnected or the folder may have moved. Reconnect it or choose another location below. Backups can't run until then.</p></div></div>}
-      {overview.trackingOff && <p className="sb-note"><TriangleAlert size={16} aria-hidden="true" /> Playtime tracking is off, so automatic backups can't run. Turn it on under Playtime and stats.</p>}
-      <label className="toggle-row"><span><b>Back up automatically</b><small>A backup is made after a game closes, but only for games GameLobbies tracked while they ran. You can change this for a single game on its page.</small></span>
+      <h3>{t('saves.settingsTitle')}</h3>
+      <p>{t('saves.settingsIntro')}</p>
+      {!overview.available && <div className="sb-alert" role="alert"><TriangleAlert size={16} aria-hidden="true" /><div><b>{t('saves.unavailableTitle')}</b><p>{t('saves.unavailableBody')}</p></div></div>}
+      {overview.trackingOff && <p className="sb-note"><TriangleAlert size={16} aria-hidden="true" /> {t('saves.trackingOff')}</p>}
+      <label className="toggle-row"><span><b>{t('saves.autoTitle')}</b><small>{t('saves.autoHelp')}</small></span>
         <input type="checkbox" checked={settings.automatic} disabled={locked} onChange={event => void save({ automatic: event.target.checked })} /></label>
-      <label className="toggle-row"><span><b>Tell me when a backup is made</b><small>Shows a short notice in the corner.</small></span>
+      <label className="toggle-row"><span><b>{t('saves.tellMade')}</b><small>{t('saves.tellMadeHelp')}</small></span>
         <input type="checkbox" checked={settings.notifySuccess} disabled={locked} onChange={event => void save({ notifySuccess: event.target.checked })} /></label>
-      <label className="toggle-row"><span><b>Tell me when a backup fails or is delayed</b><small>These notices stay until you close them.</small></span>
+      <label className="toggle-row"><span><b>{t('saves.tellFailed')}</b><small>{t('saves.tellFailedHelp')}</small></span>
         <input type="checkbox" checked={settings.notifyFailure} disabled={locked} onChange={event => void save({ notifyFailure: event.target.checked })} /></label>
       <div className="setting-row">
-        <label htmlFor={ids.keep}><span>Backups to keep for each game</span><small className="setting-help">From {KEEP_MIN} to {KEEP_MAX}. Older backups are removed first. Pinned ones are kept.</small></label>
+        <label htmlFor={ids.keep}><span>{t('saves.keepLabel')}</span><small className="setting-help">{t('saves.keepHelp', { min: String(KEEP_MIN), max: String(KEEP_MAX) })}</small></label>
         <div className="sb-numfield">
           <input id={ids.keep} className="sb-num" inputMode="numeric" value={keepText} disabled={locked} aria-invalid={!!keepError} aria-describedby={keepError ? ids.keep + '-e' : undefined}
             onChange={event => { setKeepText(event.target.value); setKeepError('') }} onBlur={commitKeep} onKeyDown={enter(commitKeep, () => { setKeepText(String(settings.keep)); setKeepError('') })} />
@@ -123,60 +124,60 @@ export function SaveBackupsSettings({ say }: { say(text: string): void }) {
         </div>
       </div>
       <div className="setting-row">
-        <label htmlFor={ids.budget}><span>Space limit in GB</span><small className="setting-help">0 means no limit.</small></label>
+        <label htmlFor={ids.budget}><span>{t('saves.budgetLabel')}</span><small className="setting-help">{t('saves.budgetHelp')}</small></label>
         <div className="sb-numfield">
           <input id={ids.budget} className="sb-num" inputMode="decimal" value={budgetText} disabled={locked} aria-invalid={!!budgetError} aria-describedby={budgetError ? ids.budget + '-e' : undefined}
             onChange={event => { setBudgetText(event.target.value); setBudgetError('') }} onBlur={commitBudget} onKeyDown={enter(commitBudget, () => { setBudgetText(budgetGbText(settings.budgetMb)); setBudgetError('') })} />
           {budgetError && <small id={ids.budget + '-e'} className="sb-field-error" role="alert">{budgetError}</small>}
         </div>
       </div>
-      {overview.overBudget && <p className="sb-note"><TriangleAlert size={16} aria-hidden="true" /> Backups use more space than the limit. Pinned backups and the last remaining backup of each game are always kept, so the total can stay above it.</p>}
-      <div className="setting-row"><span>Space used</span><b>{overviewSummary(overview, formatBytes)}</b></div>
+      {overview.overBudget && <p className="sb-note"><TriangleAlert size={16} aria-hidden="true" /> {t('saves.overBudget')}</p>}
+      <div className="setting-row"><span>{t('saves.spaceUsed')}</span><b>{overviewSummary(overview, formatBytes)}</b></div>
       {error && <div className="form-error" role="alert">{error}</div>}
-      {saving && <p className="muted-text" role="status">Saving…</p>}
+      {saving && <p className="muted-text" role="status">{t('common.saving')}</p>}
     </div>
 
     <div className="settings-card sb-settings">
-      <h3>Backup location</h3>
-      <p>Where your save backups are kept{settings.customLocation ? ', chosen by you.' : '.'}</p>
+      <h3>{t('saves.locationTitle')}</h3>
+      <p>{t(settings.customLocation ? 'saves.locationCustom' : 'saves.locationKept')}</p>
       <code className="sb-path block">{settings.location}</code>
       {job && <div className="sb-job"><div className="sb-job-line"><span role="status"><LoaderCircle size={16} className="spin" /> {jobText(job)}</span></div></div>}
       <div className="settings-actions">
-        <button type="button" className="secondary-button" disabled={!overview.available} onClick={() => void openFolder()}><FolderOpen size={16} /> Open folder</button>
-        <button type="button" className="secondary-button" disabled={locked} onClick={() => void change()}>{moving ? 'Moving…' : 'Change location…'}</button>
+        <button type="button" className="secondary-button" disabled={!overview.available} onClick={() => void openFolder()}><FolderOpen size={16} /> {t('saves.openFolder')}</button>
+        <button type="button" className="secondary-button" disabled={locked} onClick={() => void change()}>{moving ? t('saves.moving') : t('saves.changeLocation')}</button>
       </div>
-      <p className="muted-text sb-help">When you change the location, your backups are copied there and checked first. The old copy stays where it is until you delete it.</p>
+      <p className="muted-text sb-help">{t('saves.changeHelp')}</p>
       {settings.previousLocation && <div className="sb-prev">
-        <div className="detail-label">Old copy</div>
+        <div className="detail-label">{t('saves.oldCopy')}</div>
         <code className="sb-path block">{settings.previousLocation}</code>
-        <p className="muted-text">Your backups were copied to the location above. This old copy is not used any more but still takes up space.</p>
-        <button type="button" className="secondary-button" disabled={locked} onClick={() => setDeleteOld({ busy: false, error: '' })}>Delete the old copy</button>
+        <p className="muted-text">{t('saves.oldCopyHelp')}</p>
+        <button type="button" className="secondary-button" disabled={locked} onClick={() => setDeleteOld({ busy: false, error: '' })}>{t('saves.deleteOld')}</button>
       </div>}
     </div>
 
     <div className="settings-card sb-settings">
-      <h3>Games with backups</h3>
+      <h3>{t('saves.gamesTitle')}</h3>
       {games.length === 0
-        ? <p className="muted-text">No backups yet. Use Find saves in your library above, or open a game and choose its save folder.</p>
+        ? <p className="muted-text">{t('saves.gamesEmpty')}</p>
         : <ul className="sb-games">
           {games.map(game => <li key={game.gameId}>
-            <div className="sb-game-main"><b>{game.title}</b>{!game.inLibrary && <span className="sb-tag warn">Not in your library</span>}
-              <small className="muted-text">{countText(game.snapshots, 'backup')} · {formatBytes(game.bytes)} · Last backup {formatDate(game.lastBackupAt)}</small></div>
-            <button type="button" className="secondary-button sb-small" aria-label={'View history for ' + game.title} onClick={() => { setHistory({ gameId: game.gameId, title: game.title }); setHistoryOpen(true) }}>View history</button>
+            <div className="sb-game-main"><b>{game.title}</b>{!game.inLibrary && <span className="sb-tag warn">{t('saves.notInLibrary')}</span>}
+              <small className="muted-text">{t('saves.backups', { count: String(game.snapshots) })} · {formatBytes(game.bytes)} · {t('saves.lastBackupOn', { date: formatDate(game.lastBackupAt) })}</small></div>
+            <button type="button" className="secondary-button sb-small" aria-label={t('saves.historyFor', { title: game.title })} onClick={() => { setHistory({ gameId: game.gameId, title: game.title }); setHistoryOpen(true) }}>{t('saves.viewHistory')}</button>
           </li>)}
         </ul>}
     </div>
 
     <div className="settings-card sb-settings">
-      <h3>Where folder suggestions come from</h3>
-      <p>Source: PCGamingWiki (pcgamingwiki.com), through the community-made Ludusavi manifest by Matthew T. Kennerly. A few more games come from BloodShed's extra manifests for Ludusavi. The lists are part of GameLobbies and are updated with new versions; nothing is looked up online.</p>
-      <details><summary>Licence of both lists (MIT)</summary>{SAVE_LIST_LICENCE.map(text => <p key={text} className="muted-text">{text}</p>)}</details>
+      <h3>{t('saves.sourceTitle')}</h3>
+      <p>{t('saves.sourceBody')}</p>
+      <details><summary>{t('saves.licence')}</summary>{SAVE_LIST_LICENCE.map(text => <p key={text} className="muted-text">{text}</p>)}</details>
     </div>
 
-    {deleteOld && settings.previousLocation && <ConfirmDialog title="Delete the old copy?" confirm="Delete the old copy" danger busy={deleteOld.busy} error={deleteOld.error} onConfirm={() => void removeOld()} onCancel={() => setDeleteOld(null)}>
-      <p>This deletes the old backup files in:</p>
+    {deleteOld && settings.previousLocation && <ConfirmDialog title={t('saves.deleteOldTitle')} confirm={t('saves.deleteOld')} danger busy={deleteOld.busy} error={deleteOld.error} onConfirm={() => void removeOld()} onCancel={() => setDeleteOld(null)}>
+      <p>{t('saves.deleteOldIn')}</p>
       <code className="sb-path block">{settings.previousLocation}</code>
-      <p>Your backups now live in the new location. Deleting the old copy is permanent and can't be undone.</p>
+      <p>{t('saves.deleteOldWarn')}</p>
     </ConfirmDialog>}
     {history && <SaveHistorySheet gameId={history.gameId} title={history.title} open={historyOpen} onClose={() => setHistoryOpen(false)} />}
   </>

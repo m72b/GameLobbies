@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CloudDownload, Gamepad2, Plus, X } from 'lucide-react'
 import type { AddedLocalGame, UnknownGame } from '../shared/types'
 import { moreText, neverAskNotice, pickUnknownGame, unknownGameText } from '../shared/unknown-games'
+import { t } from '../shared/i18n'
 
 const CLAIM_CHECK_MS = 1000
 const CLAIM_CHECKS = 8
@@ -41,8 +42,8 @@ export function UnknownGameNotice({ enabled, scanning, say, onAdded, onScan }: {
       if (!result) return
       setAdded(current => [...current, game.id])
       onAdded(result)
-      say('Added ' + (result.games.find(item => item.id === result.gameId)?.title ?? game.title))
-    } catch (error) { fail(error, 'Could not add the game') }
+      say(t('app.addedTitle', { title: result.games.find(item => item.id === result.gameId)?.title ?? game.title }))
+    } catch (error) { fail(error, t('app.couldNotAddGame')) }
     finally { setBusy(false) }
   }
   const scan = async () => {
@@ -56,7 +57,7 @@ export function UnknownGameNotice({ enabled, scanning, say, onAdded, onScan }: {
       }
       setList(next)
       if (next.some(item => item.id === game.id)) setMissed(current => [...current.filter(id => id !== game.id), game.id])
-    } catch (error) { fail(error, 'Library scan failed') }
+    } catch (error) { fail(error, t('app.libraryScanFailed')) }
     finally { setBusy(false) }
   }
   const dismiss = async (forever: boolean) => {
@@ -64,7 +65,7 @@ export function UnknownGameNotice({ enabled, scanning, say, onAdded, onScan }: {
     try {
       setList(await window.lobby.unknownGames.dismiss(game.id, forever))
       if (forever) say(neverAskNotice(game.title))
-    } catch (error) { fail(error, 'Could not save that') }
+    } catch (error) { fail(error, t('app.couldNotSaveThat')) }
     finally { setBusy(false) }
   }
 
@@ -79,10 +80,10 @@ export function UnknownGameNotice({ enabled, scanning, say, onAdded, onScan }: {
           {text.action === 'scan' ? <CloudDownload size={16} strokeWidth={1.5} aria-hidden="true" /> : <Plus size={16} strokeWidth={1.5} aria-hidden="true" />}
           {text.actionLabel}
         </button>
-        <button type="button" className="secondary-button" disabled={busy} onClick={() => void dismiss(true)}>Not a game</button>
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => void dismiss(true)}>{t('app.notAGame')}</button>
         {more > 0 && <small className="unknown-notice-more">{moreText(more)}</small>}
       </div>
     </div>
-    <button type="button" className="update-notice-close" title="Not now" aria-label={'Not now: ' + game.title} disabled={busy} onClick={() => void dismiss(false)}><X size={16} strokeWidth={1.5} /></button>
+    <button type="button" className="update-notice-close" title={t('common.notNow')} aria-label={t('app.notNowTitle', { title: game.title })} disabled={busy} onClick={() => void dismiss(false)}><X size={16} strokeWidth={1.5} /></button>
   </div>
 }

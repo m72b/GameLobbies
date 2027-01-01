@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CircleCheck, Clock, TriangleAlert, X } from 'lucide-react'
 import { SAVED_NOTICE_MS, addNotice, noticeKicker, noticeLabel, noticeSticky, removeNotice, type NoticeCard } from '../shared/save-backups'
+import { t } from '../shared/i18n'
 import './save-backups.css'
 
 const icons = { saved: CircleCheck, failed: TriangleAlert, deferred: Clock }
@@ -25,7 +26,7 @@ function NoticeItem({ card, onClose, onOpen }: { card: NoticeCard; onClose(key: 
   const Icon = icons[card.kind]
   return <div className={'unlock-card sb-notice ' + card.kind} role={card.kind === 'saved' ? 'status' : 'alert'} aria-label={noticeLabel(card)}
     onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onFocus={() => setFocus(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus(false) }}>
-    <button type="button" className="unlock-main" aria-label={'Open ' + card.title} onClick={() => { onClose(card.key); onOpen(card.gameId) }}>
+    <button type="button" className="unlock-main" aria-label={t('saves.openNotice', { title: card.title })} onClick={() => { onClose(card.key); onOpen(card.gameId) }}>
       <span className="sb-notice-icon"><Icon size={16} aria-hidden="true" /></span>
       <span className="unlock-body">
         <span className="unlock-kicker">{noticeKicker(card.kind)}</span>
@@ -33,7 +34,7 @@ function NoticeItem({ card, onClose, onOpen }: { card: NoticeCard; onClose(key: 
         <span className="unlock-game">{card.message}</span>
       </span>
     </button>
-    <button type="button" className="unlock-close" aria-label="Dismiss" onClick={() => onClose(card.key)}><X size={16} /></button>
+    <button type="button" className="unlock-close" aria-label={t('saves.dismiss')} onClick={() => onClose(card.key)}><X size={16} /></button>
   </div>
 }
 

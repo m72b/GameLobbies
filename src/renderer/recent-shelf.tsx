@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import type { Game, RecentGame } from '../shared/types'
 import { coverStyle } from './cover'
 import { CoverLayer, useCover } from './poster'
+import { t } from '../shared/i18n'
 
 function ShelfCard({ game, index, onOpen, onDismiss }: { game: Game; index: number; onOpen: (from: Element) => void; onDismiss: () => void }) {
   const { src, status } = useCover(game)
@@ -13,7 +14,7 @@ function ShelfCard({ game, index, onOpen, onDismiss }: { game: Game; index: numb
       <CoverLayer src={src} status={status} />
       <div className="poster-vignette" />
       <div className="poster-title-mark">{status !== 'loaded' && game.title.toUpperCase()}</div>
-      <button className="recent-dismiss" aria-label={'Dismiss ' + game.title} title="Seen it" onClick={event => { event.stopPropagation(); onDismiss() }}><X size={16} /></button>
+      <button className="recent-dismiss" aria-label={t('app.dismissGame', { title: game.title })} title={t('app.seenIt')} onClick={event => { event.stopPropagation(); onDismiss() }}><X size={16} /></button>
     </div>
     <div className="card-title">{game.title}</div>
   </article>
@@ -32,8 +33,8 @@ export function RecentShelf({ games, libraryVersion, onOpen }: { games: Game[]; 
     window.lobby.recent.dismiss(gameId).then(setRecent).catch(() => {  })
   }, [])
   if (!shown.length) return null
-  return <section className="recent-shelf" aria-label="Recently added">
-    <div className="recent-head"><h2>Recently added</h2><span className="recent-count">{shown.length}</span><span className="meta-spacer" /><button className="recent-clear" onClick={() => dismiss()}>Dismiss all</button></div>
+  return <section className="recent-shelf" aria-label={t('app.recentlyAdded')}>
+    <div className="recent-head"><h2>{t('app.recentlyAdded')}</h2><span className="recent-count">{shown.length}</span><span className="meta-spacer" /><button className="recent-clear" onClick={() => dismiss()}>{t('app.dismissAll')}</button></div>
     <div className="recent-row">{shown.map((game, index) => <ShelfCard key={game.id} game={game} index={index} onOpen={from => onOpen(game, from)} onDismiss={() => dismiss(game.id)} />)}</div>
   </section>
 }

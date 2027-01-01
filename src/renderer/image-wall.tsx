@@ -9,6 +9,8 @@ import { layoutWall, visualOrder, wallColumns, type Placement } from '../shared/
 import { coverSrc, useCoverStatus } from './cover'
 import { Spinner } from './loading-image'
 import { IgdbAttribution, Lightbox, type LightboxImage } from './igdb-details'
+import { t } from '../shared/i18n'
+import { useLanguage } from './language'
 
 const FIRST_TILES = 12
 
@@ -36,16 +38,17 @@ function Tile({ image, place, onOpen, onAspect, onFailed, onMenu }: { image: Wal
   if (failed) return null
   const style = { gridColumn: place.col + ' / span ' + place.cols, gridRow: place.row + ' / span ' + place.rows }
   return <div className="wall-tile" style={style} onContextMenu={onMenu ? event => { event.preventDefault(); onMenu(event.clientX, event.clientY) } : undefined}>
-    <button type="button" className="wall-open" onClick={onOpen} aria-label={'Open ' + image.alt}>
+    <button type="button" className="wall-open" onClick={onOpen} aria-label={t('game.openImage', { alt: image.alt })}>
       {status !== 'loaded' && <div className="cover-shimmer" aria-hidden="true"><Spinner /></div>}
       <img src={src} alt="" draggable={false} className={status === 'loaded' ? 'loaded' : ''}
         onLoad={event => { const img = event.currentTarget; if (img.naturalWidth && img.naturalHeight) onAspect(image.key, img.naturalWidth / img.naturalHeight) }} />
     </button>
-    {onMenu && <button type="button" className="wall-more" aria-label="Screenshot actions" aria-haspopup="menu" onClick={event => { const box = event.currentTarget.getBoundingClientRect(); onMenu(box.right, box.bottom) }}><MoreHorizontal size={16} /></button>}
+    {onMenu && <button type="button" className="wall-more" aria-label={t('game.shotActions')} aria-haspopup="menu" onClick={event => { const box = event.currentTarget.getBoundingClientRect(); onMenu(box.right, box.bottom) }}><MoreHorizontal size={16} /></button>}
   </div>
 }
 
 export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: IgdbMetadataView; shots: Screenshot[]; onShots(shots: Screenshot[]): void }) {
+  const language = useLanguage()
   const [note, setNote] = useState('')
   useEffect(() => {
     if (!note) return
@@ -99,12 +102,12 @@ export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: Ig
   const yours: WallImage[] = useMemo(() => shots.filter(shot => !shot.missing).map(shot => ({
     key: 'shot:' + shot.id, thumb: shot.src, full: shot.src, igdb: false, shot,
     aspect: shot.width && shot.height ? shot.width / shot.height : undefined,
-    alt: shot.source === 'steam' ? 'Steam screenshot' : 'Your screenshot'
-  })), [shots])
+    alt: shot.source === 'steam' ? t('game.steamScreenshot') : t('game.yourScreenshot')
+  })), [shots, language])
   const fromIgdb: WallImage[] = useMemo(() => (igdb.images ?? []).map((image, index) => ({
     key: 'igdb:' + image.kind + ':' + index, thumb: image.full, full: image.full, igdb: true,
-    alt: image.kind === 'artwork' ? 'Artwork from IGDB' : 'Screenshot from IGDB'
-  })), [igdb.images])
+    alt: image.kind === 'artwork' ? t('game.igdbArtwork') : t('game.igdbScreenshot')
+  })), [igdb.images, language])
   const both = yours.length > 0 && fromIgdb.length > 0
   const chosen = filter === 'yours' && both ? yours : filter === 'igdb' && both ? fromIgdb : [...yours, ...fromIgdb]
   const all = chosen.filter(image => !failed.has(image.key))
@@ -124,65 +127,65 @@ export function ImageWall({ game, igdb, shots, onShots }: { game: Game; igdb: Ig
     try {
       const result = fromSteam ? await window.lobby.screenshots.importSteam(game.id) : await window.lobby.screenshots.add(game.id)
       onShots(result.screenshots)
-      const parts = [result.added ? 'Added ' + result.added + ' screenshot' + (result.added === 1 ? '' : 's') : '', result.restored ? 'Restored ' + result.restored + ' missing file' + (result.restored === 1 ? '' : 's') : '', result.duplicates ? result.duplicates + ' already added' : '', result.errors[0] ?? '']
+      const parts = [result.added ? t('game.addedShots', { count: result.added }) : '', result.restored ? t('game.restoredFiles', { count: result.restored }) : '', result.duplicates ? t('game.alreadyAdded', { count: String(result.duplicates) }) : '', result.errors[0] ?? '']
       const text = parts.filter(Boolean).join(' · ')
-      if (text) say(text + (result.errors.length > 1 ? ' (+' + (result.errors.length - 1) + ' more)' : ''))
-    } catch (error) { say(error instanceof Error ? error.message : 'Could not add screenshots') }
+      if (text) say(text + (result.errors.length > 1 ? ' ' + t('game.moreErrors', { count: String(result.errors.length - 1) }) : ''))
+    } catch (error) { say(error instanceof Error ? error.message : t('game.addShotsFailed')) }
     finally { setBusy(false) }
   }
   const setHero = async (shot: Screenshot) => {
     setMenu(null)
-    try { await window.lobby.screenshots.setAsHero(shot.id); say('Screenshot set as the page background') }
-    catch (error) { say(error instanceof Error ? error.message : 'Could not set the page background') }
+    try { await window.lobby.screenshots.setAsHero(shot.id); say(t('game.shotSetBackground')) }
+    catch (error) { say(error instanceof Error ? error.message : t('game.setBackgroundFailed')) }
   }
   const remove = async (shot: Screenshot) => {
     setConfirm(null)
     try { onShots(await window.lobby.screenshots.remove(shot.id)); setOpen(null) }
-    catch (error) { say(error instanceof Error ? error.message : 'Could not remove the screenshot') }
+    catch (error) { say(error instanceof Error ? error.message : t('game.removeShotFailed')) }
   }
 
   if (yours.length === 0 && fromIgdb.length === 0) {
     return <section className="gp-wall">
       <button type="button" className="wall-empty" onClick={() => void add(false)} disabled={busy}>
         <ImagePlus size={22} />
-        <b>Add your screenshots</b>
-        <small>PNG, JPEG, WebP, GIF or BMP. Copies are kept in GameLobbies; your files stay where they are.</small>
+        <b>{t('game.addYourShots')}</b>
+        <small>{t('game.addShotsHint')}</small>
       </button>
-      {steam && <button type="button" className="link-button wall-steam-link" onClick={() => void add(true)} disabled={busy}>Import from Steam</button>}
+      {steam && <button type="button" className="link-button wall-steam-link" onClick={() => void add(true)} disabled={busy}>{t('game.importSteam')}</button>}
       {note && <div className="wall-note" role="status">{note}</div>}
     </section>
   }
 
   return <section className="gp-wall">
     <div className="wall-head">
-      <h2>Screenshots</h2>
-      {both && <div className="segmented wall-filter" role="group" aria-label="Show pictures">
-        {(['all', 'yours', 'igdb'] as Filter[]).map(value => <button key={value} className={filter === value ? 'active' : ''} aria-pressed={filter === value} onClick={() => { setFilter(value); setShowAll(false) }}>{value === 'all' ? 'All' : value === 'yours' ? 'Yours' : 'IGDB'}</button>)}
+      <h2>{t('game.screenshots')}</h2>
+      {both && <div className="segmented wall-filter" role="group" aria-label={t('game.showPictures')}>
+        {(['all', 'yours', 'igdb'] as Filter[]).map(value => <button key={value} className={filter === value ? 'active' : ''} aria-pressed={filter === value} onClick={() => { setFilter(value); setShowAll(false) }}>{value === 'all' ? t('game.filterAll') : value === 'yours' ? t('game.wallYours') : 'IGDB'}</button>)}
       </div>}
       <span className="wall-spacer" />
-      {steam && <button type="button" className="secondary-button wall-action" onClick={() => void add(true)} disabled={busy}>Import from Steam</button>}
-      <button type="button" className="secondary-button wall-action" onClick={() => void add(false)} disabled={busy}><ImagePlus size={16} /> Add screenshots</button>
+      {steam && <button type="button" className="secondary-button wall-action" onClick={() => void add(true)} disabled={busy}>{t('game.importSteam')}</button>}
+      <button type="button" className="secondary-button wall-action" onClick={() => void add(false)} disabled={busy}><ImagePlus size={16} /> {t('game.addScreenshots')}</button>
     </div>
     <div className="wall-grid" ref={setGrid} style={{ gridTemplateColumns: 'repeat(' + columns + ',minmax(0,1fr))', gridAutoRows: cell + 'px' }}>
       {order.map((index, position) => <Tile key={visible[index].key} image={visible[index]} place={placed[index]} onOpen={() => setOpen(position)} onAspect={onAspect} onFailed={onFailed}
         onMenu={visible[index].shot ? (x, y) => setMenu({ x, y, shot: visible[index].shot! }) : undefined} />)}
     </div>
     <div className="wall-foot">
-      {all.length > FIRST_TILES && <button type="button" className="link-button" onClick={() => setShowAll(value => !value)}>{showAll ? 'Show fewer' : 'Show all (' + all.length + ')'}</button>}
+      {all.length > FIRST_TILES && <button type="button" className="link-button" onClick={() => setShowAll(value => !value)}>{showAll ? t('game.showFewer') : t('game.showAllCount', { count: all.length })}</button>}
       {note && <span className="wall-note" role="status">{note}</span>}
       {all.some(image => image.igdb) && <IgdbAttribution images />}
     </div>
     {menu && <>
       <div className="menu-dismiss gp-dismiss" onMouseDown={() => setMenu(null)} />
       <div className="context-menu wall-menu" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y, window.innerHeight - 100) }}>
-        <button role="menuitem" onClick={() => void setHero(menu.shot)}>Set as page background</button>
-        <button role="menuitem" className="danger" onClick={() => { setConfirm(menu.shot); setMenu(null) }}>Remove</button>
+        <button role="menuitem" onClick={() => void setHero(menu.shot)}>{t('game.setPageBackground')}</button>
+        <button role="menuitem" className="danger" onClick={() => { setConfirm(menu.shot); setMenu(null) }}>{t('common.remove')}</button>
       </div>
     </>}
-    {confirm && <div className="modal-scrim"><div className="modal" role="alertdialog" aria-label="Remove screenshot">
-      <div className="modal-head"><h2>Remove screenshot</h2><button type="button" aria-label="Close" onClick={() => setConfirm(null)}><X size={16} /></button></div>
-      <p className="muted-text">This removes GameLobbies's copy of the screenshot. The original file on your PC is not changed.</p>
-      <div className="modal-actions"><button className="secondary-button" onClick={() => setConfirm(null)}>Cancel</button><button className="primary-button" onClick={() => void remove(confirm)}>Remove</button></div>
+    {confirm && <div className="modal-scrim"><div className="modal" role="alertdialog" aria-label={t('game.removeShot')}>
+      <div className="modal-head"><h2>{t('game.removeShot')}</h2><button type="button" aria-label={t('common.close')} onClick={() => setConfirm(null)}><X size={16} /></button></div>
+      <p className="muted-text">{t('game.removeShotNote')}</p>
+      <div className="modal-actions"><button className="secondary-button" onClick={() => setConfirm(null)}>{t('common.cancel')}</button><button className="primary-button" onClick={() => void remove(confirm)}>{t('common.remove')}</button></div>
     </div></div>}
     {open !== null && lightboxImages.length > 0 && <Lightbox images={lightboxImages} index={Math.min(open, lightboxImages.length - 1)} onIndex={setOpen} onClose={closeLightbox} />}
   </section>

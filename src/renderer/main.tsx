@@ -9,6 +9,7 @@ import { applyLanguage, rememberedLanguage } from './language'
 import '@fontsource/quantico/400.css'
 import '@fontsource/quantico/700.css'
 import './styles.css'
+import './rtl.css'
 
 if (!Object.isFrozen(Object.prototype)) console.warn('GameLobbies: Object.prototype is not frozen; /freeze-prototype.js did not run.')
 

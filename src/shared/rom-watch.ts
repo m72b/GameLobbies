@@ -1,12 +1,13 @@
 // How Settings shows the watch state of a game folder.
 
+import { t } from './i18n.ts'
 import type { FolderWatchStatus, WatchStatus } from './types'
 
 const labels: Record<FolderWatchStatus['state'], string> = {
-  watching: 'Watching',
-  copying: 'Waiting for a copy to finish',
-  game: 'Waiting until your game ends',
-  off: 'Not watched'
+  get watching() { return t('folders.watchWatching') },
+  get copying() { return t('folders.watchCopying') },
+  get game() { return t('folders.watchGame') },
+  get off() { return t('folders.watchOff') }
 }
 
 export interface WatchLabel { label: string; tone: 'ok' | 'warn' | ''; reason?: string }

@@ -3,15 +3,16 @@
 // (definitions, progress, global percentages); this only decides what the page shows. Tested by
 // achievements.test.mjs, achievement-dashboard.test.mjs and unlock-notices.test.mjs.
 import type { Achievement, AchievementProblem, AchievementProblemKind, AchievementProvider, AchievementSource, AchievementsDashboard, AchievementsView, DashboardGame, DashboardProvider, DashboardUnlock, RetroMatch, RetroStatus, UnlockNotice } from './types'
+import { t } from './i18n.ts'
 
 export type ProviderIconKind = 'steam' | 'gog' | 'retroachievements'
 
 export const PROVIDERS: Record<AchievementProvider, { name: string;  idLabel: string;  idHelp: string; icon: ProviderIconKind }> = {
-  steam: { name: 'Steam', idLabel: 'Steam App ID', idHelp: 'the number after /app/ in the game\u2019s Steam store address, for example store.steampowered.com/app/620', icon: 'steam' },
-  gog: { name: 'GOG', idLabel: 'GOG product ID', idHelp: 'found from the game\u2019s GOG entry', icon: 'gog' },
-  retroachievements: { name: 'RetroAchievements', idLabel: 'RetroAchievements game ID', idHelp: 'the number at the end of the game\u2019s page address, for example retroachievements.org/game/1', icon: 'retroachievements' }
+  steam: { name: 'Steam', get idLabel() { return t('stats.steamIdLabel') }, get idHelp() { return t('stats.steamIdHelp') }, icon: 'steam' },
+  gog: { name: 'GOG', get idLabel() { return t('stats.gogIdLabel') }, get idHelp() { return t('stats.gogIdHelp') }, icon: 'gog' },
+  retroachievements: { name: 'RetroAchievements', get idLabel() { return t('stats.retroIdLabel') }, get idHelp() { return t('stats.retroIdHelp') }, icon: 'retroachievements' }
 }
-export const providerName = (provider: AchievementProvider) => PROVIDERS[provider]?.name ?? 'the store'
+export const providerName = (provider: AchievementProvider) => PROVIDERS[provider]?.name ?? t('stats.theStore')
 
 export const RETRO_SITE_URL = 'https://retroachievements.org'
 export const RETRO_KEY_URL = 'https://retroachievements.org/controlpanel.php'
@@ -25,8 +26,8 @@ export const pickProvider = (wanted: AchievementProvider | null, providers: Achi
 
 export const showProviderSwitch = (providers: AchievementProvider[]) => providers.length > 1
 
-export const HIDDEN_NAME = 'Hidden achievement'
-export const HIDDEN_DESCRIPTION = 'Details stay hidden until you unlock it'
+export const HIDDEN_NAME = 'Hidden achievement' // i18n-same
+export const HIDDEN_DESCRIPTION = 'Details stay hidden until you unlock it' // i18n-same
 export const COLLAPSED_COUNT = 8
 
 export type AchievementFilter = 'all' | 'unlocked' | 'locked'
@@ -116,7 +117,7 @@ export function toRow(item: Achievement, revealed: boolean): AchievementRow {
   const masked = item.hidden && !item.unlocked && !revealed
   const points = typeof item.points === 'number' && Number.isFinite(item.points) ? item.points : null
   const base = { id: item.id, masked, unlocked: item.unlocked, unlockedAt: item.unlockedAt ?? item.hardcoreAt ?? null, globalPercent: item.globalPercent, hidden: item.hidden, points, hardcore: item.unlocked && !!item.hardcore }
-  if (masked) return { ...base, name: HIDDEN_NAME, description: HIDDEN_DESCRIPTION, icon: null }
+  if (masked) return { ...base, name: t('stats.hiddenName'), description: t('stats.hiddenDescription'), icon: null }
   return { ...base, name: item.name || item.id, description: item.description?.trim() || null, icon: (item.unlocked ? item.icon : item.iconLocked ?? item.icon) || null }
 }
 
@@ -131,14 +132,14 @@ export function formatPercent(value: number | null | undefined): string {
 export const plural = (count: number, one: string, many: string) => count + ' ' + (count === 1 ? one : many)
 
 export function summaryText(view: Pick<AchievementsView, 'total' | 'unlocked' | 'progress'>): string {
-  if (view.progress === 'unknown') return plural(view.total, 'achievement', 'achievements')
-  return view.unlocked + ' of ' + view.total + ' unlocked'
+  if (view.progress === 'unknown') return t('stats.achievementsCount', { count: view.total })
+  return t('stats.unlockedOf', { unlocked: String(view.unlocked), total: String(view.total) })
 }
 
 export function originNote(view: Pick<AchievementsView, 'progress' | 'progressOrigin'>): string {
   if (view.progress !== 'recorded') return ''
-  if (view.progressOrigin === 'thisPc') return 'Steam has none of this progress online, so it comes from the Steam app on this PC.'
-  if (view.progressOrigin === 'otherAccount') return 'This progress is from another Steam account that played this game on this PC.'
+  if (view.progressOrigin === 'thisPc') return t('stats.originThisPc')
+  if (view.progressOrigin === 'otherAccount') return t('stats.originOtherAccount')
   return ''
 }
 
@@ -146,27 +147,27 @@ export const clampPercent = (value: number) => Number.isFinite(value) ? Math.max
 
 export const fixedInSettings = (kind: AchievementProblemKind) => kind === 'missingKey' || kind === 'missingSteamId' || kind === 'missingSignIn' || kind === 'rejected' || kind === 'missingUser' || kind === 'unknownUser' || kind === 'disabled'
 
-export const settingsPage = (provider: AchievementProvider): { section: 'api-keys' | 'accounts'; label: string } => provider === 'gog' ? { section: 'accounts', label: 'Open Accounts' } : { section: 'api-keys', label: 'Open API keys' }
+export const settingsPage = (provider: AchievementProvider): { section: 'api-keys' | 'accounts'; label: string } => provider === 'gog' ? { section: 'accounts', label: t('stats.openAccounts') } : { section: 'api-keys', label: t('stats.openApiKeys') }
 
 export function noProgressNote(source: Pick<AchievementSource, 'provider' | 'manual'>): string {
-  if (source.provider === 'gog') return 'GOG has no recorded progress for your account in this game. Achievements only reach GOG when you play while signed in to GOG Galaxy.'
-  return 'Steam has no recorded progress for your account in this game.' + (source.manual ? ' Playing a copy from outside Steam does not record achievements on Steam, so they stay locked here.' : '')
+  if (source.provider === 'gog') return t('stats.noProgressGog')
+  return t(source.manual ? 'stats.noProgressSteamManual' : 'stats.noProgressSteam')
 }
 
 export const mayHaveNewCredentials = (view: Pick<AchievementsView, 'problem'>) => !!view.problem && fixedInSettings(view.problem.kind)
 
-export const pointsLabel = (value: number) => value + (value === 1 ? ' point' : ' points')
+export const pointsLabel = (value: number) => t('game.points', { count: String(value) })
 
 export function viewSummary(view: Pick<AchievementsView, 'provider' | 'total' | 'unlocked' | 'progress' | 'hardcore'>): string {
   const base = summaryText(view)
   if (view.provider !== 'retroachievements' || view.progress === 'unknown' || !view.hardcore || view.unlocked <= 0) return base
-  return base + ', ' + view.hardcore.unlocked + ' hardcore'
+  return base + ', ' + t('stats.hardcoreCount', { count: String(view.hardcore.unlocked) })
 }
 
 export function pointsSummary(points: AchievementsView['points']): string {
   if (!points) return ''
-  const text = points.earned + ' of ' + points.total + ' points'
-  return points.earnedHardcore > 0 ? text + ', ' + points.earnedHardcore + ' from hardcore' : text
+  const text = t('stats.pointsOf', { earned: String(points.earned), total: String(points.total) })
+  return points.earnedHardcore > 0 ? text + ', ' + t('stats.pointsHardcore', { count: String(points.earnedHardcore) }) : text
 }
 
 export function barPercents(view: Pick<AchievementsView, 'percent' | 'hardcore'>): { all: number; hardcore: number | null } {
@@ -175,7 +176,7 @@ export function barPercents(view: Pick<AchievementsView, 'percent' | 'hardcore'>
 
 export function matchingText(matching: RetroStatus['matching']): string {
   if (!matching || matching.total <= 0) return ''
-  return 'Checking ROMs ' + Math.min(matching.done, matching.total) + ' of ' + matching.total
+  return t('stats.checkingRoms', { done: String(Math.min(matching.done, matching.total)), total: String(matching.total) })
 }
 
 export type RetroStage = 'credentials' | 'disabled' | 'pending' | 'ambiguous' | 'unmatched' | 'unsupported' | 'removed' | 'matched'
@@ -198,15 +199,15 @@ export function retroStage(view: Pick<AchievementsView, 'keySet' | 'steamIdSet' 
 export function matchText(match: RetroMatch | null): string {
   if (!match) return ''
   const reason = match.reason?.trim()
-  if (match.status === 'unmatched') return reason || 'GameLobbies could not tell which RetroAchievements game this is.'
-  if (match.status === 'unsupported') return reason || 'This system or file type cannot be identified automatically.'
-  if (match.status === 'ambiguous') return reason || 'More than one game could match this file. Choose the right one.'
-  if (match.status === 'removed') return 'You removed the match for this game.'
-  if (match.status === 'pending') return 'Checking this ROM\u2026'
-  return match.by === 'user' ? 'Chosen by you' : 'Identified from the file'
+  if (match.status === 'unmatched') return reason || t('stats.matchUnmatched')
+  if (match.status === 'unsupported') return reason || t('stats.matchUnsupported')
+  if (match.status === 'ambiguous') return reason || t('stats.matchAmbiguous')
+  if (match.status === 'removed') return t('stats.matchRemoved')
+  if (match.status === 'pending') return t('stats.matchPending')
+  return match.by === 'user' ? t('stats.matchUser') : t('stats.matchFile')
 }
 
-export const retroNoSetText = 'This game has no achievement set on RetroAchievements yet.'
+export const retroNoSetText = () => t('stats.retroNoSet')
 
 export function gameLine(view: Pick<AchievementsView, 'title' | 'consoleName'>): string {
   return [view.title, view.consoleName].filter(Boolean).join(' \u00b7 ')
@@ -215,8 +216,8 @@ export function gameLine(view: Pick<AchievementsView, 'title' | 'consoleName'>):
 export type ProviderFilter = 'all' | AchievementProvider
 export type StateFilter = 'all' | 'recent' | 'inProgress' | 'completed'
 
-export const PROVIDER_FILTERS: Array<[ProviderFilter, string]> = [['all', 'All providers'], ['steam', PROVIDERS.steam.name], ['gog', PROVIDERS.gog.name], ['retroachievements', PROVIDERS.retroachievements.name]]
-export const STATE_FILTERS: Array<[StateFilter, string]> = [['all', 'All'], ['recent', 'Recently unlocked'], ['inProgress', 'In progress'], ['completed', 'Completed']]
+export const providerFilters = (): Array<[ProviderFilter, string]> => [['all', t('stats.allProviders')], ['steam', PROVIDERS.steam.name], ['gog', PROVIDERS.gog.name], ['retroachievements', PROVIDERS.retroachievements.name]]
+export const stateFilters = (): Array<[StateFilter, string]> => [['all', t('game.filterAll')], ['recent', t('stats.recentlyUnlocked')], ['inProgress', t('stats.inProgress')], ['completed', t('stats.completed')]]
 export const RECENT_PAGE = 50
 
 const inProvider = (provider: AchievementProvider, filter: ProviderFilter) => filter === 'all' || provider === filter
@@ -256,7 +257,7 @@ export function recentUnlocks(list: DashboardUnlock[], provider: ProviderFilter)
 
 export interface DashboardTotals { games: number; completed: number; inProgress: number; unknown: number; unlocked: number; total: number; percent: number | null; points: number | null }
 
-export const otherAccountText = 'From another Steam account on this PC'
+export const otherAccountText = () => t('stats.otherAccount')
 
 export function dashboardTotals(games: DashboardGame[]): DashboardTotals {
   const totals: DashboardTotals = { games: 0, completed: 0, inProgress: 0, unknown: 0, unlocked: 0, total: 0, percent: null, points: null }
@@ -277,9 +278,9 @@ export function dashboardTotals(games: DashboardGame[]): DashboardTotals {
 export const gameProgressKnown = (game: Pick<DashboardGame, 'state'>) => game.state !== 'unknown'
 
 export function gameProgressText(game: Pick<DashboardGame, 'state' | 'unlocked' | 'total' | 'hardcore'>): string {
-  if (game.state === 'unknown') return 'Progress not loaded'
-  const base = game.unlocked + ' of ' + game.total + ' unlocked'
-  return game.hardcore !== null && game.unlocked > 0 ? base + ', ' + game.hardcore + ' hardcore' : base
+  if (game.state === 'unknown') return t('stats.progressNotLoaded')
+  const base = t('stats.unlockedOf', { unlocked: String(game.unlocked), total: String(game.total) })
+  return game.hardcore !== null && game.unlocked > 0 ? base + ', ' + t('stats.hardcoreCount', { count: String(game.hardcore) }) : base
 }
 
 export const gameBarPercent = (game: Pick<DashboardGame, 'state' | 'percent'>): number | null => game.state === 'unknown' ? null : clampPercent(game.percent)
@@ -303,7 +304,7 @@ export function providerNote(entry: DashboardProvider): { kind: 'problem' | 'not
   if (entry.ready) return null
   return {
     kind: 'notReady',
-    message: entry.provider === 'retroachievements' ? 'Add your RetroAchievements username and Web API key under API keys to see its achievements here.' : entry.provider === 'gog' ? 'Sign in to GOG under Accounts to see its achievements here. GOG achievements appear once a game page has loaded them.' : 'Steam achievements appear here once a game page has loaded them.',
+    message: entry.provider === 'retroachievements' ? t('stats.noteRetro') : entry.provider === 'gog' ? t('stats.noteGog') : t('stats.noteSteam'),
     problem: null
   }
 }
@@ -315,12 +316,12 @@ export function visibleProviders(dashboard: Pick<AchievementsDashboard, 'provide
 
 export function emptyText(filter: ProviderFilter, state: StateFilter, providers: DashboardProvider[]): string {
   const live = providers.filter(item => item.ready)
-  if (live.length === 0) return 'No achievements to show yet.'
-  if (state === 'recent') return 'Nothing unlocked recently.'
-  if (state === 'inProgress') return 'No games in progress.'
-  if (state === 'completed') return 'No completed games yet.'
-  if (filter !== 'all') return 'No ' + PROVIDERS[filter].name + ' games with achievements yet.'
-  return 'No games with achievements yet.'
+  if (live.length === 0) return t('stats.emptyNone')
+  if (state === 'recent') return t('stats.emptyRecent')
+  if (state === 'inProgress') return t('stats.emptyInProgress')
+  if (state === 'completed') return t('stats.emptyCompleted')
+  if (filter !== 'all') return t('stats.emptyProvider', { name: PROVIDERS[filter].name })
+  return t('stats.emptyGames')
 }
 
 export const MAX_VISIBLE = 3
@@ -364,4 +365,4 @@ export function noticeMeta(notice: Pick<UnlockNotice, 'provider' | 'points'>): s
 }
 
 export const noticeLabel = (notice: Pick<UnlockNotice, 'name' | 'gameTitle' | 'points' | 'hardcore' | 'provider'>) =>
-  'Achievement unlocked: ' + notice.name + ', ' + notice.gameTitle + (notice.points ? ', ' + pointsLabel(notice.points) : '') + (notice.hardcore ? ', hardcore' : '') + ', ' + providerName(notice.provider)
+  t('stats.noticeBase', { name: notice.name, game: notice.gameTitle }) + (notice.points ? ', ' + pointsLabel(notice.points) : '') + (notice.hardcore ? ', ' + t('stats.hardcoreLower') : '') + ', ' + providerName(notice.provider)

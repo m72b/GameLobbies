@@ -1,6 +1,7 @@
 // Game statuses, the completion history and which hours count for it.
 // Tested by backlog.test.mjs.
 import { dayKey } from './memories.ts'
+import { t } from './i18n.ts'
 
 export type GameStatus = 'backlog' | 'playing' | 'completed' | 'shelved' | 'abandoned'
 export type Outcome = 'completed' | 'shelved' | 'abandoned'
@@ -14,7 +15,13 @@ export interface FinishedGame { id: number; gameId: string; title: string; date:
 
 export const STATUSES: readonly GameStatus[] = ['playing', 'backlog', 'completed', 'shelved', 'abandoned']
 export const OUTCOMES: readonly Outcome[] = ['completed', 'shelved', 'abandoned']
-export const STATUS_NAMES: Record<GameStatus, string> = { backlog: 'Backlog', playing: 'Playing', completed: 'Completed', shelved: 'Shelved', abandoned: 'Abandoned' }
+export const STATUS_NAMES: Record<GameStatus, string> = {
+  get backlog() { return t('game.statusBacklog') },
+  get playing() { return t('game.statusPlaying') },
+  get completed() { return t('game.statusCompleted') },
+  get shelved() { return t('game.statusShelved') },
+  get abandoned() { return t('game.statusAbandoned') }
+}
 export const MAX_COMPLETION_NOTE = 2000
 
 export const isFinished = (status: GameStatus | null | undefined): status is Outcome => !!status && (OUTCOMES as readonly string[]).includes(status)
@@ -39,12 +46,12 @@ export function hoursOptions(info: Pick<FinishInfo, 'trackedSeconds' | 'storeSec
   const tracked = Math.max(0, info.trackedSeconds)
   const steam = Math.max(0, info.storeSeconds.steam ?? 0)
   const gog = Math.max(0, info.storeSeconds.gog ?? 0)
-  const out: HoursOption[] = [{ id: 'page', name: 'As on the game page', seconds: Math.max(tracked, ...Object.values(info.storeSeconds)) }]
-  if (tracked > 0) out.push({ id: 'gamelobbies', name: 'GameLobbies only', seconds: tracked })
-  if (steam > 0) out.push({ id: 'steam', name: 'Steam only', seconds: steam })
-  if (gog > 0) out.push({ id: 'gog', name: 'GOG only', seconds: gog })
-  if (steam > 0 && gog > 0) out.push({ id: 'steam+gog', name: 'Steam + GOG', seconds: steam + gog })
-  out.push({ id: 'own', name: 'My own number', seconds: null })
+  const out: HoursOption[] = [{ id: 'page', name: t('game.hoursPage'), seconds: Math.max(tracked, ...Object.values(info.storeSeconds)) }]
+  if (tracked > 0) out.push({ id: 'gamelobbies', name: t('game.hoursGameLobbies'), seconds: tracked })
+  if (steam > 0) out.push({ id: 'steam', name: t('game.hoursSteam'), seconds: steam })
+  if (gog > 0) out.push({ id: 'gog', name: t('game.hoursGog'), seconds: gog })
+  if (steam > 0 && gog > 0) out.push({ id: 'steam+gog', name: t('game.hoursSteamGog'), seconds: steam + gog })
+  out.push({ id: 'own', name: t('game.hoursOwn'), seconds: null })
   return out
 }
 

@@ -10,16 +10,21 @@ import { formatDay } from './game-notes'
 import './backlog.css'
 import { coverSrc, cssUrl } from './cover'
 import { formatTotal } from './format'
+import { formatNumber, t } from '../shared/i18n'
 
 type Tab = 'Overview' | 'Completion' | 'Top playtime' | 'Library'
-const tabs: Tab[] = ['Overview', 'Completion', 'Top playtime', 'Library']
+const tabs: Tab[] = ['Overview', 'Completion', 'Top playtime', 'Library'] // i18n-same
+const tabNames: Record<Tab, string> = {
+  get Overview() { return t('stats.tabOverview') },
+  get Completion() { return t('stats.tabCompletion') },
+  get 'Top playtime'() { return t('stats.tabTopPlaytime') }, // i18n-same
+  get Library() { return t('stats.tabLibrary') }
+}
 const HIDDEN_KEY = 'gameLobby.statsIncludeHidden'
 
 function storedHidden(): boolean {
   try { return window.localStorage.getItem(HIDDEN_KEY) === '1' } catch { return false }
 }
-
-const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many)
 
 function Tile({ label, value, note, title, lead }: { label: string; value: string; note?: string; title?: string; lead?: boolean }) {
   return <div className={'stat-tile' + (lead ? ' lead' : '')} title={title}><div className="stat-label">{label}</div><div className="stat-value">{value}</div>{note && <div className="stat-note">{note}</div>}</div>
@@ -49,19 +54,19 @@ function TopTable({ data, onOpen }: { data: StatsSummary; onOpen: (gameId: strin
   const header = (next: TopSortKey, label: string, className: string) => {
     const active = key === next
     return <div className={'top-head ' + className} role="columnheader" aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
-      <button onClick={() => sortBy(next)} title={'Sort by ' + label.toLowerCase()}>{label}{active && (direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
+      <button onClick={() => sortBy(next)} title={t('stats.sortBy', { label: label.toLowerCase() })}>{label}{active && (direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
     </div>
   }
-  if (!data.top.length) return <Empty title="No play time yet" text="Games you play from GameLobbies, and Steam or GOG playtime once an account is set up under Settings, show up here." />
+  if (!data.top.length) return <Empty title={t('stats.noPlayTimeTitle')} text={t('stats.noPlayTimeText')} />
   const biggest = Math.max(...rows.map(row => row.percent), 0)
-  return <div className="top-table" role="table" aria-label="Top play time">
+  return <div className="top-table" role="table" aria-label={t('stats.topPlayTime')}>
     <div className="top-row top-header" role="row">
-      {header('title', 'Game', 'top-game')}
-      {header('seconds', 'Time played', 'top-time')}
-      {header('seconds', '% of total', 'top-percent')}
+      {header('title', t('stats.colGame'), 'top-game')}
+      {header('seconds', t('stats.colTimePlayed'), 'top-time')}
+      {header('seconds', t('stats.colPercent'), 'top-percent')}
     </div>
     {rows.map(row => <TopRow key={row.gameId} row={row} biggest={biggest} onOpen={onOpen} />)}
-    <p className="stats-foot">Top {data.top.length} of {plural(data.playtime.playedGames, 'game')} with play time. The percentage is the share of the total play time ({formatTotal(data.playtime.totalSeconds)}).</p>
+    <p className="stats-foot">{t('stats.topFoot', { total: formatTotal(data.playtime.totalSeconds), top: String(data.top.length), games: t('common.games', { count: data.playtime.playedGames }) })}</p>
   </div>
 }
 
@@ -71,10 +76,10 @@ function TopRow({ row, biggest, onOpen }: { row: StatsTopGame; biggest: number; 
   return <div className="top-row" role="row">
     <div className="top-game" role="cell">
       <span className="top-cover" style={src ? { backgroundImage: cssUrl(src) } : undefined} aria-hidden />
-      <button className="top-title" onClick={() => onOpen(row.gameId)} title={'Open ' + row.title}><strong>{row.title}</strong><small>{row.store}</small></button>
+      <button className="top-title" onClick={() => onOpen(row.gameId)} title={t('stats.openTitle', { title: row.title })}><strong>{row.title}</strong><small>{row.store}</small></button>
     </div>
     <div className="top-time" role="cell" title={playtimeBreakdown(row, formatTotal)}>
-      {formatTotal(row.seconds)}{fromStore && <small>{row.storeSource ?? 'Store'}</small>}
+      {formatTotal(row.seconds)}{fromStore && <small>{row.storeSource ?? t('stats.store')}</small>}
     </div>
     <div className="top-percent" role="cell">
       <span className="stat-bar-track" aria-hidden><span className="stat-bar-fill" style={{ width: barWidth(row.percent, biggest) + '%' }} /></span>
@@ -84,7 +89,7 @@ function TopRow({ row, biggest, onOpen }: { row: StatsTopGame; biggest: number; 
 }
 
 export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpenGame(gameId: string): void; say(message: string): void }) {
-  const [tab, setTab] = useState<Tab>('Overview')
+  const [tab, setTab] = useState<Tab>('Overview') // i18n-same
   const [includeHidden, setIncludeHidden] = useState(storedHidden)
   const [data, setData] = useState<StatsSummary | null>(null)
   const sayRef = useRef(say)
@@ -94,7 +99,7 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
     let current = true
     const load = () => window.lobby.stats.summary(includeHidden)
       .then(next => { if (current) setData(next) })
-      .catch(error => { if (current) sayRef.current(error instanceof Error ? error.message : 'Could not read statistics') })
+      .catch(error => { if (current) sayRef.current(error instanceof Error ? error.message : t('stats.readFailed')) })
     void load()
     const off = window.lobby.library.onChanged(() => void load())
     return () => { current = false; off() }
@@ -116,43 +121,43 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
   const hint = data ? storeHint(data.storeSources) : ''
   const empty = !!data && data.counts.all === 0
   const body = () => {
-    if (!data) return <div className="stats-loading" role="status">Loading statistics…</div>
-    if (empty) return <Empty title="No games to count" text={!includeHidden && data.counts.hidden ? 'Every game in your library is hidden. Turn on Include hidden games to count them.' : 'Scan your stores or add a game, then come back.'} />
+    if (!data) return <div className="stats-loading" role="status">{t('stats.loadingStats')}</div>
+    if (empty) return <Empty title={t('stats.noGamesTitle')} text={!includeHidden && data.counts.hidden ? t('stats.allHidden') : t('stats.scanFirst')} />
     const { counts, playtime, installSize, completion, library } = data
     if (tab === 'Overview') return <>
       <div className="stat-tiles">
-        <Tile label="All games" value={counts.all.toLocaleString()} />
-        <Tile label="Installed" value={counts.installed.toLocaleString()} />
-        <Tile label="Not installed" value={counts.notInstalled.toLocaleString()} />
-        <Tile label="Hidden" value={counts.hidden.toLocaleString()} note={includeHidden ? 'counted in the figures' : 'not counted in the figures'} />
-        <Tile label="Favorites" value={counts.favorite.toLocaleString()} />
-        <Tile label="Total play time" value={formatTotal(playtime.totalSeconds)} note={hint || undefined} lead />
-        <Tile label="Average play time" value={playtime.playedGames ? formatTotal(playtime.averageSeconds) : '–'} note={'per game with play time (' + playtime.playedGames.toLocaleString() + ')'} title="Total play time divided by the games you have played for at least a moment. Unplayed games are not averaged in." />
-        <Tile label="Total install size" value={installSize.known ? formatBytes(installSize.bytes) : '–'} note={installSize.unknown ? plural(installSize.unknown, 'installed game') + ' with unknown size' + (installSize.known ? ', not counted' : '') : installSize.partial ? 'some sizes are lower bounds' : undefined} title="Sum of the known sizes of installed games. Rescan sizes in Storage to measure more." />
+        <Tile label={t('stats.allGames')} value={formatNumber(counts.all)} />
+        <Tile label={t('game.installed')} value={formatNumber(counts.installed)} />
+        <Tile label={t('stats.notInstalled')} value={formatNumber(counts.notInstalled)} />
+        <Tile label={t('stats.hidden')} value={formatNumber(counts.hidden)} note={includeHidden ? t('stats.countedInFigures') : t('stats.notCountedInFigures')} />
+        <Tile label={t('stats.favorites')} value={formatNumber(counts.favorite)} />
+        <Tile label={t('stats.totalPlayTime')} value={formatTotal(playtime.totalSeconds)} note={hint || undefined} lead />
+        <Tile label={t('stats.averagePlayTime')} value={playtime.playedGames ? formatTotal(playtime.averageSeconds) : '–'} note={t('stats.perGame', { count: formatNumber(playtime.playedGames) })} title={t('stats.averageTitle')} />
+        <Tile label={t('stats.totalInstallSize')} value={installSize.known ? formatBytes(installSize.bytes) : '–'} note={installSize.unknown ? t(installSize.known ? 'stats.unknownSizeNotCounted' : 'stats.unknownSize', { count: installSize.unknown }) : installSize.partial ? t('stats.lowerBounds') : undefined} title={t('stats.installTitle')} />
       </div>
-      {hint && playtime.storeSeconds > 0 && <p className="stats-foot">Play time {hint}: {formatTotal(playtime.storeSeconds)} of the total is hours Steam or GOG report beyond what GameLobbies tracked. Per game, the larger of the two counts, so time is never counted twice.</p>}
+      {hint && playtime.storeSeconds > 0 && <p className="stats-foot">{t('stats.storeFoot', { hint, time: formatTotal(playtime.storeSeconds) })}</p>}
     </>
     if (tab === 'Completion') {
       const total = completion.played + completion.notPlayed
       const years = byYear(data.finished)
       const mostYear = Math.max(...years.map(item => item.games.length), 0)
       return <><div className="stats-card">
-        <div className="stat-stack" role="img" aria-label={`${completion.played} played, ${completion.notPlayed} not played`}>
+        <div className="stat-stack" role="img" aria-label={t('stats.playedNot', { played: String(completion.played), notPlayed: String(completion.notPlayed) })}>
           <span className="stat-bar-fill" style={{ width: barWidth(completion.played, total) + '%' }} />
         </div>
         <div className="stat-bars" role="list">
-          <BarRow name="Played" count={plural(completion.played, 'game')} percent={total ? completion.played / total * 100 : 0} width={barWidth(completion.played, total)} />
-          <BarRow name="Not played" count={plural(completion.notPlayed, 'game')} percent={total ? completion.notPlayed / total * 100 : 0} width={barWidth(completion.notPlayed, total)} />
+          <BarRow name={t('stats.played')} count={t('common.games', { count: completion.played })} percent={total ? completion.played / total * 100 : 0} width={barWidth(completion.played, total)} />
+          <BarRow name={t('stats.notPlayed')} count={t('common.games', { count: completion.notPlayed })} percent={total ? completion.notPlayed / total * 100 : 0} width={barWidth(completion.notPlayed, total)} />
         </div>
-        <p className="stats-foot">Played: the game has play time (tracked, or reported by a store), a last-played date or a recorded session. Not played: everything else.</p>
+        <p className="stats-foot">{t('stats.completionFoot')}</p>
       </div>
       <div className="stats-card bk-years">
-        <h3>Completed games per year</h3>
-        {years.length === 0 && <p className="stats-foot">Nothing yet. Tick Finished on a game’s page and choose Completed.</p>}
+        <h3>{t('stats.completedPerYear')}</h3>
+        {years.length === 0 && <p className="stats-foot">{t('stats.nothingYet')}</p>}
         {years.map((item, index) => <details className="bk-year" key={item.year} open={index === 0}>
-          <summary>{item.year || 'Unknown date'}<span>{plural(item.games.length, 'completion')}</span></summary>
+          <summary>{item.year || t('game.unknownDate')}<span>{t('stats.completions', { count: item.games.length })}</span></summary>
           <span className="stat-bar-track" aria-hidden><span className="stat-bar-fill" style={{ width: barWidth(item.games.length, mostYear) + '%' }} /></span>
-          <ul>{item.games.map(game => <li key={game.id}><button onClick={() => onOpenGame(game.gameId)} title={'Open ' + game.title}>{game.title}</button><small>{[game.full ? '100%' : '', game.finishSeconds !== null ? formatTotal(game.finishSeconds) : '', game.date ? formatDay(game.date) : ''].filter(Boolean).join(' · ')}</small></li>)}</ul>
+          <ul>{item.games.map(game => <li key={game.id}><button onClick={() => onOpenGame(game.gameId)} title={t('stats.openTitle', { title: game.title })}>{game.title}</button><small>{[game.full ? '100%' : '', game.finishSeconds !== null ? formatTotal(game.finishSeconds) : '', game.date ? formatDay(game.date) : ''].filter(Boolean).join(' · ')}</small></li>)}</ul>
         </details>)}
       </div></>
     }
@@ -160,22 +165,22 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
     const most = Math.max(...library.map(entry => entry.count), 0)
     return <div className="stats-card">
       <div className="stat-bars" role="list">
-        {library.map(entry => <BarRow key={entry.name} name={entry.name} count={plural(entry.count, 'game')} percent={entry.percent} width={barWidth(entry.count, most)} />)}
+        {library.map(entry => <BarRow key={entry.name} name={entry.name} count={t('common.games', { count: entry.count })} percent={entry.percent} width={barWidth(entry.count, most)} />)}
       </div>
-      <p className="stats-foot">Each game is counted once, under the store or launcher shown on its card, even when it has several ways to play. The percentage is the share of the {plural(counts.all, 'game')} counted.</p>
+      <p className="stats-foot">{t('stats.libraryFoot', { games: t('common.games', { count: counts.all }) })}</p>
     </div>
   }
 
   return <div className="settings-view stats-view">
     <header className="settings-head" data-tauri-drag-region="deep">
-      <button className="back-button" onClick={onClose} aria-label="Back to the library" title="Back (Esc)"><ArrowLeft size={16} /></button>
+      <button className="back-button" onClick={onClose} aria-label={t('stats.backToLibrary')} title={t('stats.backEsc')}><ArrowLeft size={16} /></button>
       <span className="meta-spacer" />
-      <label className="stats-toggle" title="Hidden games are left out of every figure unless this is on"><input type="checkbox" checked={includeHidden} onChange={event => toggleHidden(event.target.checked)} />Include hidden games</label>
+      <label className="stats-toggle" title={t('stats.includeHiddenTitle')}><input type="checkbox" checked={includeHidden} onChange={event => toggleHidden(event.target.checked)} />{t('stats.includeHidden')}</label>
     </header>
     <div className="stats-body">
-      <h1>Statistics</h1>
-      <div className="stats-tabs" role="tablist" aria-label="Statistics sections">
-        {tabs.map((name, index) => <button key={name} id={'stats-tab-' + name} role="tab" aria-selected={tab === name} aria-controls="stats-panel" tabIndex={tab === name ? 0 : -1} className={tab === name ? 'active' : ''} onClick={() => setTab(name)} onKeyDown={event => moveTab(event, index)}>{name}</button>)}
+      <h1>{t('stats.statistics')}</h1>
+      <div className="stats-tabs" role="tablist" aria-label={t('stats.sections')}>
+        {tabs.map((name, index) => <button key={name} id={'stats-tab-' + name} role="tab" aria-selected={tab === name} aria-controls="stats-panel" tabIndex={tab === name ? 0 : -1} className={tab === name ? 'active' : ''} onClick={() => setTab(name)} onKeyDown={event => moveTab(event, index)}>{tabNames[name]}</button>)}
       </div>
       <div className="stats-panel" id="stats-panel" role="tabpanel" aria-labelledby={'stats-tab-' + tab} key={tab}>{body()}</div>
     </div>

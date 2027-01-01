@@ -1,5 +1,6 @@
 // Color rules for a chosen accent and background: text stays readable whatever is picked.
 
+import { t } from './i18n.ts'
 import type { AppBackground, ThemeTokens } from './types'
 
 export const MIN_CONTRAST = 4.5
@@ -9,14 +10,14 @@ export const OK_GREEN = '#75d18a'
 export const DIM_RANGE = { min: 65, max: 95, readable: 85 } as const
 
 export const accentPresets = [
-  { name: 'Green', color: '#75d18a' },
-  { name: 'Teal', color: '#4fd1c5' },
-  { name: 'Blue', color: '#6cb6ff' },
-  { name: 'Violet', color: '#b79cff' },
-  { name: 'Pink', color: '#f48fb1' },
-  { name: 'Coral', color: '#ff8a75' },
-  { name: 'Orange', color: '#f5a35c' },
-  { name: 'Yellow', color: '#e8c95a' }
+  { get name() { return t('settings.accentGreen') }, color: '#75d18a' },
+  { get name() { return t('settings.accentTeal') }, color: '#4fd1c5' },
+  { get name() { return t('settings.accentBlue') }, color: '#6cb6ff' },
+  { get name() { return t('settings.accentViolet') }, color: '#b79cff' },
+  { get name() { return t('settings.accentPink') }, color: '#f48fb1' },
+  { get name() { return t('settings.accentCoral') }, color: '#ff8a75' },
+  { get name() { return t('settings.accentOrange') }, color: '#f5a35c' },
+  { get name() { return t('settings.accentYellow') }, color: '#e8c95a' }
 ] as const
 
 type Rgb = [number, number, number]
@@ -89,7 +90,7 @@ export function appearanceColors(theme: ThemeTokens, accentColor: string, backgr
   if (background.kind === 'solid') backdrop = first.color
   if (background.kind === 'gradient') backdrop = `linear-gradient(${background.angle}deg,${first.color},${second.color})`
   if (background.kind === 'image' && wallpaper) {
-    const shade = `color-mix(in srgb,${theme.bg} ${background.dim}%,transparent)`
+    const shade = `color-mix(in srgb,${theme.bg} ${background.dim}%,transparent)` // i18n-same
     backdrop = `linear-gradient(${shade},${shade}),url("${wallpaper.replace(/["\\\r\n]/g, '')}") center/cover no-repeat ${theme.bg}`
   }
   return {

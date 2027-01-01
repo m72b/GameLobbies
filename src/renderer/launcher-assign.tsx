@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, Link2, X } from 'lucide-react'
 import { Fold } from './fold'
 import { LauncherIcon } from './launcher-icon'
+import { T } from './language'
 import { assignTargetLabel, isLabelOnly, linkedMessage, playsWithText } from '../shared/launchers'
+import { t } from '../shared/i18n'
 import type { AssignmentOption, CustomLauncher, Game } from '../shared/types'
 
 function useAssignments(game: Game, launchers: CustomLauncher[], libraryVersion = 0): AssignmentOption[] | null {
@@ -36,21 +38,21 @@ export function LauncherBlock({ game, launchers, libraryVersion, onOpenLink, onU
 
   const remove = async (launcherId: string) => {
     setBusy(true); setError('')
-    try { await onUnassign(launcherId) } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong') } finally { setBusy(false) }
+    try { await onUnassign(launcherId) } catch (e) { setError(e instanceof Error ? e.message : t('folders.somethingWrong')) } finally { setBusy(false) }
   }
 
   if (launchers.length === 0) return null
-  return <Fold side name="launchers" className="gp-launchers" title="Launchers" summary={listed.map(option => byId.get(option.launcherId)!.name).join(', ') || 'None'}>
-    {listed.length === 0 && <div className="muted-text">Not in any custom launcher</div>}
+  return <Fold side name="launchers" className="gp-launchers" title={t('folders.launchers')} summary={listed.map(option => byId.get(option.launcherId)!.name).join(', ') || t('common.none')}>
+    {listed.length === 0 && <div className="muted-text">{t('folders.notInAnyLauncher')}</div>}
     {listed.map(option => {
       const launcher = byId.get(option.launcherId)!
       return <div className="gp-route-row" key={option.launcherId}>
         <span className="store-badge small"><LauncherIcon launcher={launcher} /></span>
-        <span className="route-name"><span className="route-label">{launcher.name}</span><small>{option.assigned ? (isLabelOnly(launcher) ? 'Listed here' : playsWithText(launcher)) : 'Added in the launcher'}</small></span>
-        {option.assigned && <button type="button" className="gp-launcher-remove" disabled={busy} title={'Unlink from ' + launcher.name} aria-label={'Unlink from ' + launcher.name} onClick={() => void remove(option.launcherId)}><X size={16} /></button>}
+        <span className="route-name"><span className="route-label">{launcher.name}</span><small>{option.assigned ? (isLabelOnly(launcher) ? t('folders.listedHere') : playsWithText(launcher)) : t('folders.addedInLauncher')}</small></span>
+        {option.assigned && <button type="button" className="gp-launcher-remove" disabled={busy} title={t('folders.unlinkFrom', { name: launcher.name })} aria-label={t('folders.unlinkFrom', { name: launcher.name })} onClick={() => void remove(option.launcherId)}><X size={16} /></button>}
       </div>
     })}
-    {canLink && <div className="gp-launcher-add"><button type="button" className="secondary-button" onClick={onOpenLink}><Link2 size={16} /> Link to launcher…</button></div>}
+    {canLink && <div className="gp-launcher-add"><button type="button" className="secondary-button" onClick={onOpenLink}><Link2 size={16} /> {t('folders.linkToLauncherButton')}</button></div>}
     {error && <div className="form-error" role="alert">{error}</div>}
   </Fold>
 }
@@ -71,7 +73,7 @@ export function LinkLauncherDialog({ game, launchers, onGames, onClose }: {
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true); setError('')
-    try { await work() } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong') } finally { setBusy(false) }
+    try { await work() } catch (e) { setError(e instanceof Error ? e.message : t('folders.somethingWrong')) } finally { setBusy(false) }
   }
   const linked = (launcher: CustomLauncher) => { setChoosing(null); setDone({ launcherId: launcher.id, message: linkedMessage(launcher) }) }
   const link = (launcher: CustomLauncher) => run(async () => {
@@ -91,24 +93,24 @@ export function LinkLauncherDialog({ game, launchers, onGames, onClose }: {
 
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <div className="modal link-modal link-launcher-modal" role="dialog" aria-modal="true" aria-labelledby="link-launcher-title">
-      <div className="modal-head"><h2 id="link-launcher-title">Link to launcher</h2><button type="button" aria-label="Close" disabled={busy} onClick={onClose}><X size={16} /></button></div>
-      <p>Choose the launcher that starts <b>{game.title}</b>. Its other ways to start stay under Play from.</p>
+      <div className="modal-head"><h2 id="link-launcher-title">{t('folders.linkToLauncher')}</h2><button type="button" aria-label={t('common.close')} disabled={busy} onClick={onClose}><X size={16} /></button></div>
+      <p><T id="folders.chooseLauncherFor" values={{ title: game.title }} tags={{ b: text => <b>{text}</b> }} /></p>
       {done && <div className="link-launcher-done" role="status">
         <Check size={16} /><span>{done.message}</span>
-        <button type="button" className="link-button" disabled={busy} onClick={() => void unlink(done.launcherId)}>Undo</button>
+        <button type="button" className="link-button" disabled={busy} onClick={() => void unlink(done.launcherId)}>{t('folders.undo')}</button>
       </div>}
       <div className="link-game-list link-launcher-list">
-        {options === null && <div className="empty-inline">Loading launchers…</div>}
-        {options !== null && shown.length === 0 && <div className="empty-inline">No custom launchers yet. Add one in Settings → Custom launchers.</div>}
+        {options === null && <div className="empty-inline">{t('folders.loadingLaunchers')}</div>}
+        {options !== null && shown.length === 0 && <div className="empty-inline">{t('folders.noLaunchersAddOne')}</div>}
         {shown.map(option => {
           const launcher = byId.get(option.launcherId)!
           const ownGame = option.listed && !option.assigned
           const blocked = !option.listed && !!option.problem
-          const status = option.assigned ? (isLabelOnly(launcher) ? 'Listed here' : playsWithText(launcher))
-            : ownGame ? 'Added in the launcher'
+          const status = option.assigned ? (isLabelOnly(launcher) ? t('folders.listedHere') : playsWithText(launcher))
+            : ownGame ? t('folders.addedInLauncher')
             : option.problem ? option.problem
-            : isLabelOnly(launcher) ? 'Lists the game here; it keeps starting the same way'
-            : option.targets[0] ? 'Gets ' + assignTargetLabel(option.targets[0], game.routes) : ''
+            : isLabelOnly(launcher) ? t('folders.listsGameHere')
+            : option.targets[0] ? t('folders.getsTarget', { target: assignTargetLabel(option.targets[0], game.routes) }) : ''
           const picking = choosing?.launcherId === option.launcherId ? choosing : null
           const style = { '--launcher-color': launcher.color } as React.CSSProperties
           return <div className={'link-launcher-row' + (blocked || ownGame ? ' disabled' : '') + (option.assigned ? ' linked' : '')} key={option.launcherId} style={style}>
@@ -116,23 +118,23 @@ export function LinkLauncherDialog({ game, launchers, onGames, onClose }: {
               <span className="link-launcher-icon"><LauncherIcon launcher={launcher} size={17} /></span>
               <span className="link-launcher-text"><b>{launcher.name}</b><small title={status}>{status}</small></span>
               {option.assigned
-                ? <><span className="link-launcher-state">Linked</span><button type="button" className="secondary-button" disabled={busy} onClick={() => void unlink(option.launcherId)}>Unlink</button></>
-                : !option.listed && !option.problem && <button type="button" className="primary-button" disabled={busy} aria-label={'Link ' + game.title + ' to ' + launcher.name} onClick={() => void link(launcher)}>Link</button>}
+                ? <><span className="link-launcher-state">{t('folders.linkedState')}</span><button type="button" className="secondary-button" disabled={busy} onClick={() => void unlink(option.launcherId)}>{t('folders.unlink')}</button></>
+                : !option.listed && !option.problem && <button type="button" className="primary-button" disabled={busy} aria-label={t('folders.linkGameTo', { title: game.title, name: launcher.name })} onClick={() => void link(launcher)}>{t('folders.link')}</button>}
             </div>
-            {!option.listed && !option.problem && option.targets.length > 1 && !picking && <button type="button" className="link-button link-launcher-choose" disabled={busy} onClick={() => setChoosing({ launcherId: option.launcherId, index: 0 })}>Choose which file…</button>}
+            {!option.listed && !option.problem && option.targets.length > 1 && !picking && <button type="button" className="link-button link-launcher-choose" disabled={busy} onClick={() => setChoosing({ launcherId: option.launcherId, index: 0 })}>{t('folders.chooseWhichFile')}</button>}
             {picking && <div className="link-launcher-pick">
-              <select aria-label={'What ' + launcher.name + ' gets'} value={picking.index} disabled={busy} onChange={event => setChoosing({ launcherId: option.launcherId, index: Number(event.target.value) })}>
+              <select aria-label={t('folders.whatLauncherGets', { name: launcher.name })} value={picking.index} disabled={busy} onChange={event => setChoosing({ launcherId: option.launcherId, index: Number(event.target.value) })}>
                 {option.targets.map((item, i) => <option key={item.kind + item.target} value={i} title={item.target}>{assignTargetLabel(item, game.routes)}</option>)}
               </select>
-              <button type="button" className="secondary-button" disabled={busy} onClick={() => void linkChosen(launcher, option, picking.index)}>Link with this</button>
-              <button type="button" className="link-button" disabled={busy} onClick={() => setChoosing(null)}>Cancel</button>
+              <button type="button" className="secondary-button" disabled={busy} onClick={() => void linkChosen(launcher, option, picking.index)}>{t('folders.linkWithThis')}</button>
+              <button type="button" className="link-button" disabled={busy} onClick={() => setChoosing(null)}>{t('common.cancel')}</button>
             </div>}
           </div>
         })}
       </div>
       {error && <div className="form-error" role="alert">{error}</div>}
-      <p className="link-launcher-note">Launch options for the launcher can be added afterwards with Launch options under Play from</p>
-      <div className="modal-actions"><button type="button" className="primary-button" disabled={busy} onClick={onClose}>Done</button></div>
+      <p className="link-launcher-note">{t('folders.launchOptionsNote')}</p>
+      <div className="modal-actions"><button type="button" className="primary-button" disabled={busy} onClick={onClose}>{t('common.done')}</button></div>
     </div>
   </div>
 }
@@ -162,21 +164,21 @@ export function LauncherWaitDialog({ wait, onClose, onStarted }: { wait: Waiting
       await window.lobby.library.continueLaunch(wait.game.id, wait.pendingId)
       onStarted()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not launch the game')
+      setError(e instanceof Error ? e.message : t('folders.couldNotLaunch'))
       setBusy(false)
     }
   }
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) cancel() }}>
     <div className="modal launcher-wait" role="dialog" aria-modal="true" aria-labelledby="launcher-wait-title">
-      <div className="modal-head"><h2 id="launcher-wait-title">Waiting for {wait.launcherName}</h2></div>
-      <p>Continue when it’s open and you’re signed in. GameLobbies then starts <b>{wait.game.title}</b> directly from its own file; {wait.launcherName} stays open.</p>
+      <div className="modal-head"><h2 id="launcher-wait-title">{t('folders.waitingFor', { name: wait.launcherName })}</h2></div>
+      <p><T id="folders.waitContinue" values={{ title: wait.game.title, name: wait.launcherName }} tags={{ b: text => <b>{text}</b> }} /></p>
       <div className={'launcher-wait-status' + (running ? ' ready' : '')} aria-live="polite">
-        <span className="gp-live-dot" />{expired ? 'This launch expired. Press Play again.' : running ? wait.launcherName + ' is running.' : 'Starting ' + wait.launcherName + '…'}
+        <span className="gp-live-dot" />{expired ? t('folders.launchExpired') : running ? t('folders.launcherRunning', { name: wait.launcherName }) : t('folders.startingLauncher', { name: wait.launcherName })}
       </div>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="modal-actions">
-        <button type="button" className="secondary-button" onClick={cancel} disabled={busy}>Cancel</button>
-        <button type="button" className="primary-button" onClick={() => void go()} disabled={busy || expired} autoFocus>Continue</button>
+        <button type="button" className="secondary-button" onClick={cancel} disabled={busy}>{t('common.cancel')}</button>
+        <button type="button" className="primary-button" onClick={() => void go()} disabled={busy || expired} autoFocus>{t('folders.continue')}</button>
       </div>
     </div>
   </div>

@@ -1,5 +1,6 @@
 // Pure helpers for the Statistics view. Run the tests with `npm run test:web`.
 import type { StatsTopGame } from './types'
+import { t } from './i18n.ts'
 
 export function formatPercent(value: number | undefined | null): string {
   if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return '0%'
@@ -27,15 +28,15 @@ export const defaultDirection = (key: TopSortKey): SortDirection => key === 'tit
 export function storeHint(sources: readonly string[]): string {
   const list = sources.filter(Boolean)
   if (!list.length) return ''
-  const names = list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]
-  return 'includes ' + names + ' playtime'
+  const names = list.length === 1 ? list[0] : t('stats.listAnd', { head: list.slice(0, -1).join(', '), last: list[list.length - 1] })
+  return t('stats.includesPlaytime', { names })
 }
 
 export function playtimeBreakdown(row: Pick<StatsTopGame, 'seconds' | 'trackedSeconds' | 'storeSeconds' | 'storeSource'>, format: (seconds: number) => string): string {
-  const parts = ['GameLobbies tracked: ' + format(row.trackedSeconds)]
+  const parts = [t('stats.tracked', { time: format(row.trackedSeconds) })]
   if (row.storeSeconds !== undefined) {
-    parts.push((row.storeSource ?? 'Store') + ' reports: ' + format(row.storeSeconds))
-    parts.push('Counted: ' + format(row.seconds) + ' (the larger of the two, never added)')
+    parts.push(t('stats.storeReports', { store: row.storeSource ?? t('stats.store'), time: format(row.storeSeconds) }))
+    parts.push(t('stats.counted', { time: format(row.seconds) }))
   }
   return parts.join('\n')
 }

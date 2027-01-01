@@ -5,6 +5,7 @@
 import type { Achievement, AchievementProvider, Screenshot } from './types'
 import type { GameMemory } from './notes-types'
 import type { Completion } from './backlog'
+import { dateLocale, t } from './i18n.ts'
 
 export const DAY_LIMIT = 5
 export const ACHIEVEMENT_LIMIT = 6
@@ -27,7 +28,7 @@ export function shotMoment(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): { at:
 export function shotCaption(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): string {
   const { at, taken } = shotMoment(shot)
   const date = new Date(at)
-  return (taken ? 'Taken ' : 'Added ') + date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return t(taken ? 'game.capTaken' : 'game.capAdded', { date: date.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }), time: date.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' }) })
 }
 
 export interface WrittenEntry { memory: GameMemory;  shot: Screenshot | null }
@@ -57,15 +58,15 @@ export function mergeAchievementSets(sets: AchievementSet[]): TimelineAchievemen
 const PROVIDER_NAMES: Record<AchievementProvider, string> = { steam: 'Steam', gog: 'GOG', retroachievements: 'RetroAchievements' }
 
 export function unlockLine(item: Pick<TimelineAchievement, 'provider' | 'otherAccount'>, time: string, named: boolean): string {
-  if (item.otherAccount) return 'Unlocked on another Steam account at ' + time
-  if (named && item.provider) return 'Unlocked on ' + PROVIDER_NAMES[item.provider] + ' at ' + time
-  return 'Achievement unlocked at ' + time
+  if (item.otherAccount) return t('game.unlockedOther', { time })
+  if (named && item.provider) return t('game.unlockedOn', { provider: PROVIDER_NAMES[item.provider], time })
+  return t('game.unlockedAt', { time })
 }
 
 export function unlockDetail(item: Pick<TimelineAchievement, 'points' | 'hardcore'>): string {
   const parts: string[] = []
-  if (typeof item.points === 'number' && item.points > 0) parts.push(item.points + (item.points === 1 ? ' point' : ' points'))
-  if (item.hardcore) parts.push('Hardcore')
+  if (typeof item.points === 'number' && item.points > 0) parts.push(t('game.points', { count: String(item.points) }))
+  if (item.hardcore) parts.push(t('game.hardcore'))
   return parts.join(' · ')
 }
 

@@ -5,6 +5,8 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import type { Collection, Game } from '../shared/types'
 import { collectionsOfGame, maxCollectionName, nameProblem, sameIds, toggleId } from '../shared/collections'
+import { t } from '../shared/i18n'
+import { T } from './language'
 import './collections.css'
 
 export function useCollections() {
@@ -28,7 +30,7 @@ export function useCollections() {
 }
 export type Collections = ReturnType<typeof useCollections>
 
-const messageOf = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong'
+const messageOf = (error: unknown) => error instanceof Error ? error.message : t('app.somethingWrong')
 
 function CreateRow({ collections, onCreated, autoFocus }: { collections: Collections; onCreated(created: Collection): void; autoFocus?: boolean }) {
   const [name, setName] = useState('')
@@ -50,8 +52,8 @@ function CreateRow({ collections, onCreated, autoFocus }: { collections: Collect
   }
   return <>
     <form className="coll-create" onSubmit={event => void submit(event)}>
-      <input value={name} onChange={event => { setName(event.target.value); setError('') }} placeholder="New collection name" aria-label="New collection name" maxLength={maxCollectionName * 2} autoFocus={autoFocus} spellCheck={false} />
-      <button className="secondary-button" disabled={busy || !name.trim()}><Plus size={16} /> Create</button>
+      <input value={name} onChange={event => { setName(event.target.value); setError('') }} placeholder={t('app.newCollectionName')} aria-label={t('app.newCollectionName')} maxLength={maxCollectionName * 2} autoFocus={autoFocus} spellCheck={false} />
+      <button className="secondary-button" disabled={busy || !name.trim()}><Plus size={16} /> {t('app.create')}</button>
     </form>
     {error && <div className="form-error" role="alert">{error}</div>}
   </>
@@ -67,28 +69,28 @@ export function CollectionsDialog({ game, collections, onClose, say }: { game: G
     setBusy(true); setError('')
     try {
       await collections.setForGame(game.id, picked)
-      say('Collections updated for ' + game.title)
+      say(t('app.collectionsUpdated', { title: game.title }))
       onClose()
     } catch (caught) { setError(messageOf(caught)); setBusy(false) }
   }
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="modal coll-modal" role="dialog" aria-modal="true" aria-label={game ? 'Add ' + game.title + ' to a collection' : 'New collection'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
-      <div className="modal-head"><h2>{game ? 'Add to collection' : 'New collection'}</h2><button type="button" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+    <div className="modal coll-modal" role="dialog" aria-modal="true" aria-label={game ? t('app.addToACollection', { title: game.title }) : t('app.newCollection')} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
+      <div className="modal-head"><h2>{game ? t('app.addToCollection') : t('app.newCollection')}</h2><button type="button" aria-label={t('common.close')} onClick={onClose}><X size={16} /></button></div>
       {game && <p className="muted-text coll-game">{game.title}</p>}
       {game && (collections.list.length > 0
-        ? <div className="coll-list" role="group" aria-label="Collections">
+        ? <div className="coll-list" role="group" aria-label={t('app.collections')}>
           {collections.list.map(item => <label className="coll-row" key={item.id}>
             <input type="checkbox" checked={picked.includes(item.id)} onChange={() => setPicked(current => toggleId(current, item.id))} />
             <span className="coll-name">{item.name}</span>
             <span className="coll-count">{item.gameIds.length}</span>
           </label>)}
         </div>
-        : <div className="empty-inline">No collections yet. Make the first one below.</div>)}
+        : <div className="empty-inline">{t('app.noCollectionsYet')}</div>)}
       <CreateRow collections={collections} autoFocus={!game || collections.list.length === 0} onCreated={created => { if (game) setPicked(current => current.includes(created.id) ? current : [...current, created.id]) }} />
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="modal-actions">
-        <button type="button" className="secondary-button" onClick={onClose}>{game ? 'Cancel' : 'Done'}</button>
-        {game && <button type="button" className="primary-button" disabled={busy || sameIds(picked, initial)} onClick={() => void save()}>Save</button>}
+        <button type="button" className="secondary-button" onClick={onClose}>{game ? t('common.cancel') : t('common.done')}</button>
+        {game && <button type="button" className="primary-button" disabled={busy || sameIds(picked, initial)} onClick={() => void save()}>{t('common.save')}</button>}
       </div>
     </div>
   </div>
@@ -96,11 +98,11 @@ export function CollectionsDialog({ game, collections, onClose, say }: { game: G
 
 export function GameCollections({ game, collections, onEdit }: { game: Game; collections: Collection[]; onEdit(): void }) {
   const mine = collectionsOfGame(collections, game.id)
-  return <div className="gp-side-block"><div className="detail-label">Collections</div>
+  return <div className="gp-side-block"><div className="detail-label">{t('app.collections')}</div>
     {mine.length > 0
-      ? <div className="chip-group compact coll-labels" aria-label="Collections of this game">{mine.map(item => <span className="chip static coll-label" key={item.id} title={item.name}>{item.name}</span>)}</div>
-      : <div className="muted-text">Not in a collection</div>}
-    <button className="secondary-button gp-folder" onClick={onEdit}><Pencil size={16} /> {mine.length > 0 ? 'Edit' : 'Add to collection…'}</button>
+      ? <div className="chip-group compact coll-labels" aria-label={t('app.collectionsOfGame')}>{mine.map(item => <span className="chip static coll-label" key={item.id} title={item.name}>{item.name}</span>)}</div>
+      : <div className="muted-text">{t('app.notInCollection')}</div>}
+    <button className="secondary-button gp-folder" onClick={onEdit}><Pencil size={16} /> {mine.length > 0 ? t('common.edit') : t('app.addToCollectionMenu')}</button>
   </div>
 }
 
@@ -115,29 +117,29 @@ export function CollectionsSettings({ collections, say }: { collections: Collect
     catch (caught) { setError(messageOf(caught)) }
   }
   const remove = async (item: Collection) => {
-    if (!window.confirm('Delete the collection “' + item.name + '”? The games stay in your library.')) return
-    try { await collections.remove(item.id); say('Deleted the collection ' + item.name) }
+    if (!window.confirm(t('app.deleteCollectionConfirm', { name: item.name }))) return
+    try { await collections.remove(item.id); say(t('app.collectionDeleted', { name: item.name })) }
     catch (caught) { say(messageOf(caught)) }
   }
   return <div className="settings-card">
-    <h3>Your collections</h3>
-    <p>Group games the way you like, for example “Co-op nights” or “Finish this year”. A game can be in several collections, and each one is listed in the side menu. Add a game from its menu or its game page: <b>Add to collection…</b></p>
-    {collections.list.length === 0 && <div className="empty-inline">You have no collections yet.</div>}
+    <h3>{t('app.yourCollections')}</h3>
+    <p><T id="app.collectionsHelp" tags={{ b: text => <b>{text}</b> }} /></p>
+    {collections.list.length === 0 && <div className="empty-inline">{t('app.noCollections')}</div>}
     {collections.list.map(item => <div className="coll-manage-row" key={item.id}>
       {editing?.id === item.id
         ? <form className="coll-edit" onSubmit={event => { event.preventDefault(); void rename() }}>
-          <input value={editing.name} autoFocus aria-label={'New name for ' + item.name} maxLength={maxCollectionName * 2} onChange={event => { setEditing({ id: item.id, name: event.target.value }); setError('') }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditing(null); setError('') } }} />
-          <button className="primary-button" disabled={!editing.name.trim()}>Save</button>
-          <button type="button" className="secondary-button" onClick={() => { setEditing(null); setError('') }}>Cancel</button>
+          <input value={editing.name} autoFocus aria-label={t('app.newNameFor', { name: item.name })} maxLength={maxCollectionName * 2} onChange={event => { setEditing({ id: item.id, name: event.target.value }); setError('') }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setEditing(null); setError('') } }} />
+          <button className="primary-button" disabled={!editing.name.trim()}>{t('common.save')}</button>
+          <button type="button" className="secondary-button" onClick={() => { setEditing(null); setError('') }}>{t('common.cancel')}</button>
         </form>
         : <>
-          <div className="coll-manage-main"><b title={item.name}>{item.name}</b><small>{item.gameIds.length} game{item.gameIds.length === 1 ? '' : 's'}</small></div>
-          <button className="icon-button" title="Rename" aria-label={'Rename ' + item.name} onClick={() => { setEditing({ id: item.id, name: item.name }); setError('') }}><Pencil size={16} /></button>
-          <button className="icon-button" title="Delete" aria-label={'Delete ' + item.name} onClick={() => void remove(item)}><Trash2 size={16} /></button>
+          <div className="coll-manage-main"><b title={item.name}>{item.name}</b><small>{t('common.games', { count: item.gameIds.length })}</small></div>
+          <button className="icon-button" title={t('app.rename')} aria-label={t('app.renameName', { name: item.name })} onClick={() => { setEditing({ id: item.id, name: item.name }); setError('') }}><Pencil size={16} /></button>
+          <button className="icon-button" title={t('common.delete')} aria-label={t('app.deleteName', { name: item.name })} onClick={() => void remove(item)}><Trash2 size={16} /></button>
         </>}
     </div>)}
     {error && <div className="form-error" role="alert">{error}</div>}
-    <h4 className="settings-subtitle">New collection</h4>
-    <CreateRow collections={collections} onCreated={created => say('Created the collection ' + created.name)} />
+    <h4 className="settings-subtitle">{t('app.newCollection')}</h4>
+    <CreateRow collections={collections} onCreated={created => say(t('app.collectionCreated', { name: created.name }))} />
   </div>
 }

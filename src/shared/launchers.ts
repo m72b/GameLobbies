@@ -1,5 +1,6 @@
 // Custom launcher constants and pure helpers shared by the renderer.
 
+import { t } from './i18n.ts'
 import type { AssignTarget, CustomLauncher, Game, GameRoute, LauncherStartMode, LauncherTargetKind, LibraryRoot, LocalScanSummary } from './types'
 
 
@@ -95,19 +96,17 @@ export function libraryRoots(roots: readonly LibraryRoot[]): LibraryRoot[] {
   return roots.filter(root => !root.launcherId)
 }
 
-const plural = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
-
 export function scanSummaryLines(summary: LocalScanSummary): Array<[string, string]> {
   const g = summary.games
   const errors = summary.roots.filter(root => !root.ok).length + g.failed
   return [
-    ['Games added', String(g.added)],
-    ['Routes added to existing games', String(g.routesAdded ?? 0)],
-    ['Emulators discovered', String(summary.emulators.added) + (summary.emulators.updated ? ' (' + summary.emulators.updated + ' updated)' : '')],
-    ['ROMs matched to an emulator', String(g.romsMatched ?? 0)],
-    ['Needs review', summary.review === 0 ? 'Nothing' : plural(summary.review, 'item')],
-    ['Skipped', plural(g.skipped, 'item')],
-    ['Errors', errors === 0 ? 'None' : plural(errors, 'error')]
+    [t('folders.sumGamesAdded'), String(g.added)],
+    [t('folders.sumRoutesAdded'), String(g.routesAdded ?? 0)],
+    [t('folders.sumEmulators'), summary.emulators.updated ? t('folders.sumEmulatorsUpdated', { added: String(summary.emulators.added), updated: String(summary.emulators.updated) }) : String(summary.emulators.added)],
+    [t('folders.sumRoms'), String(g.romsMatched ?? 0)],
+    [t('folders.sumNeedsReview'), summary.review === 0 ? t('folders.nothing') : t('folders.items', { count: summary.review })],
+    [t('folders.sumSkipped'), t('folders.items', { count: g.skipped })],
+    [t('folders.sumErrors'), errors === 0 ? t('common.none') : t('folders.errors', { count: errors })]
   ]
 }
 
@@ -125,17 +124,17 @@ export function displayStore(game: Pick<Game, 'store' | 'routes'>, launchers: re
 }
 
 export function identifierProblem(raw: string): string {
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) return 'No tabs, line breaks or other control characters.'
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) return t('folders.idNoControl')
   const id = raw.replace(/^ +| +$/g, '')
-  if (!id) return 'Enter the game’s identifier.'
-  if ([...id].length > MAX_IDENTIFIER_CHARS) return 'At most ' + MAX_IDENTIFIER_CHARS + ' characters.'
-  if (id.includes('\\') || id.includes('/')) return 'No “\\” or “/”. To use a file or folder, set the launcher to File or Folder.'
+  if (!id) return t('folders.idEnter')
+  if ([...id].length > MAX_IDENTIFIER_CHARS) return t('folders.idTooLong', { max: String(MAX_IDENTIFIER_CHARS) })
+  if (id.includes('\\') || id.includes('/')) return t('folders.idNoSlash')
   const bad = [...id].find(c => !/^[A-Za-z0-9 ._:@#()'+,!-]$/.test(c))
-  if (bad) return 'It can’t contain “' + bad + '”. Use letters, digits, spaces and . _ : @ # ( ) \' + , ! -'
-  if (id.startsWith('-')) return 'It can’t start with “-” (the launcher would read it as an option).'
-  if (id.startsWith('@')) return 'It can’t start with “@” (the launcher could read it as a file of more arguments).'
-  if (/^[A-Za-z]:/.test(id)) return 'It can’t start like a drive (“C:”): the launcher could read it as a file path.'
-  if (id.includes('..')) return 'It can’t contain “..”.'
+  if (bad) return t('folders.idBadChar', { char: bad })
+  if (id.startsWith('-')) return t('folders.idNoDash')
+  if (id.startsWith('@')) return t('folders.idNoAt')
+  if (/^[A-Za-z]:/.test(id)) return t('folders.idNoDrive')
+  if (id.includes('..')) return t('folders.idNoDots')
   return ''
 }
 
@@ -182,7 +181,7 @@ export function formatArgv(argv: readonly string[]): string {
 }
 
 export function kindLabel(kind: LauncherTargetKind): string {
-  return kind === 'file' ? 'File' : kind === 'folder' ? 'Folder' : 'Identifier'
+  return kind === 'file' ? t('folders.kindFile') : kind === 'folder' ? t('folders.kindFolder') : t('folders.kindIdentifier')
 }
 
 export function sampleTarget(kind: CustomLauncher['targetKind']): string {
@@ -205,21 +204,21 @@ export function assignedLauncherIds(game: Pick<Game, 'routes'>): string[] {
 export function assignTargetLabel(target: AssignTarget, routes: readonly Pick<GameRoute, 'store'>[]): string {
   const base = target.target.split(/[\\/]/).filter(Boolean).pop() ?? target.target
   const store = routes[target.routeIndex]?.store
-  if (target.kind === 'identifier') return 'Store id · ' + target.target + (store ? ' (' + store + ')' : '')
-  return (target.kind === 'file' ? 'File · ' : 'Folder · ') + base
+  if (target.kind === 'identifier') return store ? t('folders.storeIdStore', { target: target.target, store }) : t('folders.storeId', { target: target.target })
+  return t(target.kind === 'file' ? 'folders.fileTarget' : 'folders.folderTarget', { name: base })
 }
 
 export function linkedMessage(launcher: Pick<CustomLauncher, 'name' | 'executable'> & { startMode?: LauncherStartMode }): string {
   const name = launcher.name.length > 64 ? launcher.name.slice(0, 63) + '…' : launcher.name
   return isLabelOnly(launcher)
-    ? 'Listed under ' + name + '. It keeps starting the same way.'
+    ? t('folders.linkedListed', { name })
     : opensFirst(launcher)
-      ? 'Linked to ' + name + '. Play now opens ' + name + ' first, then starts the game from its own file.'
-      : 'Linked to ' + name + '. Play now starts it through ' + name + '.'
+      ? t('folders.linkedOpenFirst', { name })
+      : t('folders.linkedThrough', { name })
 }
 
 export function playsWithText(launcher: Pick<CustomLauncher, 'name' | 'executable'> & { startMode?: LauncherStartMode }): string {
-  return opensFirst(launcher) ? 'Opens ' + launcher.name + ' first' : 'Plays through ' + launcher.name
+  return t(opensFirst(launcher) ? 'folders.opensFirst' : 'folders.playsThrough', { name: launcher.name })
 }
 
 export function playLauncher(route: Pick<GameRoute, 'sourceId'> | undefined, launchers: readonly CustomLauncher[]): CustomLauncher | undefined {

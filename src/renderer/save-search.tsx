@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Search } from 'lucide-react'
 import type { SaveSearch } from '../shared/types'
 import { formatBytes } from '../shared/storage'
-import { countText, firstPicks, isLargeFolder, pickKey, pickedGames, searchDoneText, searchIntro } from '../shared/save-backups'
+import { t } from '../shared/i18n'
+import { firstPicks, isLargeFolder, pickKey, pickedGames, searchDoneText, searchIntro } from '../shared/save-backups'
 import { PathList } from './save-backups'
 
-const errorText = (error: unknown) => error instanceof Error && error.message ? error.message : 'Something went wrong'
+const errorText = (error: unknown) => error instanceof Error && error.message ? error.message : t('saves.wentWrong')
 const api = () => window.lobby.saveBackups
 
 export function SaveSearchCard({ blocked, automatic }: { blocked: string; automatic: boolean }) {
@@ -56,10 +57,10 @@ export function SaveSearchCard({ blocked, automatic }: { blocked: string; automa
       try {
         for (const id of item.candidateIds) await api().useCandidate(item.gameId, id)
         const outcome = await api().create(item.gameId)
-        if (outcome.warning) problems.push(item.title + ': ' + outcome.warning)
-        else if (outcome.created === 0) problems.push(item.title + ': the folder has no files to back up yet.')
+        if (outcome.warning) problems.push(t('saves.gameProblem', { title: item.title, problem: outcome.warning }))
+        else if (outcome.created === 0) problems.push(t('saves.folderNoFiles', { title: item.title }))
         if (outcome.created > 0) finished++
-      } catch (caught) { problems.push(item.title + ': ' + errorText(caught)) }
+      } catch (caught) { problems.push(t('saves.gameProblem', { title: item.title, problem: errorText(caught) })) }
     }
     lock.current = false
     setStep(null); setStopping(false); setFailed(problems); setDone(searchDoneText(finished, automatic))
@@ -67,42 +68,42 @@ export function SaveSearchCard({ blocked, automatic }: { blocked: string; automa
   }
 
   return <div className="settings-card sb-settings">
-    <h3>Find saves in your library</h3>
-    {!found && !error && <p className="muted-text" role="status">Looking for saves of every game in your library…</p>}
+    <h3>{t('saves.findTitle')}</h3>
+    {!found && !error && <p className="muted-text" role="status">{t('saves.findLooking')}</p>}
     {error && <div className="form-error" role="alert">{error}</div>}
     {done && <p role="status"><b>{done}</b></p>}
-    {failed.length > 0 && <ul className="sb-problems" aria-label="Games that need a look">{failed.map(text => <li key={text}>{text}</li>)}</ul>}
+    {failed.length > 0 && <ul className="sb-problems" aria-label={t('saves.needLook')}>{failed.map(text => <li key={text}>{text}</li>)}</ul>}
     {found && <p>{searchIntro(found)}</p>}
     {games.length > 0 && <>
       <div className="sb-selectbar">
-        <span className="muted-text" role="status">{countText(chosen.length, 'game')} selected</span>
+        <span className="muted-text" role="status">{t('saves.gamesSelected', { count: String(chosen.length) })}</span>
         <div className="sb-actions">
-          <button type="button" className="secondary-button sb-small" disabled={busy} onClick={() => setPicks(firstPicks(games))}>Select suggested</button>
-          <button type="button" className="secondary-button sb-small" disabled={busy || picks.size === 0} onClick={() => setPicks(new Set())}>Clear selection</button>
+          <button type="button" className="secondary-button sb-small" disabled={busy} onClick={() => setPicks(firstPicks(games))}>{t('saves.selectSuggested')}</button>
+          <button type="button" className="secondary-button sb-small" disabled={busy || picks.size === 0} onClick={() => setPicks(new Set())}>{t('saves.clearSelection')}</button>
         </div>
       </div>
-      <ul className="sb-found" tabIndex={0} aria-label="Games with saves on this PC">
+      <ul className="sb-found" tabIndex={0} aria-label={t('saves.gamesOnPc')}>
         {games.map(game => <li key={game.gameId}>
           <b>{game.title}</b>
-          {game.emulated && <small className="muted-text">Runs in an emulator, so check that this is the right folder.</small>}
-          {game.candidates.length > 1 && <small className="muted-text">More than one folder could be right. Tick the ones that are yours.</small>}
+          {game.emulated && <small className="muted-text">{t('saves.emulatorCheck')}</small>}
+          {game.candidates.length > 1 && <small className="muted-text">{t('saves.moreThanOne')}</small>}
           {game.candidates.map(item => {
             const key = pickKey(game.gameId, item.id)
             return <label key={key} className="sb-found-pick" title={item.note}>
-              <input type="checkbox" checked={picks.has(key)} disabled={busy || item.tooLarge} onChange={() => toggle(key)} aria-label={'Back up ' + game.title + ': ' + item.roots.map(root => root.path).join(', ')} />
+              <input type="checkbox" checked={picks.has(key)} disabled={busy || item.tooLarge} onChange={() => toggle(key)} aria-label={t('saves.backUpGamePaths', { title: game.title, paths: item.roots.map(root => root.path).join(', ') })} />
               <span><PathList roots={item.roots} />
-                <small className="muted-text">{item.tooLarge ? 'Too large to back up. Choose a smaller folder on the game\'s page.' : countText(item.files, 'file') + ' · ' + formatBytes(item.bytes) + (isLargeFolder(item) ? ' · Large, so it isn\'t ticked for you.' : '')}</small></span>
+                <small className="muted-text">{item.tooLarge ? t('saves.tooLargeGame') : t('saves.files', { count: String(item.files) }) + ' · ' + formatBytes(item.bytes) + (isLargeFolder(item) ? ' · ' + t('saves.largeNotTicked') : '')}</small></span>
             </label>
           })}
         </li>)}
       </ul>
     </>}
-    {step && <p className="muted-text" role="status"><LoaderCircle size={16} className="spin" /> Backing up {step.at} of {step.of}: {step.title}</p>}
+    {step && <p className="muted-text" role="status"><LoaderCircle size={16} className="spin" /> {t('saves.backingUpStep', { at: String(step.at), of: String(step.of), title: step.title })}</p>}
     {blocked && games.length > 0 && !busy && <p className="muted-text">{blocked}</p>}
     <div className="settings-actions">
-      {games.length > 0 && <button type="button" className="primary-button" disabled={busy || searching || !!blocked || chosen.length === 0} onClick={() => void backUp()}>{busy ? 'Backing up…' : 'Back up ' + countText(chosen.length, 'game')}</button>}
-      {busy && <button type="button" className="secondary-button" disabled={stopping} onClick={() => { stop.current = true; setStopping(true) }}>{stopping ? 'Stopping after this game…' : 'Stop'}</button>}
-      <button type="button" className="secondary-button" disabled={busy || searching} onClick={() => { setDone(''); setFailed([]); void search() }}><Search size={16} /> {searching ? 'Searching…' : 'Search again'}</button>
+      {games.length > 0 && <button type="button" className="primary-button" disabled={busy || searching || !!blocked || chosen.length === 0} onClick={() => void backUp()}>{busy ? t('saves.backingUp') : t('saves.backUpGames', { count: String(chosen.length) })}</button>}
+      {busy && <button type="button" className="secondary-button" disabled={stopping} onClick={() => { stop.current = true; setStopping(true) }}>{stopping ? t('saves.stopping') : t('saves.stop')}</button>}
+      <button type="button" className="secondary-button" disabled={busy || searching} onClick={() => { setDone(''); setFailed([]); void search() }}><Search size={16} /> {searching ? t('saves.searching') : t('saves.searchAgain')}</button>
     </div>
   </div>
 }
