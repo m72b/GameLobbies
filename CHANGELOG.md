@@ -4,7 +4,7 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.12.0] — 2027-01-01
 
 ### Changed
 - Messages that GameLobbies makes itself now appear in your language (Arabic, Spanish and French): errors, the status of scans, account sign-ins and syncs, save backups and restores, Backloggd, achievements, IGDB, SteamGridDB and Wikimedia, updates and themes. A message without a translation is shown in English, never as something else.
