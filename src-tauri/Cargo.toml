@@ -1,6 +1,6 @@
 [package]
 name = "game-lobby"
-version = "2.6.0"
+version = "2.6.1"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "A unified local game library and launcher"
