@@ -467,3 +467,72 @@ async fn a_page_shorter_than_asked_for_skips_nothing() {
     let out = fetch(&http, &local_base(&server)).await.unwrap();
     assert_eq!(out.games.len(), 51);
 }
+
+#[test]
+fn requests_stop_at_the_budget_and_resume_when_the_window_has_passed() {
+    let start = Instant::now();
+    let mut budget = Budget::default();
+    for n in 0..BUDGET {
+        assert!(budget.take(start + Duration::from_secs(n as u64)), "{n}");
+    }
+    assert!(!budget.take(start + Duration::from_secs(200)));
+    assert!(!budget.take(start + BUDGET_WINDOW - Duration::from_millis(1)));
+    assert!(budget.take(start + BUDGET_WINDOW));
+    assert!(
+        !budget.take(start + BUDGET_WINDOW),
+        "only one slot was free"
+    );
+    assert!(budget.take(start + BUDGET_WINDOW * 3));
+}
+
+#[test]
+fn a_playstation_game_merged_into_a_pc_game_is_not_added_again_and_stays_after_sign_out() {
+    let db = crate::db::Db::memory().unwrap();
+    let mut conn = db.lock();
+    let steam = crate::importers::single_route_game(
+        "steam:3".into(),
+        "Synthetic Saga".into(),
+        "Steam",
+        None,
+        crate::types::GameRoute {
+            source_id: "steam".into(),
+            store: "Steam".into(),
+            app_id: Some("3".into()),
+            launch_target: "steam://rungameid/3".into(),
+            installed: Some(true),
+            ..Default::default()
+        },
+    );
+    crate::db::upsert_imported_games(&mut conn, &[steam]).unwrap();
+    let list = || {
+        Ok(outcome(
+            &[
+                json!({"name": "Synthetic Saga", "conceptId": 800001, "titleId": "CUSA00001_00", "platform": "PS4", "isActive": true, "membership": "NONE"}),
+            ],
+            &[],
+            true,
+        ))
+    };
+    let store = crate::accounts::AccountStore::Playstation;
+    let sync = |conn: &mut rusqlite::Connection, now| {
+        crate::accounts::apply::apply_account(conn, store, &list(), now, None).unwrap()
+    };
+    sync(&mut conn, 1_000);
+    assert_eq!(crate::db::all_games(&conn).unwrap().len(), 2);
+    let ids = [
+        "steam:3".to_string(),
+        "playstation:concept-800001".to_string(),
+    ];
+    let defaults = crate::links::preview(&conn, &ids, None).unwrap().defaults;
+    crate::links::link(&mut conn, &ids, Some(&defaults)).unwrap();
+    sync(&mut conn, 2_000);
+    let games = crate::db::all_games(&conn).unwrap();
+    assert_eq!(games.len(), 1, "the merged game is not added again");
+    assert_eq!(games[0].routes.len(), 2);
+    assert_eq!(games[0].routes[0].store, "Steam");
+    crate::accounts::apply::undo_account(&mut conn, store).unwrap();
+    let games = crate::db::all_games(&conn).unwrap();
+    assert_eq!(games.len(), 1, "merging counts as customizing");
+    assert_eq!(games[0].routes[0].store, "Steam");
+    assert_eq!(games[0].routes[1].owned, None);
+}

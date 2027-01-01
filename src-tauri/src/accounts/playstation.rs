@@ -7,7 +7,9 @@ use super::apply::{FetchOutcome, OwnedGame};
 use super::http::{clean_name, FetchError, StoreHttp, MAX_GAMES, MAX_PAGES};
 use crate::launch::OWNED_ONLY_PREFIX;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use url::Url;
 
 pub const API_HOSTS: &[&str] = &["web.np.playstation.com"];
@@ -272,7 +274,40 @@ pub fn outcome(purchased: &[Value], played: &[Value], complete: bool) -> FetchOu
     }
 }
 
+// Sony publishes no limit. The PSNAWP library keeps to 300 requests in 15 minutes and warns that
+// heavy use can get an account banned, so GameLobbies stays at a third of that. The budget is shared
+// by every sync and sign-in check while the app runs.
+pub const BUDGET: usize = 100;
+pub const BUDGET_WINDOW: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Default)]
+struct Budget(VecDeque<Instant>);
+
+impl Budget {
+    fn take(&mut self, now: Instant) -> bool {
+        while self
+            .0
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= BUDGET_WINDOW)
+        {
+            self.0.pop_front();
+        }
+        if self.0.len() >= BUDGET {
+            return false;
+        }
+        self.0.push_back(now);
+        true
+    }
+}
+
+static SPENT: Mutex<Budget> = Mutex::new(Budget(VecDeque::new()));
+
 async fn get(http: &StoreHttp, url: Url) -> Result<Vec<u8>, FetchError> {
+    if API_HOSTS.contains(&url.host_str().unwrap_or_default())
+        && !super::lock(&SPENT).take(Instant::now())
+    {
+        return Err(FetchError::RateLimited);
+    }
     http.get_with(url, &[APOLLO_HEADER]).await
 }
 

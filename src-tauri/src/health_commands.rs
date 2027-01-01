@@ -50,6 +50,18 @@ pub async fn run_check(app: &AppHandle, search: bool) -> CmdResult<HealthSummary
     Ok(summary)
 }
 
+/// Looks for duplicate games after the library changed. A failure is only logged: the change itself
+/// is already saved.
+pub fn after_library_change(app: &AppHandle) {
+    let found = health::refresh_duplicates(&app.state::<AppState>().db.lock());
+    match found {
+        Ok(_) => {
+            let _ = app.emit("review:changed", ());
+        }
+        Err(e) => log::warn!("Duplicate games could not be checked: {e:#}"),
+    }
+}
+
 #[tauri::command]
 pub async fn health_check(app: AppHandle) -> CmdResult<HealthSummary> {
     run_check(&app, true).await

@@ -279,6 +279,7 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
     let total = db::game_count(&state.db.lock())?;
     state.tracker.library_changed();
     let _ = app.emit("library:changed", ());
+    crate::health_commands::after_library_change(app);
     Ok(LibraryStats {
         total,
         imported: Some(imported),

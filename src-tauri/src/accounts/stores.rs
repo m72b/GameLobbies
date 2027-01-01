@@ -229,6 +229,7 @@ pub async fn sync_store(
         log::info!("{} account: {}", store.name(), status.message);
         state.tracker.library_changed();
         let _ = app.emit("library:changed", ());
+        crate::health_commands::after_library_change(app);
         crate::covercache::spawn_pass(app, std::time::Duration::ZERO);
     } else {
         log::warn!("{} account: {}", store.name(), status.message);

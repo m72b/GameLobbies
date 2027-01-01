@@ -14,7 +14,7 @@ import { zoomIn, type ZoomOrigin } from './zoom'
 import { GenreBlock, IgdbAbout, IgdbPicker, IgdbRatings, useIgdb } from './igdb-details'
 import { ImageCredit, WikiPicker, useWikimedia } from './wiki-details'
 import { creditFor } from '../shared/about'
-import { argsSupport, argsText, isEmulatorRoute, routeLabel, routeTitle, withRouteName } from '../shared/routes'
+import { argsSupport, argsText, defaultRoute as defaultRouteOf, isEmulatorRoute, routeLabel, routeTitle, withRouteName } from '../shared/routes'
 import { launcherOfRoute, playLauncher } from '../shared/launchers'
 import { ShortcutControls } from './game-shortcuts'
 import { LauncherBlock } from './launcher-assign'
@@ -95,7 +95,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const now = useNow(!!running || sessions.some(session => !session.endedAt))
 
   const routesKey = game.routes.map(route => route.sourceId + '|' + route.launchTarget).join('\n')
-  const defaultRoute = useMemo(() => Math.max(0, game.routes.findIndex(route => route.installed)), [game.id, routesKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const defaultRoute = useMemo(() => defaultRouteOf(game.routes), [game.id, routesKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setMenuOpen(false); setCustomizing(false); setIgdbPicking(false); setWikiPicking(false) }, [game.id])
   useEffect(() => { setRouteIdx(defaultRoute); setTool(null) }, [game.id, routesKey, defaultRoute])
   const chosen = game.routes[routeIdx]

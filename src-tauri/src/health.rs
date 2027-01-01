@@ -13,11 +13,13 @@ use crate::roots::{self, LibraryRoot};
 use crate::tracker::is_within;
 use crate::types::{Game, GameRoute};
 use anyhow::{anyhow, bail, Result};
+use regex::Regex;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 pub const MISSING_FILE: &str = "missing-file";
@@ -349,19 +351,38 @@ fn relocated(
     route
 }
 
+// PlayStation account games count as "pc" here: a game owned on PlayStation and on a PC store is
+// something the user may want as one entry, unlike two ROMs of different systems.
 fn game_systems(game: &Game) -> BTreeSet<String> {
     game.routes
         .iter()
-        .map(|r| {
-            r.system.clone().unwrap_or_else(|| {
-                if r.source_id == "playstation-account" {
-                    "playstation".into()
-                } else {
-                    "pc".into()
-                }
-            })
-        })
+        .map(|r| r.system.clone().unwrap_or_else(|| "pc".into()))
         .collect()
+}
+
+static CONSOLE_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)[\s:\-\u{2013}\u{2014}]+(?:for\s+)?(?:ps[45]|playstation\s*[45])(?:\s*(?:&|\+|/|,|and)\s*(?:ps[45]|playstation\s*[45]))*(?:\s+(?:version|edition))?\s*$",
+    )
+    .unwrap()
+});
+
+// Sony often puts the console in the title ("ELDEN RING PS4 & PS5"); other stores never do.
+fn duplicate_title_key(game: &Game) -> String {
+    if !game
+        .routes
+        .iter()
+        .any(|r| r.source_id == "playstation-account")
+    {
+        return crate::catalog::title_key(&game.title);
+    }
+    let plain = crate::catalog::clean_title(&game.title.replace(['\u{2122}', '\u{ae}'], ""));
+    let short = CONSOLE_SUFFIX.replace(&plain, "");
+    crate::catalog::title_key(if short.trim().is_empty() {
+        &plain
+    } else {
+        &short
+    })
 }
 
 fn scan_covers(a: &Game, b: &Game) -> bool {
@@ -403,7 +424,7 @@ pub fn find_duplicate_games(games: &[Game]) -> Vec<DuplicatePair> {
     let mut app_ids: HashMap<String, BTreeSet<&str>> = HashMap::new();
     let mut files: HashMap<String, BTreeSet<&str>> = HashMap::new();
     for game in games {
-        let title = crate::catalog::title_key(&game.title);
+        let title = duplicate_title_key(game);
         if !title.is_empty() {
             titles.entry(title).or_default().insert(&game.id);
         }
@@ -526,6 +547,37 @@ fn item_key(conn: &Connection, id: &str) -> Option<String> {
         .ok()
 }
 
+fn record_duplicates(
+    conn: &Connection,
+    pairs: &[DuplicatePair],
+    by_id: &HashMap<&str, &Game>,
+) -> Result<HashSet<String>> {
+    let mut keys = HashSet::new();
+    for pair in pairs {
+        let (Some(a), Some(b)) = (by_id.get(pair.a.as_str()), by_id.get(pair.b.as_str())) else {
+            continue;
+        };
+        let key = pair.key();
+        let details = json!({
+            "reasons": pair.reasons,
+            "games": [game_summary(a), game_summary(b)],
+        });
+        review::upsert(conn, HEALTH_DUPLICATE, &key, None, &details)?;
+        keys.insert(key);
+    }
+    Ok(keys)
+}
+
+/// The duplicate-games part of [`refresh`] alone: no files are looked at, so it can run after
+/// every change to the library.
+pub fn refresh_duplicates(conn: &Connection) -> Result<usize> {
+    let games = db::all_games(conn)?;
+    let by_id: HashMap<&str, &Game> = games.iter().map(|g| (g.id.as_str(), g)).collect();
+    let keep = record_duplicates(conn, &find_duplicate_games(&games), &by_id)?;
+    review::prune(conn, None, &[HEALTH_DUPLICATE], &keep)?;
+    Ok(keep.len())
+}
+
 pub fn refresh(db: &Db, search: bool) -> Result<HealthSummary> {
     let (games, roots, previous) = {
         let conn = db.lock();
@@ -578,19 +630,9 @@ pub fn refresh(db: &Db, search: bool) -> Result<HealthSummary> {
         review::upsert(&conn, MISSING_FILE, &key, None, &details)?;
         keep.insert(key);
     }
-    for pair in &pairs {
-        let (Some(a), Some(b)) = (by_id.get(pair.a.as_str()), by_id.get(pair.b.as_str())) else {
-            continue;
-        };
-        let key = pair.key();
-        let details = json!({
-            "reasons": pair.reasons,
-            "games": [game_summary(a), game_summary(b)],
-        });
-        review::upsert(&conn, HEALTH_DUPLICATE, &key, None, &details)?;
-        keep.insert(key);
-        summary.duplicate_games += 1;
-    }
+    let pair_keys = record_duplicates(&conn, &pairs, &by_id)?;
+    summary.duplicate_games = pair_keys.len();
+    keep.extend(pair_keys);
     for game in &games {
         for (target, indexes) in find_duplicate_routes(game) {
             let key = format!("{DUPLICATE_ROUTE}:{}:{target}", game.id);

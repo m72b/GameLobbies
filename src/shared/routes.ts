@@ -30,6 +30,14 @@ export function routeTitle(route: GameRoute, allRoutes: GameRoute[] = [route], s
   return isEmulatorRoute(route) && systemName ? label + ' (' + systemName + ')' : label
 }
 
+export const isConsoleRoute = (route: Pick<GameRoute, 'launchTarget'>): boolean => route.launchTarget.startsWith('owned-only:playstation:')
+
+/** The route Play uses when none was chosen: an installed one, else one that can run on a PC. */
+export function defaultRoute(routes: readonly Pick<GameRoute, 'installed' | 'launchTarget'>[]): number {
+  const installed = routes.findIndex(route => route.installed)
+  return Math.max(0, installed >= 0 ? installed : routes.findIndex(route => !isConsoleRoute(route)))
+}
+
 export function isSteamGame(game: Pick<Game, 'routes'>): boolean {
   return game.routes.some(route => route.sourceId === 'steam' && /^\d{1,12}$/.test(route.appId ?? ''))
 }

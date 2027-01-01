@@ -506,6 +506,7 @@ pub async fn sync_now(app: &AppHandle) -> Result<Option<ImportStatus>> {
     if status.ok {
         log::info!("Steam owned games: {}", status.message);
         library_changed(app);
+        crate::health_commands::after_library_change(app);
         crate::covercache::spawn_pass(app, Duration::ZERO);
     } else {
         log::warn!("Steam owned games: {}", status.message);

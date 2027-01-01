@@ -295,9 +295,64 @@ fn duplicates_by_title_store_id_and_file_but_not_different_roms() {
         ),
     ];
     let pairs = find_duplicate_games(&pc_and_console);
-    assert_eq!(pairs.len(), 1, "{pairs:?}");
-    assert_eq!(pairs[0].a, "playstation:concept-1");
-    assert_eq!(pairs[0].b, "playstation:concept-2");
+    assert_eq!(pairs.len(), 3, "one pair for every two copies: {pairs:?}");
+
+    let named = |title: &str| {
+        let games = [
+            game(
+                "steam:4",
+                "Synthetic Saga 5",
+                vec![store_route("Steam", "4")],
+            ),
+            game("playstation:concept-4", title, vec![console("concept-4")]),
+        ];
+        find_duplicate_games(&games).len()
+    };
+    for title in [
+        "Synthetic Saga 5 PS4 & PS5",
+        "SYNTHETIC SAGA\u{2122} 5 PS4\u{2122} & PS5\u{2122}",
+        "Synthetic Saga 5 - PlayStation 5 Version",
+        "Synthetic Saga 5 (PlayStation\u{ae}5)",
+        "Synthetic Saga 5 for PS5",
+    ] {
+        assert_eq!(named(title), 1, "{title}");
+    }
+    for title in [
+        "Synthetic Saga",
+        "Synthetic Saga 4",
+        "PS5",
+        "Synthetic Saga 5 VR",
+    ] {
+        assert_eq!(named(title), 0, "{title}");
+    }
+}
+
+#[test]
+fn duplicates_are_refreshed_without_touching_other_items_or_decisions() {
+    let dir = TempDir::new("health-dupes-only");
+    let gone = dir.path().join("Gone").join("game.exe");
+    let db = Db::memory().unwrap();
+    save(
+        &db,
+        &[
+            game("steam:1", "Hades", vec![store_route("Steam", "1")]),
+            game("epic:1", "Hades", vec![store_route("Epic", "x")]),
+            game("steam:2", "Celeste", vec![store_route("Steam", "2")]),
+            game("epic:2", "Celeste", vec![store_route("Epic", "y")]),
+            game("local:1", "Lost", vec![pc(&gone)]),
+        ],
+    );
+    refresh(&db, false).unwrap();
+    assert_eq!(open_items(&db, MISSING_FILE).len(), 1);
+    let items = open_items(&db, HEALTH_DUPLICATE);
+    assert_eq!(items.len(), 2);
+    keep_separate(&db, &items[0].id).unwrap();
+    refresh_duplicates(&db.lock()).unwrap();
+    assert_eq!(open_items(&db, HEALTH_DUPLICATE).len(), 1);
+    merge_pair(&db, &items[1].id, None).unwrap();
+    refresh_duplicates(&db.lock()).unwrap();
+    assert!(open_items(&db, HEALTH_DUPLICATE).is_empty());
+    assert_eq!(open_items(&db, MISSING_FILE).len(), 1);
 }
 
 #[test]

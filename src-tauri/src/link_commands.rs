@@ -103,6 +103,10 @@ pub async fn library_link(
                 }
             }
         }
+        // Other pairs may still name the entries that were just linked away.
+        if let Err(e) = health::refresh_duplicates(&conn) {
+            log::warn!("Duplicate games could not be checked: {e:#}");
+        }
         db::all_games(&conn).map_err(err)?
     };
     covercache::clean_up(&state);

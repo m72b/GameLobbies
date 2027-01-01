@@ -36,7 +36,8 @@ import { estimateRowHeight, gridColumns, gridMetrics } from '../shared/density'
 import { gridKey, isRectVisible, rectOf, type Rect } from '../shared/motion'
 import { LinkReview } from './link-review'
 import { UnknownGameNotice } from './unknown-game-notice'
-import { routeRef } from '../shared/routes'
+import { defaultRoute, routeRef } from '../shared/routes'
+import { DuplicatesBanner, DuplicatesDialog, useDuplicates } from './duplicates'
 import { parseOrder, placeInOrder, sortByOrder } from '../shared/custom-order'
 import { useCardDrag } from './use-card-drag'
 import { SessionHistory } from './session-history'
@@ -106,6 +107,9 @@ export default function App() {
   const collections = useCollections()
   const reloadCollections = collections.reload
   const [collectionDialog, setCollectionDialog] = useState<{ game: Game | null } | null>(null)
+  const playedSeconds = useCallback((game: Game) => effectiveSeconds(game, storeTimes), [storeTimes])
+  const duplicates = useDuplicates(games, playedSeconds)
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   const [waiting, setWaiting] = useState<WaitingLaunch | null>(null)
   const [editingGame, setEditingGame] = useState<Game | null>(null)
   const [editTitle, setEditTitle] = useState('')
@@ -157,7 +161,7 @@ export default function App() {
     setToast(message)
     window.setTimeout(() => setToast(''), message.length > 60 ? 6000 : 2500)
   }
-  const launch = async (game: Game, route = 0) => {
+  const launch = async (game: Game, route = defaultRoute(game.routes)) => {
     try {
       const outcome = await window.lobby.library.launch(game.id, route)
       if (outcome?.status === 'waiting') {
@@ -788,6 +792,7 @@ export default function App() {
         <button type="button" className="primary-button" onClick={() => void openSetup()}>Set up</button>
         <button type="button" className="update-notice-close" title="Dismiss" aria-label="Dismiss the store accounts banner" onClick={() => void dismissSetupBanner()}><X size={16} /></button>
       </div>}
+      <DuplicatesBanner duplicates={duplicates} launchers={launchers} onReview={() => setDuplicatesOpen(true)} />
       <div className="library-meta">
         <label className="sort-control">Sort<select value={sortBy} onChange={event => setSortBy(event.target.value as SortBy)}><option value="title">Title</option><option value="lastPlayed">Last played</option><option value="playtime">Playtime</option><option value="library">Library</option><option value="custom">Custom</option></select></label>
         <span className="meta-spacer" />
@@ -884,6 +889,7 @@ export default function App() {
     </div></div>}
     {launcherLinkGame && <LinkLauncherDialog game={launcherLinkGame} launchers={launchers} onGames={setGames} onClose={() => setLauncherLinkId(null)} />}
     {linkReview && <LinkReview gameIds={linkReview} onClose={() => setLinkReview(null)} onLinked={linked} />}
+    {duplicatesOpen && <DuplicatesDialog duplicates={duplicates} launchers={launchers} seconds={playedSeconds} onGames={setGames} onClose={() => setDuplicatesOpen(false)} say={notice} />}
     {sgdbGame && <div className="modal-scrim"><div className="modal sgdb-modal" role="dialog" aria-label={'Find cover for ' + sgdbGame.title}>
       <div className="modal-head"><h2>{sgdbGame.title}</h2><button type="button" aria-label="Close" onClick={closeFindCover}><X size={16} /></button></div>
       {sgdbPages.state === 'loading' && <div className="empty-inline">Searching SteamGridDB…</div>}

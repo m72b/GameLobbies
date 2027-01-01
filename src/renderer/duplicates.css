@@ -1,0 +1,16 @@
+/* The dialog that lists games found more than once. */
+.dup-modal{width:min(560px,92vw);max-height:84vh;display:flex;flex-direction:column}
+.dup-modal>.muted-text{margin:-4px 0 12px;font-size:13px;line-height:1.5}
+.dup-list{list-style:none;margin:0;padding:0;overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dup-group{padding:16px 4px}
+.dup-group+.dup-group{border-top:1px solid var(--line)}
+.dup-title{display:block;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.dup-copies{list-style:none;margin:8px 0 12px;padding:0;display:grid;gap:4px}
+.modal .dup-row{display:flex;align-items:center;gap:12px;min-height:40px;margin:0;color:var(--text)}
+.modal label.dup-row{cursor:pointer}
+.dup-row input{flex:none;accent-color:var(--accent);width:16px;height:16px;margin:0}
+.dup-copy{min-width:0}
+.dup-source{display:block;font-size:13px;overflow-wrap:anywhere}
+.dup-copy small{display:block;margin-top:2px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.dup-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dup-actions button{margin:0;height:32px;font-size:13px}
