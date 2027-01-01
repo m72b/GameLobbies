@@ -92,6 +92,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "accentColor",
     "background",
     "backlogAutoPlaying",
+    "watchFolders",
 ];
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
 const EMULATOR_KEYS: &[&str] = &[
@@ -640,6 +641,7 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         "steamGridDbAutoFetch",
         "showOnlyInstalled",
         "backlogAutoPlaying",
+        "watchFolders",
         "steamGridDbAnimated",
         "steamGridDbNsfw",
         "steamGridDbHumor",

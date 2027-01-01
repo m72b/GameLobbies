@@ -2,7 +2,7 @@
 // Replaces the Electron preload script; the API shape is unchanged.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, SaveBackupNotice, SaveJob, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress } from '../shared/types'
+import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, SaveBackupNotice, SaveJob, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress, WatchStatus } from '../shared/types'
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -112,7 +112,9 @@ const api: LobbyAPI = {
     remove: (id, mode) => call('roots_remove', { id, mode: mode ?? null }),
     rescan: (id, options) => call('roots_rescan', { id: id ?? null, full: options?.full ?? false }),
     onProgress: callback => subscribe<LocalScanProgress>('library-scan:progress', callback),
-    onFinished: callback => subscribe<LocalScanSummary>('library-scan:finished', callback)
+    onFinished: callback => subscribe<LocalScanSummary>('library-scan:finished', callback),
+    watchStatus: () => call('roots_watch_status'),
+    onWatchChanged: callback => subscribe<WatchStatus>('rom-watch:changed', callback)
   },
   review: {
     list: includeResolved => call('review_list', { includeResolved: includeResolved ?? false }),

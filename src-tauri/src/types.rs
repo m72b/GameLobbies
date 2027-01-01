@@ -273,6 +273,8 @@ pub struct Settings {
     pub background: AppBackground,
     #[serde(default = "default_true")]
     pub backlog_auto_playing: bool,
+    #[serde(default = "default_true")]
+    pub watch_folders: bool,
 }
 
 pub const BACKGROUND_KINDS: &[&str] = &["theme", "solid", "gradient", "image"];
@@ -356,6 +358,7 @@ impl Default for Settings {
             accent_color: default_accent_color(),
             background: AppBackground::default(),
             backlog_auto_playing: true,
+            watch_folders: true,
         }
     }
 }

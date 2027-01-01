@@ -450,12 +450,18 @@ pub async fn settings_save(
     settings: Value,
 ) -> CmdResult<Settings> {
     let mut patch = validation::settings_patch(&settings).map_err(err)?;
-    let saved = {
+    let (before, saved) = {
         let conn = state.db.lock();
+        let before = db::get_settings(&conn).map_err(err)?;
         crate::appearance::keep_wallpaper(&conn, &mut patch).map_err(err)?;
-        db::put_settings(&conn, patch).map_err(err)?
+        (before, db::put_settings(&conn, patch).map_err(err)?)
     };
-    scan::configure_schedule(&app, saved.scan_interval_hours);
+    if saved.scan_interval_hours != before.scan_interval_hours {
+        scan::configure_schedule(&app, saved.scan_interval_hours);
+    }
+    if saved.watch_folders != before.watch_folders {
+        crate::rom_watch::sync(&app);
+    }
     state.tracker.wake();
     Ok(notify_settings(&app, saved))
 }
@@ -616,8 +622,11 @@ pub async fn backup_import(
     if backup.launchers.is_some() {
         let _ = app.emit("launchers:changed", ());
     }
+    crate::rom_watch::sync(&app);
     if backup.settings.is_some() {
-        if let Ok(settings) = db::get_settings(&state.db.lock()) {
+        let imported = db::get_settings(&state.db.lock());
+        if let Ok(settings) = imported {
+            scan::configure_schedule(&app, settings.scan_interval_hours);
             notify_settings(&app, settings);
         }
     }

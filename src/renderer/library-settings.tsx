@@ -1,8 +1,9 @@
 // The library folders section of Settings: roots, scans and scan progress.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CatalogSystem, EmulatorCatalog, EmulatorProfile, IgnoredPath, LibraryRoot, LibraryRootKind, LocalScanProgress, LocalScanSummary } from '../shared/types'
+import type { CatalogSystem, EmulatorCatalog, EmulatorProfile, IgnoredPath, LibraryRoot, LibraryRootKind, LocalScanProgress, LocalScanSummary, Settings, WatchStatus } from '../shared/types'
 import { libraryRoots, scanSummaryLines } from '../shared/launchers'
+import { watchLabel } from '../shared/rom-watch'
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
 
@@ -62,7 +63,7 @@ export function ScanSummary({ summary, busy, notNow, onClose, onOpenReview, onFu
   </div>
 }
 
-function RootList({ title, kind, hint, roots, scanBusy, activeId, notNow, onChange, onRescan, onFullScan, onNotNow, onError }: { title: string; kind: LibraryRootKind; hint: string; roots: LibraryRoot[]; scanBusy: boolean; activeId: string | null; notNow: Set<string>; onChange(next: LibraryRoot[]): void; onRescan(id: string): void; onFullScan(id: string): void; onNotNow(id: string): void; onError(text: string): void }) {
+function RootList({ title, kind, hint, roots, watch, scanBusy, activeId, notNow, onChange, onRescan, onFullScan, onNotNow, onError }: { title: string; kind: LibraryRootKind; hint: string; roots: LibraryRoot[]; watch?: WatchStatus | null; scanBusy: boolean; activeId: string | null; notNow: Set<string>; onChange(next: LibraryRoot[]): void; onRescan(id: string): void; onFullScan(id: string): void; onNotNow(id: string): void; onError(text: string): void }) {
   const [path, setPath] = useState('')
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
@@ -95,6 +96,7 @@ function RootList({ title, kind, hint, roots, scanBusy, activeId, notNow, onChan
     {mine.length === 0 && <div className="empty-inline">No folders added yet</div>}
     {mine.map(root => {
       const result = root.lastResult
+      const watching = watchLabel(watch ?? null, root.id)
       const counts = result?.games ? result.games.added + ' added · ' + result.games.updated + ' updated · ' + result.games.removedOrUninstalled + ' removed' : result?.emulators ? result.emulators.added + ' added · ' + result.emulators.updated + ' updated · ' + result.emulators.unavailable + ' unavailable' : ''
       return <div className={'root-row' + (root.enabled ? '' : ' disabled')} key={root.id}>
         <div className="root-main">
@@ -107,6 +109,7 @@ function RootList({ title, kind, hint, roots, scanBusy, activeId, notNow, onChan
               ? <span>{counts}{result.unreadable > 0 ? ' · ' + result.unreadable + ' unreadable folder' + (result.unreadable === 1 ? '' : 's') : ''}{result.full ? ' · full scan' : ''}</span>
               : <span className="text-warn">Failed: {result.error || 'could not be read'}</span>)}
           </div>
+          {watching && <div className="root-meta"><span className={'status-pill ' + watching.tone}>{watching.label}</span>{watching.reason && <span className="muted-text">{watching.reason}</span>}</div>}
           {result?.ok && result.warning && <div className="inline-warning">{result.warning}</div>}
           {result?.ok && result.notice && !notNow.has(root.id) && root.enabled && <FullScanNotice notice={result.notice} busy={scanBusy} onFullScan={() => onFullScan(root.id)} onNotNow={() => onNotNow(root.id)} />}
         </div>
@@ -120,8 +123,14 @@ function RootList({ title, kind, hint, roots, scanBusy, activeId, notNow, onChan
   </div>
 }
 
-export function LibraryFoldersSection({ scan, onOpenReview, say }: { scan: LocalScan; onOpenReview(): void; say(text: string): void }) {
+export function LibraryFoldersSection({ scan, settings, onSave, onOpenReview, say }: { scan: LocalScan; settings?: Settings; onSave?(patch: Partial<Settings>): Promise<void>; onOpenReview(): void; say(text: string): void }) {
   const [roots, setRoots] = useState<LibraryRoot[]>([])
+  const [watch, setWatch] = useState<WatchStatus | null>(null)
+  useEffect(() => {
+    const off = window.lobby.roots.onWatchChanged(setWatch)
+    window.lobby.roots.watchStatus().then(setWatch).catch(() => undefined)
+    return off
+  }, [roots])
   const [loadError, setLoadError] = useState('')
   const [scanError, setScanError] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -147,9 +156,10 @@ export function LibraryFoldersSection({ scan, onOpenReview, say }: { scan: Local
       {loadError && <div className="form-error" role="alert">{loadError}</div>}
       {scanError && <div className="form-error" role="alert">{scanError}</div>}
       {scanning && <ScanProgress progress={progress} />}
+      {settings && onSave && <div className="toggle-row"><div><b>Watch game folders for changes</b><small>Games you copy into a game folder are added once the copy is done, and games you delete are removed. Folders on USB drives are checked when you connect them.</small></div><input type="checkbox" aria-label="Watch game folders for changes" checked={settings.watchFolders} onChange={event => void onSave({ watchFolders: event.target.checked })} /></div>}
       {scan.summary && !scanning && <ScanSummary summary={scan.summary} busy={scanning} notNow={notNow} onClose={scan.dismiss} onOpenReview={onOpenReview} onFullScan={id => void rescan(id, true)} onNotNow={hideNotice} />}
     </div>
-    <RootList title="Game folders" kind="games" hint="Folders with your ROMs and PC games, organised by system. You can also add a single system folder, such as “Sony Playstation 2” or “PC Game”." roots={roots} scanBusy={scanning} activeId={activeId} notNow={notNow} onChange={setRoots} onRescan={id => void rescan(id)} onFullScan={id => void rescan(id, true)} onNotNow={hideNotice} onError={say} />
+    <RootList title="Game folders" kind="games" hint="Folders with your ROMs and PC games, organised by system. You can also add a single system folder, such as “Sony Playstation 2” or “PC Game”." roots={roots} watch={watch} scanBusy={scanning} activeId={activeId} notNow={notNow} onChange={setRoots} onRescan={id => void rescan(id)} onFullScan={id => void rescan(id, true)} onNotNow={hideNotice} onError={say} />
     <RootList title="Emulator folders" kind="emulators" hint="Folders searched (up to 5 levels deep) for emulator executables such as RetroArch, Dolphin or PCSX2. An emulator’s own data folders are skipped." roots={roots} scanBusy={scanning} activeId={activeId} notNow={notNow} onChange={setRoots} onRescan={id => void rescan(id)} onFullScan={id => void rescan(id, true)} onNotNow={hideNotice} onError={say} />
   </>
 }

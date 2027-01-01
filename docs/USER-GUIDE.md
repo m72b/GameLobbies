@@ -184,6 +184,15 @@ Each ROM game uses the best matching enabled emulator, or the one you pick on it
 
 Rescans are safe. Titles, favorites, covers, playtime, and emulator choices are kept, and nothing is duplicated. Possible duplicates go to **Settings → Review**, where you can keep them separate, link them after reviewing what is combined, or dismiss them. Offline or unreadable folders never remove games. If a scan would remove more than half of a folder's games (and more than 20), it holds off and reports it. Unreadable subfolders and unsupported files are listed in the scan summary and in Review.
 
+**Watching game folders.** With **Watch game folders for changes** on (the default, in **Settings → Library folders**), you don't need to press **Rescan** after copying games. A game you copy into a game folder is added about 10 seconds after the copy ends, with its cover, and a game you delete is removed about a minute later. Each game folder shows what it is doing:
+
+- **Watching**: changes are noticed as they happen.
+- **Waiting for a copy to finish**: a file is still being copied or downloaded. It is added only when no program is writing to it any more. A file that a program keeps open (some download programs do this while they share the file) is added by the next **Rescan**.
+- **Waiting until your game ends**: nothing is scanned while you play, so your game isn't slowed down.
+- **Not watched**, with the reason: for example the folder is turned off, can't be found, is on a network drive, or has not been scanned yet (press **Rescan** once to start watching it).
+
+Folders on USB sticks and other removable drives are not watched all the time, because that would stop Windows from ejecting the drive. They are checked when GameLobbies starts and each time the drive is connected. Watching follows the same safety rules as **Rescan**: an unplugged drive, a renamed or moved folder, or a busy disk never marks games as missing. The games folders of custom launchers are watched too; emulator folders are not. A very large folder may still need **Scan everything** once, as the scan summary says.
+
 Folder rules: use full local paths only. System and program folders, network paths, and links (junctions) are refused. Folders of the same kind cannot overlap, and one folder cannot be both a game folder and an emulator folder. A game folder may contain the emulator folder (and the other way round): each scan skips the other. Emulator folders cannot be Downloads, Desktop, or Temp.
 
 ## Custom launchers

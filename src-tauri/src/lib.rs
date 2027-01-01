@@ -55,6 +55,7 @@ mod platform;
 mod redact;
 mod review;
 mod reviews;
+mod rom_watch;
 mod romhash;
 mod roots;
 mod save_archive;
@@ -253,6 +254,7 @@ pub fn run() {
             });
             scan::configure_schedule(app.handle(), hours);
             tracker::start(app.handle());
+            rom_watch::start(app.handle());
             backloggd::start(app.handle());
             save_backup_commands::start(app.handle());
             let mode = tray::init(
@@ -350,6 +352,7 @@ pub fn run() {
             local_commands::roots_set_enabled,
             local_commands::roots_remove,
             local_commands::roots_rescan,
+            rom_watch::roots_watch_status,
             local_commands::review_list,
             local_commands::review_resolve,
             local_commands::review_ignored,

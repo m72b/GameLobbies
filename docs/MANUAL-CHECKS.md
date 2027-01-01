@@ -2,6 +2,21 @@
 
 Checks that need a real desktop session and are not covered by `cargo test`.
 
+## Watching game folders
+
+Use a game folder that has been scanned once with **Rescan**.
+
+1. In **Settings → Library folders** the switch **Watch game folders for changes** is on and the game folder shows **Watching**.
+2. Copy a large ROM (several GB) into a system folder. While it copies the folder shows **Waiting for a copy to finish** and the game is not in the library. About 10 seconds after the copy ends the game appears, with a cover if one can be found.
+3. Download a ROM with a browser straight into the folder: it is added only after the download finishes.
+4. Copy 200 ROMs at once: they all appear, and the log (`<data folder>\logs\game-lobby.log`) shows only a few "Folder watch scanned" lines.
+5. Delete one ROM: it leaves the library about a minute later. Rename a system folder: nothing is marked missing before the rename shows up as the new folder.
+6. Start a game, copy a ROM, wait two minutes: nothing is added and the folder shows **Waiting until your game ends**. Close the game: the ROM appears within a minute.
+7. Put a game folder on a USB stick: it shows **Not watched** with the USB reason, and the stick can be ejected with **Safely Remove**. Unplug it: no games are marked missing. Add a ROM on another PC, plug the stick back in: the ROM appears within about 20 seconds.
+8. Press **Rescan** while a copy is being watched: the scan runs and does not say "already running".
+9. Turn the switch off: the states disappear, and copying a ROM adds nothing until the next **Rescan**. Turn it on again: folders show **Watching**.
+10. With nothing changing for 10 minutes, Task Manager shows GameLobbies at 0% CPU and a sleeping USB or second hard disk is not woken.
+
 ## Colors and background
 
 1. In **Settings → Appearance → Colors and background**, try each ready-made accent, then a very dark, a very light and a red custom one. Look at the library, a game page, Statistics, Achievements and Settings: links, buttons and the selected side menu row stay readable, and "OK" marks stay green.

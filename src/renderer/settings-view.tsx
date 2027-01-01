@@ -224,7 +224,7 @@ export function SettingsView({ settings, onSettings, collections, say, keys, acc
           <label className="setting-row">Scan interval<select value={settings.scanIntervalHours} onChange={event => void save({ scanIntervalHours: +event.target.value })}><option value={0}>Manual only</option><option value={6}>Every 6 hours</option><option value={12}>Every 12 hours</option><option value={24}>Daily</option></select></label>
         </>}
 
-        {section === 'Library folders' && <LibraryFoldersSection scan={localScan} onOpenReview={() => setSection('Review')} say={say} />}
+        {section === 'Library folders' && <LibraryFoldersSection scan={localScan} settings={settings} onSave={save} onOpenReview={() => setSection('Review')} say={say} />}
         {section === 'Emulators' && <EmulatorsSection scan={localScan} say={say} />}
         {section === 'Custom launchers' && <LaunchersSection scan={localScan} say={say} />}
         {section === 'Review' && <ReviewSection say={say} />}

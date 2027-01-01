@@ -4,6 +4,14 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Watch game folders for changes** in **Settings → Library folders**: a game you copy into a game folder is added once the copy is done, and a game you delete is removed a minute later. It is on by default and can be turned off with one switch.
+- Each game folder shows whether it is **Watching**, **Waiting for a copy to finish**, **Waiting until your game ends** or **Not watched**, with the reason.
+- A file that is still being copied or downloaded is never added, and nothing is marked missing when a drive is unplugged, a folder is moved or renamed, or Windows loses track of changes. Nothing is scanned while you play.
+- Folders on USB and other removable drives are not watched all the time, so Windows can still eject the drive. They are checked when GameLobbies starts and when the drive is connected. Network drives are not watched.
+
 ## [2.6.1] — 2027-01-01
 
 ### Added

@@ -71,6 +71,7 @@ pub const COMMANDS: &[&str] = &[
     "roots_set_enabled",
     "roots_remove",
     "roots_rescan",
+    "roots_watch_status",
     "review_list",
     "review_resolve",
     "review_ignored",

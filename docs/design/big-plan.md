@@ -1,6 +1,6 @@
 # GameLobbies: the big plan
 
-Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1), Part 1 (2.5.0), Part 2a (2.6.0) and the review kept on this PC (2.6.1). Checked against 2.3.0 (`219bf8d`).
+Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1), Part 1 (2.5.0), Part 2a (2.6.0), the review kept on this PC (2.6.1) and Part 5 (2.7.0). Checked against 2.3.0 (`219bf8d`).
 
 This is the one place for planned features. It replaces the separate plans for appearance, ROM
 folder watching, and console view.
@@ -626,6 +626,8 @@ Steps 2 and 3 can be built separately. Steps 4 to 6 depend on both. Each step is
 - With console view closed and no controller connected, nothing runs in the background for it.
 
 ## Part 5: Automatic ROM folder watching
+
+Built in 2.7.0.
 
 ### What you get
 

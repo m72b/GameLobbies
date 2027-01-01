@@ -33,7 +33,8 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   gridDensity: 'comfortable' | 'default' | 'compact'
   accentColor: string
   background: AppBackground
-  backlogAutoPlaying: boolean }
+  backlogAutoPlaying: boolean
+  watchFolders: boolean }
 export interface AppBackground { kind: 'theme' | 'solid' | 'gradient' | 'image'; color: string; color2: string; angle: number; image: string; dim: number }
 export interface Collection { id: string; name: string; createdAt: number; gameIds: string[] }
 export interface CollectionsAPI { list(): Promise<Collection[]>; create(name: string): Promise<Collection[]>; rename(id: string, name: string): Promise<Collection[]>; remove(id: string): Promise<Collection[]>; setForGame(gameId: string, collectionIds: string[]): Promise<Collection[]> }
@@ -68,7 +69,9 @@ export type ReviewItem = ReviewItemBase & (
 )
 export type ReviewResolution = { action: 'keep-separate' } | { action: 'ignore'; path: string } | { action: 'choose-exe'; executable: string } | { action: 'confirm-shortcut' } | { action: 'choose-emulator'; emulatorId: string } | { action: 'dismiss' }
 export interface AddedLocalGame { gameId: string; games: Game[] }
-export interface RootsAPI { list(): Promise<LibraryRoot[]>; add(kind: LibraryRootKind, path: string): Promise<LibraryRoot[]>; browse(kind: LibraryRootKind): Promise<string | null>; setEnabled(id: string, enabled: boolean): Promise<LibraryRoot[]>; remove(id: string, mode?: 'keep' | 'remove'): Promise<LibraryRoot[]>; rescan(id?: string, options?: { full?: boolean }): Promise<LocalScanSummary>; onProgress(callback: (progress: LocalScanProgress) => void): () => void; onFinished(callback: (summary: LocalScanSummary) => void): () => void }
+export interface FolderWatchStatus { rootId: string; state: 'watching' | 'copying' | 'game' | 'off'; reason?: string }
+export interface WatchStatus { enabled: boolean; folders: FolderWatchStatus[] }
+export interface RootsAPI { list(): Promise<LibraryRoot[]>; add(kind: LibraryRootKind, path: string): Promise<LibraryRoot[]>; browse(kind: LibraryRootKind): Promise<string | null>; setEnabled(id: string, enabled: boolean): Promise<LibraryRoot[]>; remove(id: string, mode?: 'keep' | 'remove'): Promise<LibraryRoot[]>; rescan(id?: string, options?: { full?: boolean }): Promise<LocalScanSummary>; onProgress(callback: (progress: LocalScanProgress) => void): () => void; onFinished(callback: (summary: LocalScanSummary) => void): () => void; watchStatus(): Promise<WatchStatus>; onWatchChanged(callback: (status: WatchStatus) => void): () => void }
 export type LauncherTargetKind = 'file' | 'folder' | 'identifier'
 export type LauncherStartMode = 'openFirst' | 'through'
 export interface CustomLauncher { id: string; name: string; iconKind: 'builtin' | 'image';  iconValue: string;  color: string; executable: string; argsTemplate: string; targetKind: LauncherTargetKind; targetKinds: LauncherTargetKind[];  workingDir?: string;  startMode?: LauncherStartMode; sortOrder: number; createdAt: number;  available: boolean }

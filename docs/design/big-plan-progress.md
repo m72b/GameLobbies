@@ -10,8 +10,8 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 | Accent picker and background (Part 1) | Medium | 2.5.0 | Done |
 | Statuses, Finished, completion history (Part 2a) | Medium | 2.6.0 | Done |
 | Review section on this PC (Part 2, step 8) | Small | 2.6.1 | Done |
-| ROM folder watching (Part 5) | Medium | 2.7.0 | In progress |
-| Languages (Part 3) | Large | 3.0.0 | Not started |
+| ROM folder watching (Part 5) | Medium | 2.7.0 | Done |
+| Languages (Part 3) | Large | 3.0.0 | In progress |
 | Console view and controller (Part 4) | Large | 4.0.0 | Not started |
 | Backloggd groundwork (Part 2b) | - | none | Not started |
 
@@ -43,6 +43,12 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
   called **Your review** and saves as you type, like Notes. The table `game_reviews` holds only the text; the
   columns for what is on Backloggd (and the spoiler mark) can be added with 2b.
 
+- **ROM watching (2.7.0):** uses Windows' own `ReadDirectoryChangesW` instead of the `notify` crate, so lost
+  changes and a removed folder are both reported. No dependency was added. It is on by default, because tests
+  prove that unfinished copies are not added and games are not wrongly marked missing.
+- **Rescan during a watch scan** waits for it instead of saying "already running".
+- **Saving settings** restarts the scan timer only when the scan interval itself changed.
+
 ## Independent reviews
 
 - **Wallpaper import (2.5.0):** three problems found and fixed: a slow import could be undone by a color
@@ -58,9 +64,18 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
   switching, and two older weaknesses of Notes (a failed save was not tried again, and two quick saves could finish
   in the wrong order).
 
+- **ROM watching (2.7.0):** six points found and fixed: during a copy longer than 3 minutes, one finished track of a
+  disc game could be added as its own game; save files were opened on every scan and could cause new scans; a watch
+  scan replaced the result of your last **Rescan**; an imported scan interval was not used until restart; a noisy
+  folder could cause scans again and again; and a sleeping USB disk could be woken. Tested with real files for
+  `.cue` games only; `.m3u`, `.gdi` and `.ccd` sets use the same rule but have no real-file test.
+  Known small gap: if Windows reports a moved file very late, a game with no data of your own can leave the library
+  for about a minute and then come back.
+
 ## Differences between the plan and the code
 
-- None found so far.
+- **Part 5:** the plan says a deleted game is "marked missing". The code removes a missing game completely when it
+  has none of your own data, and marks it only otherwise. That rule is older than the plan and was kept.
 
 ## Skipped
 
@@ -69,3 +84,5 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 - **2.5.0:** "Colors and background" in docs/MANUAL-CHECKS.md.
 - **2.6.0:** "Status and finish history" in the same file.
 - **2.6.1:** "Your review" in the same file.
+- **2.7.0:** "Watching game folders" in the same file. Most important: ejecting a USB drive, and that a sleeping
+  disk is not woken.
