@@ -84,6 +84,13 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 - **Part 5:** the plan says a deleted game is "marked missing". The code removes a missing game completely when it
   has none of your own data, and marks it only otherwise. That rule is older than the plan and was kept.
 
+## Your review of 2.8.0 (2027-01-01)
+
+- **Works:** colors and background, status and finish history, your review.
+- **Languages:** Arabic reads well enough; Spanish and French are not checked by a fluent speaker. All stay Beta.
+- **Folder watching:** not really tested yet, because few games are installed. It still needs a real check.
+- **New points:** in `big-plan.md` under "Next patch (2.8.1)" and "Next features".
+
 ## Versions and commits
 
 To release a version, use its last commit:

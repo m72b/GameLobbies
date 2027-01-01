@@ -32,6 +32,10 @@ folded game page) is already on GitHub, so the next version follows that.
 | 4 | Review section, saved on this PC (Part 2, step 8) | Small | One folded section on the game page | 2.6.1 |
 | 5 | ROM folder watching (Part 5) | Medium | Little to see, but new background work on the library | 2.7.0 |
 | 6 | Multiple languages, all screens (Part 3) | Medium | Every screen and right-to-left layout; backend messages are still to do | 2.8.0 |
+| Next | Small fixes from the 2.8.0 review | Small | Spacing, order and wording | 2.8.1 |
+| Next | Blocked games and PlayStation sync by hand | Medium | New data and a list in Settings | 2.9.0 |
+| Next | Colors for the in-app logo | Medium | New settings and a picture import | 2.10.0 |
+| Next | HowLongToBeat times entered by hand | Medium | New data, shown before IGDB | 2.11.0 |
 | 7 | Console view and controller (Part 4) | Large | A second full interface and a new way to control the app | 3.0.0 |
 | Later | Filling in Backloggd (Part 2b) | Medium | Changes what is sent to an outside site | Next middle number |
 | Later | Backloggd import (Part 2, step 10) | Small | One import window, no new data | Next last number |
@@ -47,6 +51,71 @@ used. If only part of a large feature is finished but it is useful, it counts as
 
 Already built, so not planned here: RetroAchievements (2.1.0), save backups (2.2.0), and grid density,
 collections and the theme repository (2.2.0).
+
+## Next patch (2.8.1)
+
+Small fixes from testing 2.8.0. Not built yet.
+
+- [ ] **Collections on the game page:** the collection name is a small label and the **Edit** button under it is much
+  larger, and the two touch. Scale them to match, with even space between them. Check it with no collection, one,
+  and several that wrap onto a second line, and in Arabic.
+- [ ] **Sign-in explanation in Settings → Accounts:** the long text about how each sign-in works takes up a lot of room
+  in the middle of the page. Move it to the very bottom, below all the store and Backloggd cards. Keep the whole
+  text, as it explains where passwords and sign-ins go. Check it in Arabic too.
+- [ ] **Updates card (Settings → About and updates):** the **Check for updates** button touches the line of the switch
+  below it. Scale and space the two evenly.
+- [ ] **Game page links:** move **View on IGDB**, **Wrong game? Search IGDB**, **Wrong item? Find on Wikidata** and the
+  data credits from under "Time to beat" to the very bottom of the page. The credits must stay visible.
+- [ ] **"Use these hours for all games" (finish panel):** unclear. Say what it does, for example "Always start with
+  Steam's hours", with a short line that it only picks the starting choice and changes no saved hours.
+- [ ] **Covers that can't be loaded (seen in the log, not reported):** about 33 covers give "not found" or "too large"
+  and are tried again four times after every start. Stop retrying these two errors, as they won't fix themselves.
+
+## Next features (from the 2.8.0 review)
+
+Planned, not built. Each gets its own version, before the console view (3.0.0).
+
+### PlayStation entries that come back (medium, 2.9.0)
+
+The PlayStation account also lists apps such as YouTube and music players. After you remove one, the next account
+sync adds it again. The list GameLobbies reads doesn't say which entries are apps, so it can't filter them for certain.
+
+- **Block on removal:** removing a game that came from a store or account asks: **Remove**, **Remove and block**, or
+  **Cancel**. A blocked game is not added again by any sync or scan. Remember it by the store's own id, not by name.
+- **Undo:** a **Blocked games** list in **Settings → Accounts**, with **Allow again** for each entry.
+- **PlayStation syncs only by hand:** library scans skip it. It syncs once right after signing in, and after that only
+  with **Sync now**. The account row says so and shows when it last synced.
+- Blocking works for all stores. Games from your own folders keep the existing **Ignored** list.
+- Data: one added table, included in library backups. A game that is linked to others is blocked only for the entry you
+  remove. Needs an independent review, as it changes what syncs add.
+- Done when: a blocked entry stays away after a sync, a scan, a restart and a restored backup; **Allow again** brings it
+  back at the next sync; a library scan doesn't contact PlayStation.
+
+### Colors for the in-app logo (medium, 2.10.0)
+
+With a purple accent, the green GameLobbies name clashes. This covers the name at the top of the side menu, the **GL**
+mark when the menu is collapsed, and the mark in the first-time setup. The app icon, tray icon and installer stay green.
+
+- New **Logo** row in **Settings → Appearance → Colors and background**: **Match accent** (default), **Original green**,
+  **Solid**, **Gradient** (two colors and a direction) and **Picture**.
+- With the normal green accent, **Match accent** looks exactly as today.
+- **Picture** fills the letters with your image. It is imported like the wallpaper: a fresh copy without hidden photo
+  details, and cleaned up when it is replaced.
+- Keep the letters readable: the same contrast rule as the accent, and a light outline or darkening for pictures.
+- One setting for the name and the mark, so they always match. **Reset** returns to **Match accent**.
+
+### Time to beat from HowLongToBeat, entered by hand (medium, 2.11.0)
+
+Decided on 2027-01-01: GameLobbies never reads HowLongToBeat by itself, because the site blocks automated reading.
+
+- **Search on HowLongToBeat** stays and opens the site in your browser, as today.
+- New **Enter times** button beside it: type **Main story**, **Main + extras** and **Completionist**. Each is optional,
+  and accepts hours such as 46, 46.5 or 46½.
+- Times you enter are shown first and marked **HowLongToBeat, entered by you**. Without them, IGDB's times are shown as
+  today. The two are never mixed in one row, so the source is always clear.
+- **Edit** and **Remove** bring IGDB's times back. The button is there even when IGDB has no times for the game.
+- Data: one added table, kept like notes when games are linked, unlinked or removed, and included in library backups.
+- Done when: nothing is ever requested from howlongtobeat.com by GameLobbies itself.
 
 ## Part 1: Accent picker and background
 
