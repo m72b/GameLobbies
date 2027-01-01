@@ -3,6 +3,9 @@
 // a Windows known folder, which is asked from Windows, so a moved Documents folder is followed.
 // Games that aren't in the catalog are looked up in the bundled community list (save_community.rs),
 // also by store number; those folders are always a choice, never used without the user's consent.
+// When no route of a game is listed by number, the community list is searched for its exact title.
+// Such a folder is offered only if it exists, says that it was matched by name, and belongs to no
+// single version (an empty route key). A route that runs in an emulator is never matched by name.
 // Steam's own per-game cloud folder (`userdata/<account>/<app id>/remote`) is offered as well, but
 // only as a choice: a PC can have several Steam accounts. `exact` is reserved for one catalog match
 // whose folders exist. `Guard` refuses drives, user and system folders and anything that contains
@@ -242,13 +245,23 @@ fn drop_nested(paths: &mut Vec<String>) {
     });
 }
 
-fn community_folders(route: &GameRoute, folders: &Folders, guard: &Guard) -> Vec<Suggestion> {
-    let Some((store, app_id)) = store_id(route) else {
-        return Vec::new();
-    };
+pub fn list_for<'a>(games: impl Iterator<Item = &'a Game> + Clone) -> community::List {
+    community::List::for_games(
+        games.clone().flat_map(|g| &g.routes).filter_map(store_id),
+        games.map(|g| g.title.as_str()),
+    )
+}
+
+fn community_folders(
+    entries: &[&community::Entry],
+    store: Option<&str>,
+    route: &GameRoute,
+    folders: &Folders,
+    guard: &Guard,
+) -> Vec<Suggestion> {
     let mut out: Vec<Suggestion> = Vec::new();
-    for entry in community::find(store, app_id) {
-        for found in entry_folders(&entry, store, route, folders, guard) {
+    for entry in entries {
+        for found in entry_folders(entry, store, route, folders, guard) {
             if !out.iter().any(|o| o.paths == found.paths) {
                 out.push(found);
             }
@@ -263,7 +276,7 @@ fn community_folders(route: &GameRoute, folders: &Folders, guard: &Guard) -> Vec
 
 fn entry_folders(
     entry: &community::Entry,
-    store: &str,
+    store: Option<&str>,
     route: &GameRoute,
     folders: &Folders,
     guard: &Guard,
@@ -275,7 +288,7 @@ fn entry_folders(
     let mut apart: Vec<String> = Vec::new();
     let mut expected = None;
     let mut truncated = false;
-    for template in entry.paths(store) {
+    for template in entry.paths_for(store) {
         let Some((variable, rest)) = template.split_once('/') else {
             continue;
         };
@@ -314,6 +327,9 @@ fn entry_folders(
         } else {
             "Source: PCGamingWiki, through the Ludusavi list. Check that this is where your saves are."
         }];
+        if store.is_none() {
+            parts.push("It was matched by the game's name, not by a store number.");
+        }
         if several {
             parts.push("There is more than one matching folder, for example one for each account.");
         }
@@ -369,8 +385,63 @@ fn entry_folders(
     out
 }
 
-pub fn detect(game: &Game, folders: &Folders, guard: &Guard) -> Vec<Candidate> {
+fn numbered_roots(paths: Vec<String>) -> Vec<StoredRoot> {
+    paths
+        .into_iter()
+        .enumerate()
+        .map(|(i, path)| StoredRoot {
+            id: format!("folder-{}", i + 1),
+            path,
+        })
+        .collect()
+}
+
+fn named_folders(
+    game: &Game,
+    list: &community::List,
+    folders: &Folders,
+    guard: &Guard,
+) -> Vec<Candidate> {
+    let entries = list.named(&game.title);
     let mut out: Vec<Candidate> = Vec::new();
+    for route in &game.routes {
+        let emulated =
+            route.source_id == crate::local::ROM_SOURCE || non_empty(&route.emulator_id).is_some();
+        if entries.is_empty() || emulated {
+            continue;
+        }
+        for found in community_folders(&entries, None, route, folders, guard) {
+            if found.confidence == Confidence::NotFound {
+                continue;
+            }
+            let roots = numbered_roots(found.paths);
+            let id = candidate_id("", &roots);
+            if out.iter().any(|c| c.id == id) {
+                continue;
+            }
+            out.push(Candidate {
+                id,
+                route_key: String::new(),
+                route_label: String::new(),
+                label: found.label,
+                confidence: found.confidence,
+                note: Some(found.note),
+                roots,
+                exclusions: found.exclusions,
+            });
+        }
+    }
+    out
+}
+
+pub fn detect(
+    game: &Game,
+    list: &community::List,
+    folders: &Folders,
+    guard: &Guard,
+) -> Vec<Candidate> {
+    let mut out: Vec<Candidate> = Vec::new();
+    let mut listed = false;
     for route in &game.routes {
         let Some((store, app_id)) = store_id(route) else {
             continue;
@@ -380,8 +451,8 @@ pub fn detect(game: &Game, folders: &Folders, guard: &Guard) -> Vec<Candidate> {
             continue;
         }
         let route_label = crate::links::route_display(route);
-        let mut add = |label: String, confidence, note, roots: Vec<StoredRoot>, exclusions| {
-            out.push(Candidate {
+        let make =
+            |label: String, confidence, note, roots: Vec<StoredRoot>, exclusions| Candidate {
                 id: candidate_id(&route_key, &roots),
                 route_key: route_key.clone(),
                 route_label: route_label.clone(),
@@ -390,9 +461,9 @@ pub fn detect(game: &Game, folders: &Folders, guard: &Guard) -> Vec<Candidate> {
                 note,
                 roots,
                 exclusions,
-            });
-        };
+            };
         if let Some(entry) = catalog_entry(route) {
+            listed = true;
             let expected: Vec<StoredRoot> = entry
                 .roots
                 .iter()
@@ -414,17 +485,17 @@ pub fn detect(game: &Game, folders: &Folders, guard: &Guard) -> Vec<Candidate> {
                 .collect();
             if existing.is_empty() {
                 if !expected.is_empty() {
-                    add(
+                    out.push(make(
                         entry.title.clone(),
                         Confidence::NotFound,
                         Some("This is where the game usually keeps its saves, but the folder doesn't exist yet. Play and save once, or choose another folder.".into()),
                         expected,
                         entry.exclusions.clone(),
-                    );
+                    ));
                 }
             } else {
                 let partial = existing.len() < entry.roots.len();
-                add(
+                out.push(make(
                     entry.title.clone(),
                     Confidence::Exact,
                     partial.then(|| {
@@ -433,34 +504,36 @@ pub fn detect(game: &Game, folders: &Folders, guard: &Guard) -> Vec<Candidate> {
                     }),
                     existing,
                     entry.exclusions.clone(),
-                );
+                ));
             }
         } else {
-            for found in community_folders(route, folders, guard) {
-                let roots = found
-                    .paths
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, path)| StoredRoot {
-                        id: format!("folder-{}", i + 1),
-                        path,
-                    })
-                    .collect();
-                add(
+            let entries = list.find(store, app_id);
+            listed |= !entries.is_empty();
+            for found in community_folders(&entries, Some(store), route, folders, guard) {
+                let roots = numbered_roots(found.paths);
+                out.push(make(
                     found.label,
                     found.confidence,
                     Some(found.note),
                     roots,
                     found.exclusions,
-                );
+                ));
             }
         }
         if store == "steam" {
+            let offered: Vec<String> = out
+                .iter()
+                .filter(|c| c.confidence != Confidence::NotFound)
+                .flat_map(|c| c.roots.iter().map(|r| key(&r.path)))
+                .collect();
             for path in steam_cloud_folders(folders, app_id) {
                 let Ok(path) = guard.check(&path) else {
                     continue;
                 };
-                add(
+                if offered.iter().any(|o| is_within(o, &key(&path))) {
+                    continue;
+                }
+                out.push(make(
                     "Steam Cloud folder".into(),
                     Confidence::Choose,
                     Some("Steam keeps this game's cloud files here, one folder per Steam account. Check that it is your account and holds your saves.".into()),
@@ -469,9 +542,12 @@ pub fn detect(game: &Game, folders: &Folders, guard: &Guard) -> Vec<Candidate> {
                         path,
                     }],
                     Vec::new(),
-                );
+                ));
             }
         }
+    }
+    if !listed {
+        out.extend(named_folders(game, list, folders, guard));
     }
     out
 }

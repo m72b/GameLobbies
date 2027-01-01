@@ -149,3 +149,14 @@
 .sb-notice-icon{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:8px;border:1px solid var(--line-strong);color:var(--accent)}
 .sb-notice.failed .sb-notice-icon{color:var(--danger)}
 .sb-notice.deferred .sb-notice-icon{color:var(--warn)}
+
+.sb-found{list-style:none;margin:8px 0;padding:0;max-height:480px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.sb-found:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sb-found>li{display:flex;flex-direction:column;gap:4px;padding:12px 16px;border-top:1px solid var(--line);min-width:0}
+.sb-found>li:first-child{border-top:0}
+.sb-found>li>b{font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.settings-card .sb-found-pick{display:flex;align-items:flex-start;gap:8px;margin:0;min-width:0}
+.settings-card .sb-found-pick input{flex:none;width:auto;margin:2px 0 0;accent-color:var(--accent)}
+.sb-found-pick>span{min-width:0}
+.settings-card .sb-found small{display:block;margin:4px 0 0;font-size:12px}
+.sb-settings .settings-actions .secondary-button,.settings-card .sb-selectbar .secondary-button{margin-top:0}

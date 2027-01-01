@@ -139,6 +139,7 @@ const api: LobbyAPI = {
   saveBackups: {
     get: gameId => call('save_backups_get', { gameId }),
     detect: gameId => call('save_backups_detect', { gameId }),
+    search: () => call('save_backups_search'),
     browseFolder: gameId => call('save_backups_browse_folder', { gameId }),
     useCandidate: (gameId, candidateId) => call('save_backups_use_candidate', { gameId, candidateId }),
     setMapping: (gameId, mapping) => call('save_backups_set_mapping', { gameId, mapping }),

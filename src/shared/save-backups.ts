@@ -1,7 +1,7 @@
 // Pure helpers for save backups: which state a game is in, the wording, what blocks an action, restore
 // gating, settings and folder validation, delete and notice text. Sizes are formatted by the caller
 // (formatBytes in storage.ts) so this file has no runtime imports. Run the tests with `npm run test:web`.
-import type { ImportOutcome, PickedSaveFolder, RestorePlan, SaveBackupNotice, SaveBackupOperation, SaveBackupOverview, SaveBackupPhase, SaveBackupReason, SaveBackupsView, SaveJob, SaveJobResult, SaveMapping, SaveMappingInput, SaveSnapshot } from './types'
+import type { ImportOutcome, PickedSaveFolder, RestorePlan, SaveBackupNotice, SaveBackupOperation, SaveBackupOverview, SaveBackupPhase, SaveBackupReason, SaveBackupsView, SaveFoundFolder, SaveJob, SaveJobResult, SaveMapping, SaveMappingInput, SaveSearch, SaveSearchGame, SaveSnapshot } from './types'
 
 export type SaveState = 'interrupted' | 'unavailable' | 'busy' | 'none' | 'disabled' | 'missing' | 'failed' | 'ready'
 export type SaveTone = 'ok' | 'busy' | 'warn' | 'error' | 'off'
@@ -77,6 +77,38 @@ export function backupSummary(count: number, bytes: number, format: Bytes): stri
 
 export const routeText = (item: { routeLabel?: string }) => item.routeLabel?.trim() || 'Any version'
 export const sourceText = (mapping: Pick<SaveMapping, 'source'>) => mapping.source === 'catalog' ? 'Found automatically' : 'Chosen by you'
+
+export const pickKey = (gameId: string, candidateId: string) => gameId + '|' + candidateId
+
+export const LARGE_FOLDER = 300 * 1024 * 1024
+export const isLargeFolder = (item: Pick<SaveFoundFolder, 'bytes' | 'tooLarge'>) => item.tooLarge || item.bytes > LARGE_FOLDER
+
+export function firstPicks(games: readonly SaveSearchGame[]): Set<string> {
+  const picks = new Set<string>()
+  for (const game of games) {
+    if (game.emulated) continue
+    const sure = game.candidates.filter(item => item.confidence === 'exact')
+    const likely = sure.length ? sure : game.candidates
+    if (likely.length === 1 && !isLargeFolder(likely[0])) picks.add(pickKey(game.gameId, likely[0].id))
+  }
+  return picks
+}
+
+export function pickedGames(games: readonly SaveSearchGame[], picks: ReadonlySet<string>): Array<{ gameId: string; title: string; candidateIds: string[] }> {
+  return games.map(game => ({ gameId: game.gameId, title: game.title, candidateIds: game.candidates.map(item => item.id).filter(id => picks.has(pickKey(game.gameId, id))) })).filter(game => game.candidateIds.length > 0)
+}
+
+export function searchIntro(found: SaveSearch): string {
+  if (found.checked === 0) return 'Your library has no games yet.'
+  const already = found.setUp > 0 ? ' ' + countText(found.setUp, 'game') + (found.setUp === 1 ? ' is' : ' are') + ' already set up.' : ''
+  if (found.games.length === 0) return 'No ' + (found.setUp > 0 ? 'other ' : '') + 'saves were found for the ' + countText(found.checked, 'game') + ' in your library.' + already + ' You can still choose a save folder yourself on the page of a game.'
+  return 'Found possible saves for ' + countText(found.games.length, 'game') + ' out of ' + found.checked + '.' + already + ' Check the folders, then back up the ones you want.'
+}
+
+export function searchDoneText(done: number, automatic: boolean): string {
+  if (done === 0) return 'No backup was made.'
+  return countText(done, 'game') + ' backed up.' + (automatic ? '' : ' To back up again whenever you finish playing, turn on Back up automatically below.')
+}
 
 export function newestFirst(snapshots: readonly SaveSnapshot[]): SaveSnapshot[] {
   return [...snapshots].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))

@@ -1,4 +1,4 @@
-// Settings cards for save backups: automatic backups, limits, the backup location and the games that have backups.
+// Settings cards for save backups: the library search (save-search.tsx), automatic backups, limits, the backup location and the games that have backups.
 // Number fields are committed on blur or Enter, never on each keystroke. This is separate from the library export.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -8,6 +8,7 @@ import { formatBytes } from '../shared/storage'
 import { KEEP_MAX, KEEP_MIN, budgetGbText, countText, jobText, overviewSummary, parseBudgetGb, parseKeep } from '../shared/save-backups'
 import { SAVE_LIST_LICENCE } from '../shared/save-list-licence'
 import { ConfirmDialog, SaveHistorySheet } from './save-backups'
+import { SaveSearchCard } from './save-search'
 import { formatDate } from './format'
 
 const errorText = (error: unknown) => error instanceof Error && error.message ? error.message : 'Something went wrong'
@@ -98,7 +99,10 @@ export function SaveBackupsSettings({ say }: { say(text: string): void }) {
   }
   const games = [...overview.games].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
 
+  const blocked = !overview.available ? "The backup location isn't available, so backups can't be made right now." : moving || job?.operation === 'move' ? 'Backups are being moved. Wait until that has finished.' : ''
+
   return <>
+    <SaveSearchCard automatic={settings.automatic} blocked={blocked} />
     <div className="settings-card sb-settings">
       <h3>Game save backups</h3>
       <p>Copies the save files of your games, so you can go back to an earlier save. This is separate from the library export above, which keeps only your list of games and settings, never save files.</p>
@@ -153,7 +157,7 @@ export function SaveBackupsSettings({ say }: { say(text: string): void }) {
     <div className="settings-card sb-settings">
       <h3>Games with backups</h3>
       {games.length === 0
-        ? <p className="muted-text">No backups yet. Open a game and set up its save folder to start.</p>
+        ? <p className="muted-text">No backups yet. Use Find saves in your library above, or open a game and choose its save folder.</p>
         : <ul className="sb-games">
           {games.map(game => <li key={game.gameId}>
             <div className="sb-game-main"><b>{game.title}</b>{!game.inLibrary && <span className="sb-tag warn">Not in your library</span>}

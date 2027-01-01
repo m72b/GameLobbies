@@ -42,24 +42,56 @@ fn every_bundled_entry_can_be_read_and_names_only_safe_segments() {
 }
 
 #[test]
-fn a_game_is_found_by_its_store_number_only() {
-    let stardew = find("steam", "413150");
+fn a_store_number_finds_only_its_own_game() {
+    let asked = [
+        ("steam", "413150"),
+        ("gog", "1453375253"),
+        ("gog", "413150"),
+        ("epic", "413150"),
+        ("steam", ""),
+        ("steam", "Stardew Valley"),
+        ("steam", "99999999999"),
+    ];
+    let list = List::for_games(asked.into_iter(), std::iter::empty());
+    let stardew = list.find("steam", "413150");
     assert_eq!(stardew[0].title, "Stardew Valley");
     assert_eq!(
         stardew[0].paths("steam").collect::<Vec<_>>(),
         ["<roamingAppData>/StardewValley/Saves"]
     );
-    assert_eq!(find("gog", "1453375253")[0].title, "Stardew Valley");
-    for (store, id) in [
-        ("gog", "413150"),
-        ("epic", "413150"),
-        ("steam", ""),
-        ("steam", "Stardew Valley"),
-        ("steam", "\"t\""),
-        ("steam", "99999999999"),
-    ] {
-        assert!(find(store, id).is_empty(), "{store} {id}");
+    assert_eq!(list.find("gog", "1453375253")[0].title, "Stardew Valley");
+    for (store, id) in &asked[2..] {
+        assert!(list.find(store, id).is_empty(), "{store} {id}");
     }
+    assert_eq!(list.entries.len(), 1);
+}
+
+#[test]
+fn a_title_must_match_as_a_whole() {
+    let titles = [
+        "stardew valley\u{2122}",
+        "Alan Wake 2",
+        "Alan Wake II",
+        "Stardew",
+    ];
+    let list = List::for_games(std::iter::empty(), titles.into_iter());
+    assert_eq!(
+        list.named("STARDEW  Valley (GOG)")[0].title,
+        "Stardew Valley"
+    );
+    assert_eq!(list.named("Alan Wake II")[0].title, "Alan Wake II");
+    for title in ["Stardew", "Alan Wake 2", "Alan Wake", "", "(x)"] {
+        assert!(list.named(title).is_empty(), "{title}");
+    }
+    let same = |a, b| assert_eq!(name_key(a), name_key(b), "{a} / {b}");
+    same("Assassin\u{2019}s Creed\u{ae} II", "Assassin's Creed II");
+    same(
+        "Ratchet & Clank: Rift Apart",
+        "Ratchet and Clank - Rift Apart",
+    );
+    same("NieR:Automata", "NieR Automata");
+    assert_ne!(name_key("Portal"), name_key("Portal 2"));
+    assert_eq!(name_key("It"), None);
 }
 
 #[test]

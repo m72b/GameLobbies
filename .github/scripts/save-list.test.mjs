@@ -69,7 +69,7 @@ test('games are read with their numbers, store limits and registry mark', () => 
   const [quoted, two, ...rest] = parseManifest(manifest).map(entryOf)
   assert.deepEqual(quoted, { t: 'Quoted: Game', s: ['10', '11'], g: ['77', '78'], p: ['<install>/saves'], r: true })
   assert.deepEqual(two, { t: 'Two Stores', s: ['1'], g: ['2'], ps: ['<roamingAppData>/Two/steam'], pg: ['<roamingAppData>/Two/gog'] })
-  assert.deepEqual(rest, [null, null])
+  assert.deepEqual(rest, [{ t: 'No Number', p: ['<roamingAppData>/None'] }, null])
 })
 
 test('paths become a known base with checked segments', () => {
@@ -134,7 +134,7 @@ test('a main number wins over the same number listed as an extra', () => {
   assert.deepEqual([a.gog, b.gog, c.steam], [['1', '9'], ['2', '9'], ['9']])
 })
 
-test('the second list only adds games the first one lacks', () => {
+test('the second list only adds numbered games the first one lacks', () => {
   const game = (title, id) => title + ':\n  files:\n    <winAppData>/' + title + '/Saves:\n      tags:\n        - save\n  steam:\n    id: ' + id + '\n'
   const { entries } = build(manifest, 'MIT License', '---\n' + game('Copy', 1) + game('Newcomer', 500) + game('Hocus', 358290), 'MIT License')
   assert.deepEqual(entries.filter(entry => entry.x).map(entry => entry.t), ['Newcomer'])
@@ -145,13 +145,14 @@ test('the bundled list is what the generator writes: valid, licensed and unique'
   const [head, ...entries] = gunzipSync(readFileSync(new URL('../../src-tauri/src/save_community.jsonl.gz', import.meta.url))).toString().trim().split('\n').map(line => JSON.parse(line))
   assert.match(head.licence, /^MIT License[\s\S]*Matthew T\. Kennerly/)
   assert.match(head.extraLicence, /^MIT License[\s\S]*BloodShed/)
-  assert.ok(entries.length > 9000 && entries.some(entry => entry.x))
+  assert.ok(entries.length > 9000 && entries.some(entry => entry.x) && entries.some(entry => entry.t === 'Alan Wake II' && !entry.s))
   for (const entry of entries) {
-    assert.ok(entry.t && (entry.s?.length || entry.g?.length) && (entry.p?.length || entry.ps?.length || entry.pg?.length), entry.t)
+    assert.ok(entry.t && (entry.p?.length || entry.ps?.length || entry.pg?.length), entry.t)
+    if (!entry.s && !entry.g) assert.ok(entry.p && !entry.ps && !entry.pg && !entry.x, entry.t)
     for (const id of [...entry.s ?? [], ...entry.g ?? []]) assert.match(id, /^\d+$/)
     for (const path of [...entry.p ?? [], ...entry.ps ?? [], ...entry.pg ?? []]) {
       assert.ok(BASES.includes(path.split('/')[0]) && !/[<>:"|?\\]/.test(path.slice(path.indexOf('/'))) && !path.split('/').includes('..'), path)
     }
   }
-  assert.equal(build(manifest, 'MIT License').text.split('\n').length, 4)
+  assert.equal(build(manifest, 'MIT License').text.split('\n').length, 5)
 })

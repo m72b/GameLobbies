@@ -46,13 +46,18 @@ impl Pc {
     }
 
     fn detect(&self, routes: Vec<GameRoute>) -> Vec<Candidate> {
+        self.detect_titled("Whatever", routes)
+    }
+
+    fn detect_titled(&self, title: &str, routes: Vec<GameRoute>) -> Vec<Candidate> {
         let game = Game {
             id: "g".into(),
-            title: "Whatever".into(),
+            title: title.into(),
             routes,
             ..Default::default()
         };
-        detect(&game, &self.folders, &self.guard)
+        let list = list_for(std::iter::once(&game));
+        detect(&game, &list, &self.folders, &self.guard)
     }
 }
 
@@ -115,7 +120,7 @@ fn a_known_game_is_found_in_a_moved_documents_folder() {
 }
 
 #[test]
-fn stores_are_kept_apart_and_titles_are_never_used() {
+fn stores_are_kept_apart() {
     let pc = pc();
     pc.dir("Roaming/StardewValley/Saves");
     let found = pc.detect(vec![
@@ -124,13 +129,43 @@ fn stores_are_kept_apart_and_titles_are_never_used() {
     ]);
     assert_eq!(found.len(), 2);
     assert_ne!(found[0].route_key, found[1].route_key);
-    let game = Game {
-        id: "g".into(),
-        title: "Stardew Valley".into(),
-        routes: vec![route("local", "x"), route("steam", "999999999")],
-        ..Default::default()
+}
+
+#[test]
+fn a_game_without_a_known_number_is_matched_by_its_exact_title() {
+    let pc = pc();
+    let own = || vec![route("local", "x"), route("launcher:1", "y")];
+    assert!(pc.detect_titled("Stardew Valley", own()).is_empty());
+    pc.dir("Roaming/StardewValley/Saves");
+    let found = pc.detect_titled("Stardew Valley", own());
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].confidence, Confidence::Choose);
+    assert_eq!(found[0].route_key, "");
+    assert!(found[0]
+        .note
+        .as_ref()
+        .unwrap()
+        .contains("matched by the game's name"));
+    assert_eq!(found, pc.detect_titled("Stardew Valley", own()));
+    assert!(pc.detect_titled("Stardew", own()).is_empty());
+    let emulated = GameRoute {
+        emulator_id: Some("e".into()),
+        ..route("local", "x")
     };
-    assert!(detect(&game, &pc.folders, &pc.guard).is_empty());
+    assert!(pc
+        .detect_titled("Stardew Valley", vec![route("rom", "x"), emulated])
+        .is_empty());
+    let epic = pc.detect_titled("Stardew Valley", vec![route("epic", "abc")]);
+    assert_eq!(epic.len(), 1);
+}
+
+#[test]
+fn a_known_number_wins_over_the_title() {
+    let pc = pc();
+    pc.dir("Roaming/StardewValley/Saves");
+    let found = pc.detect_titled("Stardew Valley", vec![route("steam", "22120")]);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].label.starts_with("Penumbra"));
 }
 
 #[test]
@@ -326,4 +361,14 @@ fn a_game_of_the_second_list_names_its_own_source() {
     assert_eq!(found[0].confidence, Confidence::Choose);
     let note = found[0].note.as_ref().unwrap();
     assert!(note.contains("BloodShed") && !note.contains("PCGamingWiki"));
+}
+
+#[test]
+fn a_cloud_folder_inside_an_offered_folder_is_not_offered_again() {
+    let pc = pc();
+    let own = pc.dir("Steam/userdata/111/108710/remote");
+    std::fs::write(own.join("save"), "x").unwrap();
+    let alone = pc.detect(vec![route("steam", "108710")]);
+    assert_eq!(alone.len(), 1, "{alone:?}");
+    assert!(alone[0].roots[0].path.ends_with(r"111\108710"));
 }

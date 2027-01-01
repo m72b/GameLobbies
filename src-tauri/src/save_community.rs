@@ -1,7 +1,9 @@
 // The community list of save locations: `save_community.jsonl.gz`, built by
 // .github/scripts/save-list.mjs from the Ludusavi manifest (MIT; its licence is the file's first
-// line, together with BloodShed's extra manifest (MIT)). It is bundled, never downloaded, and unpacked only for the moment of a lookup.
-// A game is found by its store number. Paths are templates: a known base, then plain segments, where
+// line, together with BloodShed's extra manifest (MIT)). It is bundled, never downloaded, and
+// unpacked once for each search: `List::for_games` keeps only the entries those games can match.
+// A game is found by its store number, or by its exact title (`name_key`: case, punctuation, "and",
+// "the" and anything in brackets don't count) when no number is known. Paths are templates: a known base, then plain segments, where
 // `*` stands for an account number or a changing name. A pattern or a single file means the folder
 // that holds it, because a save location is always a folder; a path ending in `/` only counts when it
 // is a folder itself. Links are never followed. Everything
@@ -10,6 +12,7 @@
 
 use crate::save_files as files;
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
@@ -58,6 +61,48 @@ impl Entry {
         };
         self.any.iter().chain(own).map(String::as_str)
     }
+
+    fn all_paths(&self) -> impl Iterator<Item = &str> {
+        self.any
+            .iter()
+            .chain(&self.only_steam)
+            .chain(&self.only_gog)
+            .map(String::as_str)
+    }
+
+    pub fn paths_for(&self, store: Option<&str>) -> Vec<&str> {
+        match store {
+            Some(store) => self.paths(store).collect(),
+            None => self.all_paths().collect(),
+        }
+    }
+}
+
+pub fn name_key(title: &str) -> Option<String> {
+    let mut depth = 0usize;
+    let plain: String = title
+        .chars()
+        .filter_map(|c| match c {
+            '(' | '[' => {
+                depth += 1;
+                Some(' ')
+            }
+            ')' | ']' => {
+                depth = depth.saturating_sub(1);
+                Some(' ')
+            }
+            _ if depth > 0 => None,
+            '\'' | '\u{2019}' | '\u{2122}' | '\u{ae}' | '\u{a9}' => None,
+            c if c.is_alphanumeric() => Some(c),
+            _ => Some(' '),
+        })
+        .collect::<String>()
+        .to_lowercase();
+    let key: String = plain
+        .split_whitespace()
+        .filter(|word| !matches!(*word, "and" | "the"))
+        .collect();
+    (key.chars().count() >= 3).then_some(key)
 }
 
 fn lines() -> impl Iterator<Item = String> {
@@ -67,16 +112,52 @@ fn lines() -> impl Iterator<Item = String> {
         .skip(1)
 }
 
-pub fn find(store: &str, app_id: &str) -> Vec<Entry> {
-    if app_id.is_empty() || app_id.len() > 20 || !app_id.bytes().all(|b| b.is_ascii_digit()) {
-        return Vec::new();
+#[derive(Default)]
+pub struct List {
+    entries: Vec<(Option<String>, Entry)>,
+}
+
+impl List {
+    pub fn for_games<'s, 'n, 't>(
+        numbers: impl Iterator<Item = (&'s str, &'n str)>,
+        titles: impl Iterator<Item = &'t str>,
+    ) -> Self {
+        let numbers: HashSet<(&str, &str)> = numbers.collect();
+        let names: HashSet<String> = titles.filter_map(name_key).collect();
+        let entries = lines()
+            .filter_map(|line| serde_json::from_str::<Entry>(&line).ok())
+            .map(|entry| (name_key(&entry.title), entry))
+            .filter(|(name, entry)| {
+                name.as_ref().is_some_and(|n| names.contains(n))
+                    || ["steam", "gog"].iter().any(|store| {
+                        entry
+                            .ids(store)
+                            .iter()
+                            .any(|id| numbers.contains(&(*store, id.as_str())))
+                    })
+            })
+            .collect();
+        Self { entries }
     }
-    let quoted = format!("\"{app_id}\"");
-    lines()
-        .filter(|line| line.contains(&quoted))
-        .filter_map(|line| serde_json::from_str::<Entry>(&line).ok())
-        .filter(|entry| entry.ids(store).iter().any(|id| id == app_id))
-        .collect()
+
+    pub fn find(&self, store: &str, app_id: &str) -> Vec<&Entry> {
+        self.entries
+            .iter()
+            .map(|(_, entry)| entry)
+            .filter(|entry| entry.ids(store).iter().any(|id| id == app_id))
+            .collect()
+    }
+
+    pub fn named(&self, title: &str) -> Vec<&Entry> {
+        let Some(wanted) = name_key(title) else {
+            return Vec::new();
+        };
+        self.entries
+            .iter()
+            .filter(|(name, _)| name.as_ref() == Some(&wanted))
+            .map(|(_, entry)| entry)
+            .collect()
+    }
 }
 
 fn plain_kind(path: &Path) -> Option<bool> {
