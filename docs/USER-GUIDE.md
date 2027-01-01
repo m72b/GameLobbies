@@ -520,7 +520,7 @@ Times you enter replace IGDB's completely and are marked **HowLongToBeat, entere
 
 **Settings → Appearance → Language** offers **Follow Windows** (the default), **English**, **العربية**, **Español** and **Français**. It changes at once, without a restart. The first-time setup asks too.
 
-Arabic, Spanish and French are marked **Beta**: they are complete for the screens, but no native speaker has read them yet. A text that is missing is shown in English. Some messages are still always in English, such as most errors, Windows dialogs and the tray menu. Game titles, descriptions, store names, achievements, and your own notes, reviews and collections are never translated. Changing the language changes only what you see, never your library or backups.
+Arabic, Spanish and French are marked **Beta**: they are complete for the screens, but no native speaker has read them yet. A text that is missing is shown in English. The messages GameLobbies makes itself, such as errors, scan and sync results, the Windows dialogs that ask you to confirm a program, the tray menu and the text you share from a play session, follow the language too; the tray menu changes at once. Program paths, file names, game names and the text of a store or website stay as they are. The log and the diagnostics report are always in English. Game titles, descriptions, store names, achievements, and your own notes, reviews and collections are never translated. Changing the language changes only what you see, never your library or backups.
 
 ## Themes
 

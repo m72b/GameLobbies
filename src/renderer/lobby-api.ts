@@ -2,20 +2,22 @@
 // Replaces the Electron preload script; the API shape is unchanged.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { translateFields } from '../shared/message-fields'
+import { translateMessage } from '../shared/messages'
 import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, SaveBackupNotice, SaveJob, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress, WatchStatus } from '../shared/types'
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
-    return await invoke<T>(command, args)
+    return translateFields(await invoke<T>(command, args))
   } catch (error) {
-    throw error instanceof Error ? error : new Error(String(error))
+    throw error instanceof Error ? error : new Error(translateMessage(String(error)))
   }
 }
 
 function subscribe<T>(event: string, callback: (payload: T) => void): () => void {
   let disposed = false
   let unlisten: (() => void) | undefined
-  void listen<T>(event, message => callback(message.payload)).then(off => {
+  void listen<T>(event, message => callback(translateFields(message.payload))).then(off => {
     if (disposed) off()
     else unlisten = off
   })

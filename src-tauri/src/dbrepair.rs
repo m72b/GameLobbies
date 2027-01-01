@@ -808,51 +808,52 @@ pub struct RepairNotice {
 
 impl RepairNotice {
     pub fn message(&self) -> String {
-        let mut text = String::from("GameLobbies found damage in its library database.\n\n");
+        // the findings, the summary and the error were written in English when the library was opened
+        use crate::messages::{tr, translate, word};
+        let mut text = word("GameLobbies found damage in its library database.");
+        text.push_str("\n\n");
         if self.replaced {
-            text.push_str(
-                "It was repaired automatically and the repaired library is now in use.\n",
-            );
+            text.push_str(&word(
+                "It was repaired automatically and the repaired library is now in use.",
+            ));
+            text.push('\n');
             if !self.summary.is_empty() {
-                text.push_str("\nWhat changed:\n");
-                text.push_str(&self.summary);
+                text.push('\n');
+                text.push_str(&word("What changed:"));
+                text.push('\n');
+                text.push_str(&translate(&self.summary));
                 text.push('\n');
             }
         } else {
-            text.push_str("It could not be repaired automatically, so the library is used as it is. Some games, covers or screenshots may be missing or fail to save.\n");
+            text.push_str(&word("It could not be repaired automatically, so the library is used as it is. Some games, covers or screenshots may be missing or fail to save."));
+            text.push('\n');
             if !self.findings.is_empty() {
-                text.push_str("\nFound: ");
-                text.push_str(
-                    &self
-                        .findings
-                        .iter()
-                        .take(3)
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join("; "),
-                );
+                let found: Vec<String> =
+                    self.findings.iter().take(3).map(|f| translate(f)).collect();
+                text.push('\n');
+                text.push_str(&tr("Found: {1}", &[&found.join("; ")]));
                 text.push('\n');
             }
             if let Some(e) = &self.error {
-                text.push_str(&format!("\nReason: {e}\n"));
+                text.push_str(&tr("\nReason: {1}\n", &[&translate(e)]));
             }
             if let Some(p) = &self.repaired {
-                text.push_str(&format!(
-                    "\nA repaired copy was saved as {}.\n",
-                    p.display()
+                text.push_str(&tr(
+                    "\nA repaired copy was saved as {1}.\n",
+                    &[&p.display().to_string()],
                 ));
             }
         }
         if let Some(p) = &self.damaged_copy {
-            text.push_str(&format!(
-                "\nA copy of the damaged library was kept as {}.",
-                p.display()
+            text.push_str(&tr(
+                "\nA copy of the damaged library was kept as {1}.",
+                &[&p.display().to_string()],
             ));
         }
         if let Some(p) = &self.damaged_raw {
-            text.push_str(&format!(
-                "\nThe damaged files were kept as {}.",
-                p.display()
+            text.push_str(&tr(
+                "\nThe damaged files were kept as {1}.",
+                &[&p.display().to_string()],
             ));
         }
         text

@@ -1,5 +1,6 @@
 // What the Accounts section and the first-time setup say and do. Tested by accounts.test.mjs.
 import { t } from './i18n.ts'
+import { valuesOf } from './messages.ts'
 import type { AccountStatus, SetupChoice, SetupStore, SetupStoreInfo } from './types'
 
 export type AccountState = 'ok' | 'partial' | 'off' | 'installed'
@@ -45,3 +46,6 @@ export function choicesFor(stores: SetupStoreInfo[], picked: SetupStore[], choic
 export const setupOptions = (store: SetupStoreInfo): SetupChoice[] => !store.signIn ? ['installed', 'skip'] : store.id === 'playstation' ? ['signin', 'skip'] : ['signin', 'installed', 'skip']
 
 export const choiceLabel: Record<SetupChoice, string> = { get signin() { return t('accounts.choiceSignIn') }, get installed() { return t('accounts.installedFiles') }, get skip() { return t('accounts.skip') } }
+
+/** The store named in a "Signed in to {store} as {name}." message of Rust, in any language. */
+export const signedInStore = (message: string): string | undefined => valuesOf(message, 'Signed in to {1} as {2}.')?.[0] // i18n-same: the English text of Rust

@@ -4,6 +4,13 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Changed
+- Messages that GameLobbies makes itself now appear in your language (Arabic, Spanish and French): errors, the status of scans, account sign-ins and syncs, save backups and restores, Backloggd, achievements, IGDB, SteamGridDB and Wikimedia, updates and themes. A message without a translation is shown in English, never as something else.
+- The Windows dialogs of GameLobbies (the questions before it saves an emulator, a launcher, launch options or a shortcut, the file pickers, the repair notice at start-up), the tray menu and the text you share from a play session follow the language too. The tray menu changes at once when you change the language. Questions that ask you to trust a program always show its full path and arguments, exactly as before.
+- The log, the diagnostics report, saved data, backups and anything sent to a website stay in English, so they can be compared and reported. Only what you see is translated.
+
 ## [2.11.1] — 2027-01-01
 
 ### Fixed

@@ -50,6 +50,7 @@ mod links;
 mod local;
 mod local_commands;
 mod localscan;
+mod messages;
 mod notes;
 mod pending_launch;
 mod picks;
@@ -228,6 +229,7 @@ pub fn run() {
                 ),
             }
             let startup = db::get_settings(&database.lock())?;
+            messages::set_language_setting(&startup.language);
             let hours = startup.scan_interval_hours;
             match accounts::retire_humble(&mut database.lock()) {
                 Ok(0) => {}
@@ -270,11 +272,11 @@ pub fn run() {
                 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
                 app.dialog()
                     .message(notice.message())
-                    .title(if notice.replaced {
+                    .title(messages::word(if notice.replaced {
                         "Library repaired"
                     } else {
                         "Library damaged"
-                    })
+                    }))
                     .kind(if notice.replaced {
                         MessageDialogKind::Info
                     } else {

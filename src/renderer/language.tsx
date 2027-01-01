@@ -2,6 +2,7 @@
 
 import { Fragment, useSyncExternalStore, type ReactNode } from 'react'
 import { LANGUAGES, currentLanguage, isRtl, onLanguage, pickLanguage, pieces, setLanguage, t, type LanguageId, type Messages, type TextKey, type Values } from '../shared/i18n'
+import { setMessages, type MessageTable } from '../shared/messages'
 import type { Settings } from '../shared/types'
 
 const loaders: Record<LanguageId, () => Promise<{ default: unknown }>> = {
@@ -9,6 +10,13 @@ const loaders: Record<LanguageId, () => Promise<{ default: unknown }>> = {
   ar: () => import('../shared/locales/ar.json'),
   es: () => import('../shared/locales/es.json'),
   fr: () => import('../shared/locales/fr.json')
+}
+
+// messages made in Rust, in the same languages (English stays as Rust wrote it)
+const messageLoaders: Partial<Record<LanguageId, () => Promise<{ default: unknown }>>> = {
+  ar: () => import('../shared/locales/messages/ar.json'),
+  es: () => import('../shared/locales/messages/es.json'),
+  fr: () => import('../shared/locales/messages/fr.json')
 }
 
 const REMEMBERED = 'gamelobbies.language'
@@ -19,7 +27,9 @@ export async function applyLanguage(setting: string) {
   const id = pickLanguage(setting, navigator.languages)
   wanted = id
   const texts = (await loaders[id]()).default as Messages
+  const table = messageLoaders[id] ? ((await messageLoaders[id]!()).default as MessageTable) : null
   if (wanted !== id) return
+  setMessages(id, table)
   setLanguage(id, texts, navigator.languages)
   document.documentElement.lang = id
   document.documentElement.dir = isRtl() ? 'rtl' : 'ltr'

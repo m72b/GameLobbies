@@ -177,3 +177,14 @@ The tests cover the copying, restoring, clean-up and import with temporary folde
 9. Cancel a backup and a location change of a folder of a few GB while they run. The history has no half-finished backup, the old location is still in use and the app still responds. A restore can be cancelled only until it starts replacing files.
 10. Change the location, then **Delete the old copy**: the history still opens and an old backup still restores.
 11. For a few games you own, compare the folder offered under **Set up** with where the game really saves. Games in `src-tauri/src/save_catalog.json` can be set up automatically; all others come from the community list, which `node .github/scripts/save-list.mjs` rebuilds before a release.
+## Messages in the chosen language
+
+The tests cover the tables, the matching and that every message of the Rust code has a translation. These need a real desktop, with a throwaway `GAME_LOBBY_DATA_DIR`. Repeat each step in Arabic, Spanish and French.
+
+1. In **Settings → Appearance → Language**, choose the language. Start a scan of a folder that doesn't exist, try to sign in to a store with a wrong key and open a game that is missing: each error shows in the language (a path in it stays as it is). The log stays in English.
+2. Turn on **Minimize to tray**, then change the language: the tray menu (right-click the icon) changes at once. Choose **Quit** from it.
+3. Add an emulator or a custom launcher in Settings and save it: the Windows question is in the language, with the same full program path and arguments as in English, and **Cancel** is translated. In Arabic the paths stay readable inside the sentence.
+4. Link a game to a launcher and save launch options, then remove a game from a store (**Uninstall**): the questions are in the language. In every file picker the list of file types is translated.
+5. Share a play session as text and as Markdown: the labels (**Date**, **Duration**, **Platform**…) are in the language, the values are not changed.
+6. Damage a copy of the library on purpose, start GameLobbies and read the repair notice: the text is in the language and names the saved copy.
+7. Change the language to **English** again: everything is English with no leftovers.

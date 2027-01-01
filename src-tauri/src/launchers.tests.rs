@@ -687,6 +687,7 @@ fn a_launcher_without_a_program_is_only_a_label() {
         text.contains("no program") && text.contains("run directly"),
         "{text}"
     );
+    assert_eq!(text.matches(&l.name).count(), 2, "{text}");
     let mut args = input.clone();
     args.args_template = "--x {target}".into();
     assert!(accept_renderer_launcher(args, ctx(None, None, &none)).is_err());

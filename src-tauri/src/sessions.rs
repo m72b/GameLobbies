@@ -513,63 +513,72 @@ pub fn format_summary(summary: &Summary, format: Format) -> String {
             format_clock(end, off),
             format_offset(off)
         ),
-        None => format!(
-            "{} – still playing ({})",
-            format_clock(summary.started_at, off),
-            format_offset(off)
+        None => crate::messages::tr(
+            "{1} – still playing ({2})",
+            &[&format_clock(summary.started_at, off), &format_offset(off)],
         ),
     };
-    let mut fields: Vec<(&str, String)> = vec![
-        ("Date", start_day.clone()),
-        ("Time", time),
-        ("Duration", format_duration(summary.seconds)),
+    let word = crate::messages::word;
+    let mut fields: Vec<(String, String)> = vec![
+        (word("Date"), start_day.clone()),
+        (word("Time"), time),
+        (word("Duration"), format_duration(summary.seconds)),
     ];
     if !summary.platforms.is_empty() {
-        fields.push(("Platform", summary.platforms.join(", ")));
+        fields.push((word("Platform"), summary.platforms.join(", ")));
     }
     for (emulator, system) in &summary.emulators {
-        fields.push(("Emulator", format!("{emulator} ({system})")));
+        fields.push((word("Emulator"), format!("{emulator} ({system})")));
     }
     fields.push((
-        "Started",
+        word("Started"),
         if summary.source == "launch" {
-            "Launched from GameLobbies".into()
+            word("Launched from GameLobbies")
         } else {
-            "Detected running".into()
+            word("Detected running")
         },
     ));
     if summary.interrupted {
         fields.push((
-            "Note on timing",
-            "GameLobbies closed unexpectedly; the end is when the game was last seen running."
-                .into(),
+            word("Note on timing"),
+            word(
+                "GameLobbies closed unexpectedly; the end is when the game was last seen running.",
+            ),
         ));
     }
     if summary.edited {
-        fields.push(("Times", "corrected by hand".into()));
+        fields.push((word("Times"), word("corrected by hand")));
     }
-    let heading = format!("{} — play session", summary.title.trim());
+    let heading = crate::messages::tr("{1} — play session", &[summary.title.trim()]);
     let mut out = String::new();
     if md {
         out.push_str(&format!("# {}\n\n", esc(&heading)));
         for (label, value) in &fields {
-            out.push_str(&format!("- **{label}:** {}\n", esc(value)));
+            out.push_str(&crate::messages::tr(
+                "- **{1}:** {2}",
+                &[label, &esc(value)],
+            ));
+            out.push('\n');
         }
     } else {
         out.push_str(&heading);
         out.push('\n');
         for (label, value) in &fields {
-            out.push_str(&format!("{label}: {value}\n"));
+            out.push_str(&crate::messages::tr("{1}: {2}", &[label, value]));
+            out.push('\n');
         }
     }
     if let Some(note) = summary.note.as_deref().filter(|n| !n.trim().is_empty()) {
         if md {
-            out.push_str("\n## Note\n\n");
+            out.push_str(&format!("\n## {}\n\n", word("Note")));
             for line in note.lines() {
                 out.push_str(&format!("> {}\n", esc(line)).replace("> \n", ">\n"));
             }
         } else {
-            out.push_str("\nNote:\n");
+            out.push_str(&format!(
+                "\n{}\n",
+                crate::messages::tr("{1}:", &[&word("Note")])
+            ));
             out.push_str(note);
             out.push('\n');
         }
@@ -909,15 +918,15 @@ pub async fn sessions_export(
     };
     let (tx, rx) = tokio::sync::oneshot::channel();
     let (label, ext) = match format {
-        Format::Text => ("Text", "txt"),
-        Format::Markdown => ("Markdown", "md"),
+        Format::Text => (crate::messages::word("Text"), "txt"),
+        Format::Markdown => (crate::messages::word("Markdown"), "md"),
     };
     window
         .dialog()
         .file()
         .set_parent(&window)
         .set_file_name(name)
-        .add_filter(label, &[ext])
+        .add_filter(&label, &[ext])
         .save_file(move |path| {
             let _ = tx.send(path);
         });

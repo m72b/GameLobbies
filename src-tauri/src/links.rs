@@ -1016,11 +1016,17 @@ pub fn numbered(argv: &[String]) -> String {
 pub fn options_note(base: usize, options: usize, launcher: &str) -> String {
     let first = base + 1;
     let which = if options == 1 {
-        format!("Argument {first} is")
+        crate::messages::tr("Argument {1} is", &[&first.to_string()])
     } else {
-        format!("Arguments {first} to {} are", base + options)
+        crate::messages::tr(
+            "Arguments {1} to {2} are",
+            &[&first.to_string(), &(base + options).to_string()],
+        )
     };
-    format!("{which} this game's launch options; the others come from {launcher}'s settings and the game's target.")
+    crate::messages::tr(
+        "{1} this game's launch options; the others come from {2}'s settings and the game's target.",
+        &[&which, launcher],
+    )
 }
 
 pub fn route_args_prompt(
@@ -1029,19 +1035,24 @@ pub fn route_args_prompt(
     route: &GameRoute,
     options: &[String],
 ) -> String {
-    let facts = format!(
-        "GameLobbies will run:\n  {}\n\nArguments (one per line):\n{}\n\nWorking folder:\n  {}\n\nFor the game: {}\nLaunch route: {}",
-        validation::escape_for_prompt(&host.program),
-        numbered(&host.argv(options)),
-        validation::escape_for_prompt(&host.cwd),
-        display_text(game_title, 80),
-        route_display(route),
+    let facts = crate::messages::tr(
+        "GameLobbies will run:\n  {1}\n\nArguments (one per line):\n{2}\n\nWorking folder:\n  {3}\n\nFor the game: {4}\nLaunch route: {5}",
+        &[
+            &validation::escape_for_prompt(&host.program),
+            &numbered(&host.argv(options)),
+            &validation::escape_for_prompt(&host.cwd),
+            &display_text(game_title, 80),
+            &route_display(route),
+        ],
     );
-    let end = "Play runs exactly this from now on when this route is chosen. Save only options you trust.";
+    let end = crate::messages::word(
+        "Play runs exactly this from now on when this route is chosen. Save only options you trust.",
+    );
     match &host.launcher {
         None => format!("{facts}\n\n{end}"),
         Some(name) => format!(
-            "{facts}\nLauncher: {name}\n\n{} {end}",
+            "{facts}\n{}\n\n{} {end}",
+            crate::messages::tr("Launcher: {1}", &[name]),
             options_note(host.base.len(), options.len(), name)
         ),
     }

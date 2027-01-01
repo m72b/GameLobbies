@@ -29,6 +29,7 @@ fn notify_library(app: &AppHandle) {
 }
 
 pub(crate) fn notify_settings(app: &AppHandle, settings: Settings) -> Settings {
+    crate::messages::set_language_setting(&settings.language);
     crate::tray::apply_settings(app, &settings);
     let _ = app.emit("settings:changed", &settings);
     settings
@@ -44,7 +45,7 @@ pub(crate) async fn pick_file(
         .dialog()
         .file()
         .set_parent(window)
-        .add_filter(name, extensions)
+        .add_filter(crate::messages::word(name), extensions)
         .pick_file(move |path| {
             let _ = tx.send(path);
         });

@@ -84,6 +84,13 @@ pub fn apply_settings(app: &AppHandle, settings: &Settings) {
         let exists = handle.tray_by_id(TRAY_ID).is_some();
         if want && !exists {
             TRAY_READY.store(create_icon(&handle), Ordering::SeqCst);
+        } else if want && exists {
+            // the menu follows a change of language without a restart
+            if let (Some(tray), Ok(menu)) = (handle.tray_by_id(TRAY_ID), build_menu(&handle)) {
+                if let Err(e) = tray.set_menu(Some(menu)) {
+                    log::warn!("Could not update the tray menu: {e}");
+                }
+            }
         } else if !want && exists {
             TRAY_READY.store(false, Ordering::SeqCst);
             let _ = handle.remove_tray_by_id(TRAY_ID);
@@ -122,10 +129,26 @@ fn create_icon(app: &AppHandle) -> bool {
     }
 }
 
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(
+        app,
+        MENU_OPEN,
+        crate::messages::word("Open GameLobbies"),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(
+        app,
+        MENU_QUIT,
+        crate::messages::word("Quit"),
+        true,
+        None::<&str>,
+    )?;
+    Menu::with_items(app, &[&open, &quit])
+}
+
 fn build_icon(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, MENU_OPEN, "Open GameLobbies", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = build_menu(app)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("GameLobbies")
         .menu(&menu)

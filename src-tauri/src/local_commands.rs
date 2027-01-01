@@ -342,11 +342,11 @@ pub(crate) async fn confirm_natively(
     window
         .dialog()
         .message(message)
-        .title(title)
+        .title(crate::messages::word(title))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            ok.to_string(),
-            "Cancel".to_string(),
+            crate::messages::word(ok),
+            crate::messages::word("Cancel"),
         ))
         .parent(window)
         .show(move |confirmed| {

@@ -5,7 +5,7 @@ import { Check, LogIn, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { dateLocale, t } from '../shared/i18n'
 import type { AccountMode, AccountStatus, AccountStore, BlockedGame } from '../shared/types'
 import { formatDate } from './format'
-import { accountLine, canSync } from '../shared/accounts'
+import { accountLine, canSync, signedInStore } from '../shared/accounts'
 import { StoreIcon } from './store-icons'
 import { useKeysUi } from './api-keys'
 import { BackloggdCard, type Backloggd } from './backloggd'
@@ -104,7 +104,7 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
       {isConsole && status.signedIn && status.mode === 'account' && <small>{t('accounts.playstationByHand')}</small>}
       {status.last && status.signedIn && <small className={status.last.ok ? 'account-last' : 'key-row-problem'}>{status.last.ok ? <Check size={14} strokeWidth={1.5} /> : <X size={14} strokeWidth={1.5} />} {status.last.message} · {new Date(status.last.checkedAt).toLocaleString(dateLocale())}</small>}
       {status.notice && !status.notice.ok && <small className="key-row-problem" role="status"><X size={14} strokeWidth={1.5} /> {status.notice.message}</small>}
-      {status.store === 'gog' && status.signedIn && status.notice?.ok && status.notice.message.startsWith('Signed in to GOG as ') && <small className="account-last" role="status">{status.notice.message} <button type="button" className="link-button" onClick={() => setConfirming('out')}>{t('accounts.notYou')}</button></small>}{/* i18n-same: compared with the backend's message */}
+      {status.store === 'gog' && status.signedIn && status.notice?.ok && signedInStore(status.notice.message) === 'GOG' && <small className="account-last" role="status">{status.notice.message} <button type="button" className="link-button" onClick={() => setConfirming('out')}>{t('accounts.notYou')}</button></small>}
       {status.available && <>
         {(!status.signedIn || status.last?.needsSignIn) && <StoreSignIn accounts={accounts} status={status} />}
         {status.signedIn && <div className="account-actions">

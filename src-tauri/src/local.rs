@@ -1288,13 +1288,17 @@ pub fn shortcut_confirmation_prompt(item: &review::ReviewItem) -> Result<String>
     let target = item_text(item, "target").unwrap_or_default();
     let arguments = item_text(item, "arguments").unwrap_or_default();
     let arguments = if arguments.is_empty() {
-        "(none)".to_string()
+        crate::messages::word("(none)")
     } else {
         arguments
     };
-    Ok(format!(
-        "Add this shortcut as a game?\n\nRuns: {target}\nArguments: {arguments}\nShortcut: {}\n\nOnly continue if you recognise this program and these arguments. GameLobbies will run them every time you play this game.",
-        crate::validation::escape_for_prompt(&shortcut)
+    Ok(crate::messages::tr(
+        "Add this shortcut as a game?\n\nRuns: {1}\nArguments: {2}\nShortcut: {3}\n\nOnly continue if you recognise this program and these arguments. GameLobbies will run them every time you play this game.",
+        &[
+            &target,
+            &arguments,
+            &crate::validation::escape_for_prompt(&shortcut),
+        ],
     ))
 }
 

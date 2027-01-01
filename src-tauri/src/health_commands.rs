@@ -87,16 +87,18 @@ pub async fn health_use_found(
         .map_err(err)?
         .map_err(err)?
     };
-    let prompt = format!(
+    let prompt = crate::messages::tr(
         "Use this location for the missing file?
 
 New path:
-{}
+{1}
 
 Old path:
-{}",
-        path.display(),
-        crate::validation::escape_for_prompt(&old)
+{2}",
+        &[
+            &path.display().to_string(),
+            &crate::validation::escape_for_prompt(&old),
+        ],
     );
     if !crate::local_commands::confirm_natively(&window, "Use this location", &prompt, "Use it")
         .await
