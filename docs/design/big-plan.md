@@ -7,10 +7,11 @@ Only what is still to do. Finished parts are removed from here; what was built, 
 
 | Order | Feature | Size | Why | Version |
 | --- | --- | --- | --- | --- |
-| 1 | Console view and controller (Part 4) | Large | A second full interface and a new way to control the app | 3.0.0 |
 | Later | Filling in Backloggd (Part 2b) | Medium | Changes what is sent to an outside site | Next middle number |
 | Later | Backloggd import (Part 2b, step 10) | Small | One import window, no new data | Next last number |
-| Later | Messages made in Rust, translated (rest of Part 3) | Medium | Touches nearly every backend file | Next middle number |
+| Now | Messages made in Rust, translated (rest of Part 3) | Medium | Every message, dialog and the tray menu | 2.12.0 |
+| Now | Backloggd: send less, and match statuses (Part 2b) | Medium | Changes how the outside site is contacted | 2.13.0 |
+| On hold | Console view and controller (Part 4) | Large | A second full interface. Its own focus later, as version 3 | 3.0.0 |
 
 The parts keep their old numbers, so older notes still match.
 
@@ -197,7 +198,7 @@ All screens are translated into Arabic, Spanish and French. All three stay marke
 - Done when: no message stays in English on a translated screen, and changing language never changes saved data, file
   names, backups or what is sent to other services.
 
-## Part 4: Console view and controller
+## Part 4: Console view and controller (on hold, for version 3)
 
 A full-screen view for the sofa or a handheld: a row of large covers, the selected game's artwork
 behind it, and everything in it usable with a controller. It is GameLobbies' own design and code. No
