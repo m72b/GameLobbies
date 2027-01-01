@@ -1322,6 +1322,7 @@ fn choices_survive_a_backup_and_old_backups_still_import() {
         collections: None,
         backlog: None,
         reviews: None,
+        beat_times: None,
         game_achievement_sources: Some(exported.clone()),
         retro_matches: None,
         blocked_games: None,

@@ -166,7 +166,7 @@ Each service is used under its own terms:
 - **Steam** store artwork belongs to Valve and the games' publishers.
 - **RetroAchievements** data and badge images belong to RetroAchievements and its community. They are requested with your own key under RetroAchievements' terms and are cached only on your PC.
 
-GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser. It contacts Backloggd only if you connect your account, to log your own play sessions; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
+GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser, and times you type in from it stay on your PC. It contacts Backloggd only if you connect your account, to log your own play sessions; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
 
 ## Building from source
 

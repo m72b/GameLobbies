@@ -429,6 +429,7 @@ fn library_backups_carry_sessions() {
             collections: None,
             backlog: None,
             reviews: None,
+            beat_times: None,
             game_achievement_sources: None,
             retro_matches: None,
             blocked_games: None,

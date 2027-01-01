@@ -24,6 +24,7 @@ import { ImageWall, useScreenshots } from './image-wall'
 import { Fold, FoldHead, useFold } from './fold'
 import { folderName } from '../shared/save-backups'
 import { YourReview } from './your-review'
+import { TimeToBeat } from './time-to-beat'
 import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
 import { AchievementsSection, timelineSets, useAchievements } from './achievements'
@@ -323,7 +324,8 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
           <div><span>{t('game.sessions')}</span><b>{stats?.sessionCount ?? 0}</b></div>
           <div><span>{t('game.firstPlayed')}</span><b>{formatDate(stats?.firstPlayed)}</b></div>
         </div>}
-        <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
+        <IgdbAbout view={igdb} wiki={wiki} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
+        <TimeToBeat key={game.id} gameId={game.id} title={igdb.metadata?.name || game.title} igdb={igdb.timeToBeat} />
         <div className="gp-folds">
           <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} completions={completions} />
           <SaveBackupsSection key={game.id} gameId={game.id} title={game.title} />

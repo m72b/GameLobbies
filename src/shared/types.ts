@@ -272,6 +272,7 @@ export interface ScreenshotsAPI {
 import type { CompletionInput, FinishedGame, FinishInfo, GameBacklog, GameStatus, StatusEntry } from './backlog'
 import type { NotesAPI } from './notes-types'
 import type { GameReview } from './reviews'
+import type { BeatTimes } from './beat-times'
 export interface StorageEntry { gameId: string; title: string; store: Store; lastPlayed?: number; bytes?: number; installPath?: string; measuredAt?: number;  partial: boolean;  source?: 'manifest' | 'scan';  uninstall?: { routeIndex: number; launcher: string; kind: 'uninstall' | 'library' | 'apps' } }
 export interface StorageReport { entries: StorageEntry[]; totalBytes: number }
 export interface StorageProgress { done: number; total: number; title: string }
@@ -473,6 +474,7 @@ export interface LobbyAPI {
   collections: CollectionsAPI
   backlog: BacklogAPI
   reviewText: { get(gameId: string): Promise<GameReview>; save(gameId: string, text: string): Promise<void> }
+  beatTimes: { get(gameId: string): Promise<BeatTimes | null>; save(gameId: string, times: BeatTimes): Promise<BeatTimes | null> }
   blocked: { list(): Promise<BlockedGame[]>; allow(store: string, storeId: string): Promise<BlockedGame[]>; onChanged(callback: () => void): () => void }
   emulators: EmulatorsAPI
   launchers: LaunchersAPI

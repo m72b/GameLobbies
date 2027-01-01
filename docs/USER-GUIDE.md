@@ -510,6 +510,12 @@ The side menu has one entry for each status that has games. Completed games per 
 
 **Your review**, under **Achievements** on the game page, is a place for what you thought of a game. It saves as you type and is shown as plain text, so links and code in it do nothing. **Copy from my notes** adds your notes below it. The review is kept only on this PC and in library backups; nothing is sent to Backloggd. When you link two games that both have a review, the review step asks which one to show. The other one comes back if you unlink them.
 
+## Time to beat
+
+**Time to beat** on the game page comes right after **About**. It shows IGDB's times when IGDB has them. **Search on HowLongToBeat** opens the site in your browser; GameLobbies itself never contacts HowLongToBeat. To use its times, press **Enter times** and type **Main story**, **Main + extras** and **Completionist** in hours, for example `46`, `46.5`, `46½`, `46h 30m` or `30m`. Each one is optional. **Enter** saves and **Escape** cancels.
+
+Times you enter replace IGDB's completely and are marked **HowLongToBeat, entered by you**; the two are never mixed. **Edit** changes them and **Remove** brings IGDB's times back. Your times are kept only on this PC and in library backups. When you link two games, the kept game's times are shown; the other game's times come back if you unlink them.
+
 ## Language
 
 **Settings → Appearance → Language** offers **Follow Windows** (the default), **English**, **العربية**, **Español** and **Français**. It changes at once, without a restart. The first-time setup asks too.

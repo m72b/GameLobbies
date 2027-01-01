@@ -141,6 +141,10 @@ const api: LobbyAPI = {
     get: gameId => call('review_text_get', { gameId }),
     save: (gameId, text) => call('review_text_save', { gameId, text })
   },
+  beatTimes: {
+    get: gameId => call('beat_times_get', { gameId }),
+    save: (gameId, times) => call('beat_times_save', { gameId, times })
+  },
   blocked: {
     list: () => call('blocked_games_list'),
     allow: (store, storeId) => call('blocked_games_allow', { store, storeId }),

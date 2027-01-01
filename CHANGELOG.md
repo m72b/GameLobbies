@@ -4,6 +4,18 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Enter times** under **Time to beat** on the game page: type the HowLongToBeat times for **Main story**, **Main + extras** and **Completionist** in hours (46, 46.5, 46½, 46h 30m, 30m, also with Arabic digits). They replace IGDB's times, marked **HowLongToBeat, entered by you**, and are never mixed with them; **Edit** changes them and **Remove** brings IGDB's back. GameLobbies still never contacts HowLongToBeat itself.
+- Your times are kept only on this PC and in library backups, and follow linked games like notes: the kept game's times win and the other game's come back when you unlink them. Older libraries and backups load as before.
+
+### Changed
+- **Time to beat** now has its own place right after **About**, and shows (with **Search on HowLongToBeat** and **Enter times**) even when IGDB has no times or the game has no IGDB or Wikidata match.
+
+### Fixed
+- In the smallest window, some Spanish and French page titles were cut off.
+
 ## [2.10.0] — 2027-01-01
 
 ### Added

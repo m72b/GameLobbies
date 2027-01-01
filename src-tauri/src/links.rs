@@ -360,18 +360,20 @@ pub enum Part {
     Notes,
     Status,
     Review,
+    BeatTimes,
     Input,
     Achievements,
     Retro,
 }
 
 impl Part {
-    pub const ALL: [Part; 8] = [
+    pub const ALL: [Part; 9] = [
         Part::Hero,
         Part::Igdb,
         Part::Notes,
         Part::Status,
         Part::Review,
+        Part::BeatTimes,
         Part::Input,
         Part::Achievements,
         Part::Retro,
@@ -384,6 +386,7 @@ impl Part {
             Part::Notes => "game_notes",
             Part::Status => "game_status",
             Part::Review => "game_reviews",
+            Part::BeatTimes => "game_beat_times",
             Part::Input => "game_input",
             Part::Achievements => "game_achievement_source",
             Part::Retro => "retro_match",
@@ -397,6 +400,7 @@ impl Part {
             Part::Notes => "notes",
             Part::Status => "status",
             Part::Review => "review",
+            Part::BeatTimes => "beattimes",
             Part::Input => "input",
             Part::Achievements => "achievements",
             Part::Retro => "retroachievements",
@@ -1180,7 +1184,7 @@ fn winner(
         Part::Notes => resolved.notes.as_deref(),
         Part::Status => resolved.status.as_deref(),
         Part::Review => resolved.review.as_deref(),
-        Part::Input | Part::Achievements | Part::Retro => None,
+        Part::BeatTimes | Part::Input | Part::Achievements | Part::Retro => None,
     };
     let source_wins = match choice {
         Some(id) => id == source,

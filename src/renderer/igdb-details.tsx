@@ -1,9 +1,9 @@
-// IGDB details on the game page: description, companies, release date, time to beat, pictures,
+// IGDB details on the game page: description, companies, release date, pictures,
 // ratings, genres and the "Wrong game? Search IGDB" picker. Everything IGDB sends is rendered as
 // plain React text; pictures come only from URLs the backend built from validated image ids.
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import type { Game, IgdbMetadataView, IgdbRating, IgdbSearchResult, IgdbTimeToBeat, WikiView } from '../shared/types'
+import type { Game, IgdbMetadataView, IgdbRating, IgdbSearchResult, WikiView } from '../shared/types'
 import { mergeAbout } from '../shared/about'
 import { WikipediaCredit } from './wiki-details'
 import { Spinner } from './loading-image'
@@ -18,23 +18,6 @@ const releaseYear = (ms?: number) => ms === undefined ? '' : String(new Date(ms)
 
 export function IgdbAttribution({ className, images }: { className?: string; images?: boolean }) {
   return <span className={'igdb-attribution' + (className ? ' ' + className : '')}><T id="game.igdbGameData" tags={{ a: text => <a href="https://www.igdb.com/">{text}</a> }} />{images && <> · <T id="game.igdbImages" tags={{ a: text => <a href="https://www.igdb.com/">{text}</a> }} /></>}</span>
-}
-
-const hltbSearch = (title: string) => 'https://howlongtobeat.com/?q=' + encodeURIComponent(title.slice(0, 200))
-
-function TimeToBeat({ time, title }: { time: IgdbTimeToBeat; title: string }) {
-  const tiles: Array<[string, string | undefined]> = [
-    [t('game.mainStory'), time.mainStory],
-    [t('game.mainExtras'), time.mainExtras],
-    [t('game.completionist'), time.completionist]
-  ]
-  return <div className="gp-ttb">
-    <div className="gp-ttb-head"><h3>{t('game.timeToBeat')}</h3>{time.count ? <small>{t('game.submissions', { count: time.count })}</small> : null}</div>
-    <div className="gp-ttb-tiles">
-      {tiles.map(([label, value]) => <div key={label} className={'gp-ttb-tile' + (value ? '' : ' is-missing')}><span>{label}</span><b><bdi dir="ltr">{value ?? '–'}</bdi></b></div>)}
-    </div>
-    <a className="external-link gp-ttb-link" href={hltbSearch(title)}>{t('game.searchHltb')}</a>
-  </div>
 }
 
 export interface LightboxImage { full: string; alt: string; igdb: boolean;  caption?: string }
@@ -91,7 +74,7 @@ function WikidataAttribution({ url }: { url?: string }) {
   return <span className="igdb-attribution">{url ? <T id="game.factsFromLink" tags={{ a: text => <a href={url}>{text}</a> }} /> : t('game.factsFrom')}</span>
 }
 
-export function IgdbAbout({ view, wiki, title, onSearch, onWikiSearch }: { view: IgdbMetadataView; wiki: WikiView; title: string; onSearch(): void; onWikiSearch(): void }) {
+export function IgdbAbout({ view, wiki, onSearch, onWikiSearch }: { view: IgdbMetadataView; wiki: WikiView; onSearch(): void; onWikiSearch(): void }) {
   const [more, setMore] = useState(false)
   const metadata = view.metadata
   const wikiData = wiki.enabled ? wiki.metadata : undefined
@@ -124,7 +107,6 @@ export function IgdbAbout({ view, wiki, title, onSearch, onWikiSearch }: { view:
     {facts.some(([, value]) => value) && <div className="gp-facts">
       {facts.map(([label, value]) => value ? <div key={label}><span>{label}</span><b>{value}</b></div> : null)}
     </div>}
-    {view.timeToBeat && <TimeToBeat time={view.timeToBeat} title={metadata?.name || title} />}
   </section>
 }
 

@@ -606,6 +606,8 @@ pub async fn backup_export(
                 .filter(|backlog| !backlog.is_empty()),
             reviews: Some(crate::reviews::export_backup(&conn).map_err(err)?)
                 .filter(|reviews| !reviews.is_empty()),
+            beat_times: Some(crate::beat_times::export_backup(&conn).map_err(err)?)
+                .filter(|times| !times.is_empty()),
             game_achievement_sources: Some(
                 crate::achievements::export_sources(&conn).map_err(err)?,
             )

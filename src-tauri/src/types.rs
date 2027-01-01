@@ -536,6 +536,8 @@ pub struct Backup {
     pub backlog: Option<crate::backlog::BacklogBackup>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviews: Option<Vec<crate::reviews::ReviewBackup>>,
+    #[serde(default, rename = "beatTimes", skip_serializing_if = "Option::is_none")]
+    pub beat_times: Option<Vec<crate::beat_times::BeatTimesBackup>>,
     #[serde(
         default,
         rename = "gameAchievementSources",

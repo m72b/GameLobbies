@@ -199,6 +199,7 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
     crate::collections::migrate(db)?;
     crate::backlog::migrate(db)?;
     crate::reviews::migrate(db)?;
+    crate::beat_times::migrate(db)?;
     crate::blocked::migrate(db)?;
     db.execute(
         "INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
@@ -710,7 +711,7 @@ const LOCAL_ONLY_SOURCES: [&str; 6] = [
 
 fn customized_game_ids(db: &Connection) -> Result<HashSet<String>> {
     let mut stmt = db
-        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source UNION SELECT gameId FROM retro_match WHERE chosenBy='user' UNION SELECT gameId FROM save_mappings UNION SELECT gameId FROM save_snapshots UNION SELECT gameId FROM collection_games UNION SELECT gameId FROM game_status UNION SELECT gameId FROM game_completions UNION SELECT gameId FROM game_reviews")?;
+        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source UNION SELECT gameId FROM retro_match WHERE chosenBy='user' UNION SELECT gameId FROM save_mappings UNION SELECT gameId FROM save_snapshots UNION SELECT gameId FROM collection_games UNION SELECT gameId FROM game_status UNION SELECT gameId FROM game_completions UNION SELECT gameId FROM game_reviews UNION SELECT gameId FROM game_beat_times")?;
     let ids = stmt
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -952,6 +953,7 @@ pub(crate) fn delete_game_rows(db: &Connection, id: &str) -> Result<()> {
         "DELETE FROM game_notes WHERE gameId=?",
         "DELETE FROM game_memories WHERE gameId=?",
         "DELETE FROM game_reviews WHERE gameId=?",
+        "DELETE FROM game_beat_times WHERE gameId=?",
         "DELETE FROM game_input WHERE gameId=?",
         "DELETE FROM game_achievement_source WHERE gameId=?",
         "DELETE FROM retro_match WHERE gameId=?",
@@ -1703,6 +1705,9 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     }
     if let Some(reviews) = &backup.reviews {
         crate::reviews::restore_backup(&tx, reviews, &parked)?;
+    }
+    if let Some(times) = &backup.beat_times {
+        crate::beat_times::restore_backup(&tx, times, &parked)?;
     }
     if let Some(sources) = &backup.game_achievement_sources {
         crate::achievements::restore_sources(&tx, sources, &parked)?;

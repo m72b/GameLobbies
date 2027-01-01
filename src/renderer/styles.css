@@ -51,6 +51,7 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .main{min-height:0;display:flex;flex-direction:column;padding:0 var(--page-x)}
 .toolbar{display:flex;align-items:center;gap:12px 24px;flex:none;height:var(--bar-h);margin-block:0 12px;margin-inline:0 calc(var(--controls-w) + 16px - var(--page-x));min-width:0}
 .toolbar h1,.settings-content h1,.stats-body h1,.setup-content h1{font-family:var(--display);font-size:28px;line-height:1.2;letter-spacing:0;margin:0;font-weight:700}
+@media (max-width:900px){.toolbar h1{font-size:18px}}
 .toolbar h1{display:flex;align-items:baseline;gap:12px;white-space:nowrap;min-width:0;flex:1 1 0}
 .title-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .title-count{flex:none;font-family:var(--mono);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -368,7 +369,7 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .gp-igdb-links .link-button{margin-inline-start:0;color:var(--text-2);text-decoration:none;font-size:13px}
 .gp-igdb-links .link-button:hover{color:var(--accent)}
 .gp-igdb-hint{margin-top:24px;font-size:13px}
-.gp-ttb{margin-top:32px}
+.gp-ttb{margin-top:32px;max-width:760px}
 .gp-ttb-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .gp-ttb-head small{color:var(--muted);font-size:12px}
 .gp-ttb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
@@ -376,7 +377,7 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .gp-ttb-tile span{font-size:12px;color:var(--muted)}
 .gp-ttb-tile b{font-family:var(--mono);font-size:28px;line-height:1.2;font-weight:500;font-variant-numeric:tabular-nums}
 .gp-ttb-tile.is-missing b{color:var(--muted)}
-.gp-ttb-link{margin-top:12px;font-size:13px}
+.gp-ttb-link{font-size:13px}.gp-ttb .gp-ttb-actions{margin-top:12px;align-items:center}.gp-ttb .gp-ttb-actions>*{margin-top:0}.gp-ttb-note{font-size:13px}.gp-ttb .gp-ttb-form{margin-bottom:0}.gp-ttb-form .form-error{margin:4px 0 0}
 .gp-lightbox{z-index:50;display:grid;place-items:center;background:#000d}
 .gp-lightbox-frame{position:relative;width:min(92vw,1280px);aspect-ratio:16/9;max-height:82vh;border-radius:var(--radius);overflow:hidden;background:#0008}
 .gp-lightbox-frame img{width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--dur) var(--ease-out)}

@@ -24,6 +24,7 @@ mod art;
 mod autostart;
 mod backlog;
 mod backloggd;
+mod beat_times;
 mod blocked;
 mod catalog;
 mod collection_commands;
@@ -339,6 +340,8 @@ pub fn run() {
             backlog::backlog_delete_completion,
             reviews::review_text_get,
             reviews::review_text_save,
+            beat_times::beat_times_get,
+            beat_times::beat_times_save,
             blocked::blocked_games_list,
             blocked::blocked_games_allow,
             diagnostics::diagnostics_report,

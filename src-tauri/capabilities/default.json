@@ -63,6 +63,8 @@
     "allow-backlog-delete-completion",
     "allow-review-text-get",
     "allow-review-text-save",
+    "allow-beat-times-get",
+    "allow-beat-times-save",
     "allow-blocked-games-list",
     "allow-blocked-games-allow",
     "allow-diagnostics-report",

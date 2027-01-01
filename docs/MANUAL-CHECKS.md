@@ -59,6 +59,15 @@ Use a game folder that has been scanned once with **Rescan**.
 2. Press **Copy from my notes** twice: the notes are added once.
 3. Clear the text: the section says **None**.
 
+## Time to beat entered by hand
+
+1. On a game without an IGDB match, **Time to beat** still shows after **About** (or the hint) with **Search on HowLongToBeat** and **Enter times**.
+2. Press **Enter times**: focus is in **Main story**. Type `46h 30m`, press **Enter**: the tile shows `46½ h`, the line says **HowLongToBeat, entered by you** and focus is on **Edit**.
+3. Type `abc` in a field and save: the message shows beside that field and nothing is saved. **Escape** closes the form and leaves the game page open.
+4. **Remove**: IGDB's times (or the short line) come back without a question.
+5. In Arabic, type `٤٦`: it is saved as 46 hours and the time reads left to right.
+6. Watch the network (for example with a proxy): nothing goes to howlongtobeat.com until you press the search link.
+
 ## Blocked games
 
 1. Right-click a PlayStation app such as YouTube and choose **Remove**: the window offers **Remove**, **Remove and block** and **Cancel**, focus starts on **Cancel** and Escape closes it. Choose **Remove and block**.

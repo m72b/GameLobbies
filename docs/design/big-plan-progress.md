@@ -14,6 +14,10 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 | Review section on this PC (Part 2, step 8) | Small | 2.6.1 | Done |
 | ROM folder watching (Part 5) | Medium | 2.7.0 | Done |
 | Languages, all screens (Part 3) | Medium (was large) | 2.8.0 | Done; backend messages are left |
+| Fixes from your 2.8.0 review | Small | 2.8.1 | Done |
+| Blocked games, PlayStation sync by hand | Medium | 2.9.0 | Done |
+| Colors for the in-app logo | Medium | 2.10.0 | Done |
+| HowLongToBeat times entered by hand | Medium | 2.11.0 | Done |
 | Console view and controller (Part 4) | Large | 3.0.0 | Not started, see Skipped |
 | Backloggd groundwork (Part 2b) | - | none | Not started, see Skipped |
 
@@ -56,6 +60,14 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 - **Arabic window buttons** move to the left, as Windows does in Arabic.
 - **No text in Rust was changed,** so logs, dialogs, the tray menu and share text are the same as before.
 
+- **Covers (2.8.1):** a cover that is gone or too large is asked for again after a month, also across restarts.
+- **Blocked games (2.9.0):** known by the store and its own id, whichever of the store's lists they come from.
+  PlayStation and Battle.net games are also recognized by name within that store, because their ids can differ.
+- **Blocking a linked game** blocks each of its store entries, as the whole game is removed.
+- **Logo (2.10.0):** the name and the GL mark share one choice. A picture gets a light layer, so the letters stay readable.
+- **HowLongToBeat (2.11.0):** GameLobbies never contacts the site. For linked games the kept game's times count as a
+  whole; the other game's times come back when you unlink.
+
 ## Independent reviews
 
 - **Wallpaper import (2.5.0):** three problems found and fixed: a slow import could be undone by a color
@@ -79,6 +91,11 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
   Known small gap: if Windows reports a moved file very late, a game with no data of your own can leave the library
   for about a minute and then come back.
 
+- **Blocked games (2.9.0):** one serious problem found and fixed: a blocked GOG or Battle.net game could come back through
+  the store's other list. A PlayStation game with a changed id could too.
+- **Logo picture (2.10.0):** one timing gap found and fixed: a color changed during an import could undo the picture.
+- **HowLongToBeat times (2.11.0):** no problem in the data; the comma of Arabic keyboards was not accepted and now is.
+
 ## Differences between the plan and the code
 
 - **Part 2, step 1:** the plan names the review table `backloggd_reviews`. It is `game_reviews`, because the review is
@@ -91,7 +108,7 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 - **Works:** colors and background, status and finish history, your review.
 - **Languages:** Arabic reads well enough; Spanish and French are not checked by a fluent speaker. All stay Beta.
 - **Folder watching:** not really tested yet, because few games are installed. It still needs a real check.
-- **New points:** in `big-plan.md` under "Next patch (2.8.1)" and "Next features".
+- **New points:** built in 2.8.1 to 2.11.0.
 
 ## Versions and commits
 
@@ -105,6 +122,10 @@ To release a version, use its last commit:
 | 2.6.1 | `3aacdc9` |
 | 2.7.0 | `6c615d8` |
 | 2.8.0 | the commit named "chore(release): 2.8.0, complete the version bump", **not** `ea03ac2` |
+| 2.8.1 | `419037f` |
+| 2.9.0 | `a94a09e` |
+| 2.10.0 | `5b84023` |
+| 2.11.0 | the commit named "chore(release): 2.11.0" |
 
 `ea03ac2` changed only `package.json`, because my script stopped halfway. You asked for no rewritten history, so the
 rest of the bump is in the commit after it.
@@ -144,4 +165,7 @@ Use a game you don't mind changing, on your own account, in a normal browser. Do
 - **2.6.1:** "Your review" in the same file.
 - **2.7.0:** "Watching game folders" in the same file. Most important: ejecting a USB drive, and that a sleeping
   disk is not woken.
+- **2.9.0:** remove and block YouTube, press **Sync now** for PlayStation, and check that it stays away.
+- **2.10.0:** choose a picture for the logo, restart, and remove it again.
+- **2.11.0:** enter times for a game, link it with another game and unlink them.
 - **2.8.0:** "Languages" in the same file. The translations need a reader for each language.
