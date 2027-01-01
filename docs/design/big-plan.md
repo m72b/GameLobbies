@@ -1,6 +1,6 @@
 # GameLobbies: the big plan
 
-Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1), Part 1 (2.5.0), Part 2a (2.6.0), the review kept on this PC (2.6.1) and Part 5 (2.7.0). Checked against 2.3.0 (`219bf8d`).
+Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1), Part 1 (2.5.0), Part 2a (2.6.0), the review kept on this PC (2.6.1), Part 5 (2.7.0) and the screens of Part 3 (2.8.0). Checked against 2.3.0 (`219bf8d`).
 
 This is the one place for planned features. It replaces the separate plans for appearance, ROM
 folder watching, and console view.
@@ -31,8 +31,8 @@ folded game page) is already on GitHub, so the next version follows that.
 | 3 | Statuses, Finished and completion history (Part 2a) | Medium | New tables, backups, game linking and several screens | 2.6.0 |
 | 4 | Review section, saved on this PC (Part 2, step 8) | Small | One folded section on the game page | 2.6.1 |
 | 5 | ROM folder watching (Part 5) | Medium | Little to see, but new background work on the library | 2.7.0 |
-| 6 | Multiple languages (Part 3) | Large | Every screen, backend messages and right-to-left layout | 3.0.0 |
-| 7 | Console view and controller (Part 4) | Large | A second full interface and a new way to control the app | 4.0.0 |
+| 6 | Multiple languages, all screens (Part 3) | Medium | Every screen and right-to-left layout; backend messages are still to do | 2.8.0 |
+| 7 | Console view and controller (Part 4) | Large | A second full interface and a new way to control the app | 3.0.0 |
 | Later | Filling in Backloggd (Part 2b) | Medium | Changes what is sent to an outside site | Next middle number |
 | Later | Backloggd import (Part 2, step 10) | Small | One import window, no new data | Next last number |
 
@@ -383,6 +383,9 @@ remembers whether you left it open.
 - All of this passes against the simulated site in the tests, then on a real account with a test game.
 
 ## Part 3: Multiple languages
+
+Built in 2.8.0, except step 3 (backend messages), Windows dialogs and the tray menu, and the review by fluent speakers
+(step 7).
 
 ### What you get
 

@@ -4,6 +4,16 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- GameLobbies now also speaks **العربية**, **Español** and **Français**. Choose one in **Settings → Appearance → Language** or in the first-time setup; it changes at once. **Follow Windows** is the default, so on a Windows in one of these languages GameLobbies starts in it. They are marked **Beta** until a native speaker has read them.
+- In Arabic the whole app reads from right to left, including the arrow keys and moving cards. File paths and launch options keep their own order.
+- Dates and numbers follow the chosen language.
+
+### Known limits
+- Messages made by the background part of GameLobbies stay in English for now: most error messages, scan results and warnings, Windows dialogs and the tray menu.
+
 ## [2.7.0] — 2027-01-01
 
 ### Added

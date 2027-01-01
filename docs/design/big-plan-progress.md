@@ -11,9 +11,9 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 | Statuses, Finished, completion history (Part 2a) | Medium | 2.6.0 | Done |
 | Review section on this PC (Part 2, step 8) | Small | 2.6.1 | Done |
 | ROM folder watching (Part 5) | Medium | 2.7.0 | Done |
-| Languages (Part 3) | Large | 3.0.0 | In progress |
-| Console view and controller (Part 4) | Large | 4.0.0 | Not started |
-| Backloggd groundwork (Part 2b) | - | none | Not started |
+| Languages, all screens (Part 3) | Medium (was large) | 2.8.0 | Done; backend messages are left |
+| Console view and controller (Part 4) | Large | 3.0.0 | Not started, see Skipped |
+| Backloggd groundwork (Part 2b) | - | none | Not started, see Skipped |
 
 ## Decisions
 
@@ -49,6 +49,11 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 - **Rescan during a watch scan** waits for it instead of saying "already running".
 - **Saving settings** restarts the scan timer only when the scan interval itself changed.
 
+- **Languages (2.8.0):** counted as medium instead of large, as your rule says for a part that is useful and complete in
+  itself: every screen is translated, the messages made in Rust are not. The console view then becomes 3.0.0.
+- **Arabic window buttons** move to the left, as Windows does in Arabic.
+- **No text in Rust was changed,** so logs, dialogs, the tray menu and share text are the same as before.
+
 ## Independent reviews
 
 - **Wallpaper import (2.5.0):** three problems found and fixed: a slow import could be undone by a color
@@ -74,10 +79,38 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 
 ## Differences between the plan and the code
 
+- **Part 2, step 1:** the plan names the review table `backloggd_reviews`. It is `game_reviews`, because the review is
+  useful without Backloggd.
 - **Part 5:** the plan says a deleted game is "marked missing". The code removes a missing game completely when it
   has none of your own data, and marks it only otherwise. That rule is older than the plan and was kept.
 
 ## Skipped
+
+- **Part 3, step 3 (messages made in Rust, about 700):** they need a message name each and touch nearly every backend
+  file. Left out to keep this version safe. Until then these messages are shown in English.
+- **Part 4 (console view):** not started. The usage limit was nearly reached, and this is the largest part. A half-built
+  view would have had to be taken out again. Nothing of it is in the code.
+- **Part 2b (Backloggd):** nothing was built. What was allowed tonight is mostly there from 2a (the hours choice and its
+  calculation in `src/shared/backlog.ts`). The field list is missing, and has nothing to show until the real form is
+  checked. Automatic logging works as before; only its on-screen text moved into the language files.
+
+## What I need from you for Backloggd (2b)
+
+Use a game you don't mind changing, on your own account, in a normal browser. Don't send passwords or cookies.
+
+1. Sign in on backloggd.com, open the game's page and open its log editor (the same one you use to log a day).
+2. Take a picture of every tab of the editor, before changing anything.
+3. For each of these fields write down its exact name and what it accepts: status (and the list of choices), rating,
+   started on, finished on, time to finish, time to master, total time played, platform (and its choices), review,
+   the spoiler mark.
+4. Write down the total time played. Add a journal day of 1 hour and save. Open the editor again: did the total go up
+   by 1 hour, or stay the same? This decides whether hours could be counted twice.
+5. Set the total time yourself, save, and check whether the journal days changed.
+6. Set the status to Completed with a finish date and save. Then see whether the editor offers a second log or replay
+   for the same game, and take a picture of it.
+7. Right-click each field, choose **Inspect**, right-click the marked line and choose **Copy → Copy outerHTML**. Put
+   them in a text file, one per field, and remove your user name if it appears.
+8. Undo your changes on Backloggd. Give the next session the pictures, the answers and the text file.
 
 ## Check by hand
 
@@ -86,3 +119,4 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 - **2.6.1:** "Your review" in the same file.
 - **2.7.0:** "Watching game folders" in the same file. Most important: ejecting a USB drive, and that a sleeping
   disk is not woken.
+- **2.8.0:** "Languages" in the same file. The translations need a reader for each language.

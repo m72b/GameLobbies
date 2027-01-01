@@ -5,7 +5,10 @@ import en from './locales/en.json' with { type: 'json' }
 
 /** The languages offered in Settings. One is added only when its file is complete. */
 export const LANGUAGES: readonly { id: LanguageId; name: string; beta: boolean }[] = [
-  { id: 'en', name: 'English', beta: false }
+  { id: 'en', name: 'English', beta: false },
+  { id: 'ar', name: 'العربية', beta: true },
+  { id: 'es', name: 'Español', beta: true },
+  { id: 'fr', name: 'Français', beta: true }
 ]
 export type LanguageId = 'en' | 'ar' | 'es' | 'fr'
 export type TextKey = keyof typeof en

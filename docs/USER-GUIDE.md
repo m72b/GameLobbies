@@ -502,6 +502,12 @@ The side menu has one entry for each status that has games. Completed games per 
 
 **Your review**, under **Achievements** on the game page, is a place for what you thought of a game. It saves as you type and is shown as plain text, so links and code in it do nothing. **Copy from my notes** adds your notes below it. The review is kept only on this PC and in library backups; nothing is sent to Backloggd. When you link two games that both have a review, the review step asks which one to show. The other one comes back if you unlink them.
 
+## Language
+
+**Settings → Appearance → Language** offers **Follow Windows** (the default), **English**, **العربية**, **Español** and **Français**. It changes at once, without a restart. The first-time setup asks too.
+
+Arabic, Spanish and French are marked **Beta**: they are complete for the screens, but no native speaker has read them yet. A text that is missing is shown in English. Some messages are still always in English, such as most errors, Windows dialogs and the tray menu. Game titles, descriptions, store names, achievements, and your own notes, reviews and collections are never translated. Changing the language changes only what you see, never your library or backups.
+
 ## Themes
 
 GameLobbies ships with a built-in dark fallback theme. Additional themes can be loaded from HTTPS JSON or token-only CSS URLs and applied without restarting the app. Theme values are validated design tokens; remote CSS is not injected as executable stylesheet content. A theme may define its name, colors, font, corner radius, spacing, hover effect, and an HTTPS background image. Loaded theme data is cached locally for offline use.

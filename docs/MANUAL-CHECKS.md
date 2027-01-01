@@ -2,6 +2,15 @@
 
 Checks that need a real desktop session and are not covered by `cargo test`.
 
+## Languages
+
+1. In **Settings → Appearance → Language** choose each language: every screen changes at once, without a restart. Restart GameLobbies: it starts in that language.
+2. With Spanish and French at 800 x 600 and at full size, look at the library, a game page, Statistics, Achievements, Storage and every Settings page: no button or label is cut off.
+3. In Arabic the side menu is on the right and the window buttons are on the left. The window can be dragged, resized and closed. Arrow keys and dragging a card (Sort: Custom) go the way you expect. Opening and closing a game page still grows out of its card.
+4. In Arabic, folder paths, launch options and version numbers still read from left to right.
+5. Add a collection and a note in one language and switch: both are unchanged. Export a library backup and import it in another language.
+6. Ask a fluent speaker to read each language. The texts are in `src/shared/locales/`.
+
 ## Watching game folders
 
 Use a game folder that has been scanned once with **Rescan**.

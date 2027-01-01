@@ -4,8 +4,11 @@ import { Fragment, useSyncExternalStore, type ReactNode } from 'react'
 import { LANGUAGES, currentLanguage, isRtl, onLanguage, pickLanguage, pieces, setLanguage, t, type LanguageId, type Messages, type TextKey, type Values } from '../shared/i18n'
 import type { Settings } from '../shared/types'
 
-const loaders: Partial<Record<LanguageId, () => Promise<{ default: unknown }>>> = {
-  en: () => import('../shared/locales/en.json')
+const loaders: Record<LanguageId, () => Promise<{ default: unknown }>> = {
+  en: () => import('../shared/locales/en.json'),
+  ar: () => import('../shared/locales/ar.json'),
+  es: () => import('../shared/locales/es.json'),
+  fr: () => import('../shared/locales/fr.json')
 }
 
 const REMEMBERED = 'gamelobbies.language'
@@ -15,8 +18,8 @@ let wanted: LanguageId = 'en'
 export async function applyLanguage(setting: string) {
   const id = pickLanguage(setting, navigator.languages)
   wanted = id
-  const texts = (await loaders[id]?.())?.default as Messages | undefined
-  if (wanted !== id || !texts) return
+  const texts = (await loaders[id]()).default as Messages
+  if (wanted !== id) return
   setLanguage(id, texts, navigator.languages)
   document.documentElement.lang = id
   document.documentElement.dir = isRtl() ? 'rtl' : 'ltr'
