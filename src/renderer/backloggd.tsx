@@ -1,14 +1,17 @@
 // The Backloggd logging card, its notices and the per-game row on the game page.
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { BookMarked, Check, ExternalLink, History, LogIn, ShieldCheck, TriangleAlert, X } from 'lucide-react'
-import type { BackloggdEntry, BackloggdGame, BackloggdStatus, PastSession } from '../shared/types'
+import { BookMarked, Check, ExternalLink, History, ListChecks, LogIn, ShieldCheck, TriangleAlert, X } from 'lucide-react'
+import type { BackloggdEntry, BackloggdFieldResult, BackloggdGame, BackloggdSend, BackloggdStatus, PastSession } from '../shared/types'
 import { backloggdSearchUrl } from '../shared/sessions'
 import { t } from '../shared/i18n'
 import { useLanguage } from './language'
 import { formatTime } from './format'
 import { allPickable, canAddPast, dayCheck, groupPastSessions, pastDurationText, pastHint, pastNote, pastStartNote, pastStateText, pastTotals, shortDaysText, toggleDay, totalsText, waitText } from '../shared/backloggd'
-import { checkPageInput, checkText, entryStateText, formatDay, formatMinutes, gameLine, orderEntries, pageLink, pickNotice, pruneDismissed, statusLine, statusNotSetText } from '../shared/backloggd'
+import { checkPageInput, checkText, entryStateText, formatDay, formatMinutes, formatWhen, gameLine, orderEntries, pageLink, pickNotice, pruneDismissed, statusLine, statusNotSetText, type EntryTone } from '../shared/backloggd'
+import { activityList, canCancelSend, canDismissSend, canRetrySend, gameSends, resultGroups, sendLabel, type SendLabel } from '../shared/backloggd-fields'
+import type { TextKey } from '../shared/i18n'
+import { LogToBackloggdDialog, fieldName, forgetSeenStatuses, seenText } from './backloggd-fields'
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
 
@@ -22,6 +25,7 @@ export function useBackloggd(say: (text: string) => void) {
     const off = window.lobby.backloggd.onChanged(next => { if (live) setStatus(next) })
     return () => { live = false; off() }
   }, [])
+  useEffect(() => { if (status?.state === 'disconnected') forgetSeenStatuses() }, [status?.state])
   const run = useCallback(async (action: () => Promise<BackloggdStatus>, fallback: string) => {
     setBusy(true)
     try { setStatus(await action()); return true }
@@ -37,6 +41,7 @@ export function useBackloggd(say: (text: string) => void) {
     setAuto: (enabled: boolean) => run(() => window.lobby.backloggd.setAuto(enabled), t('accounts.blChangeFailed')),
     show: () => run(() => window.lobby.backloggd.show(), t('accounts.blShowFailed')),
     retry: (id: string) => run(() => window.lobby.backloggd.retry(id), t('accounts.blRetryFailed')),
+    removeSend: (id: string) => run(() => window.lobby.backloggd.cancelFields(id), t('accounts.blCancelFailed')),
     resolve: (id: string, logged: boolean) => run(() => window.lobby.backloggd.resolve(id, logged), t('accounts.blSaveFailed'))
   }), [status, busy, run])
 }
@@ -98,10 +103,52 @@ function EntryRow({ entry, backloggd }: { entry: BackloggdEntry; backloggd: Back
   </li>
 }
 
+const SEND_LABELS: Record<SendLabel, [TextKey, EntryTone]> = {
+  waiting: ['accounts.blWaiting', 'neutral'], sending: ['accounts.blSending', 'neutral'], sent: ['accounts.blSent', 'ok'], same: ['accounts.blAlreadySame', 'ok'],
+  partly: ['accounts.blPartly', 'action'], failed: ['accounts.blFailed', 'problem'], check: ['accounts.blNeedsLook', 'action'], needsYou: ['accounts.blNeedsYou', 'action']
+}
+function openResult(result: BackloggdFieldResult) {
+  const field = fieldName(result.field)
+  const text = result.outcome === 'skipped' ? t('accounts.blResultSkipped', { field }) : result.outcome === 'notSent' ? t('accounts.blResultNotSent', { field }) : result.outcome === 'byItself' ? t('accounts.blResultByItself', { field }) : t('accounts.blResultUnsure', { field })
+  return [text, seenText(result), result.reason].filter(Boolean).join(' · ')
+}
+
+/** One send of a game's fields. What reached Backloggd is listed field by field, never as a whole. */
+function SendRow({ send, backloggd, named }: { send: BackloggdSend; backloggd: Backloggd; named: boolean }) {
+  const [open, setOpen] = useState(false)
+  const now = sendLabel(send)
+  const [label, tone] = SEND_LABELS[now]
+  const { done, same, open: rest, changed } = resultGroups(send.results)
+  const names = (fields: BackloggdSend['fields']) => fields.map(fieldName).join(' · ')
+  const look = now === 'check' || now === 'failed' || now === 'partly'
+  const busy = backloggd.busy
+  return <li className="bl-entry">
+    <div className="bl-entry-line">
+      {named && <b className="bl-entry-title">{send.title}</b>}
+      <span className="bl-entry-when">{formatWhen(send.createdAt)}</span>
+      <span className={'bl-state ' + tone}>{t(label)}</span>
+      {named && pageLink(send.page) && <a className="external-link" href={pageLink(send.page)!} title={t('accounts.blOpensGame')}>Backloggd <ExternalLink size={16} /></a>}{/* i18n-same */}
+    </div>
+    {send.results.length === 0 && <small>{names(send.fields)}</small>}
+    {done.length > 0 && <small>{t('accounts.blResultSent', { fields: names(done) })}</small>}
+    {same.length > 0 && <small>{t('accounts.blResultSame', { fields: names(same) })}</small>}
+    {rest.map(result => <small key={result.field} className="inline-warning">{openResult(result)}</small>)}
+    {changed.map(result => <small key={'c' + result.field}>{openResult(result)}</small>)}
+    {send.message && <small className={send.state === 'failed' ? 'key-row-problem' : ''}>{send.message}</small>}
+    {(canCancelSend(send) || canDismissSend(send)) && <div className="account-actions">
+      {send.state === 'needsYou' && <button type="button" className="primary-button" disabled={busy} onClick={() => void backloggd.show()}>{t('accounts.blOpen')}</button>}
+      {canRetrySend(send) && <button type="button" className="secondary-button" disabled={busy} onClick={() => void backloggd.retry(send.id)}>{t('common.retry')}</button>}
+      {look && <button type="button" className="secondary-button" onClick={() => setOpen(true)}>{t('accounts.blFull')}</button>}
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => void backloggd.removeSend(send.id)}>{canCancelSend(send) ? t('common.cancel') : t('accounts.blDismiss')}</button>
+    </div>}
+    {open && <LogToBackloggdDialog gameId={send.gameId} title={send.title} onClose={() => setOpen(false)} />}
+  </li>
+}
+
 export function BackloggdCard({ backloggd }: { backloggd: Backloggd }) {
   const { status, busy } = backloggd
   const [confirming, setConfirming] = useState(false)
-  const entries = useMemo(() => status ? orderEntries(status.entries) : [], [status])
+  const activity = useMemo(() => status ? activityList(orderEntries(status.entries), status.sends) : [], [status])
   const wait = waitText(status)
   useEffect(() => { if (status?.state !== 'connected') setConfirming(false) }, [status?.state])
   return <div className="settings-card" id="settings-backloggd">
@@ -145,9 +192,9 @@ export function BackloggdCard({ backloggd }: { backloggd: Backloggd }) {
     </>}
     {status && status.state !== 'disconnected' && <div className="bl-activity">
       <div className="detail-label">{t('accounts.blRecent')}</div>
-      {entries.length === 0
+      {activity.length === 0
         ? <p className="muted-text">{t('accounts.blNothingYet')}</p>
-        : <ul className="bl-entries">{entries.map(entry => <EntryRow key={entry.id} entry={entry} backloggd={backloggd} />)}</ul>}
+        : <ul className="bl-entries">{activity.map(item => item.kind === 'day' ? <EntryRow key={item.id} entry={item.entry} backloggd={backloggd} /> : <SendRow key={item.id} send={item.send} backloggd={backloggd} named />)}</ul>}
     </div>}
   </div>
 }
@@ -183,24 +230,36 @@ export function BackloggdNotice({ status, enabled, belowUpdate, onOpen }: {
   </div>
 }
 
-export function BackloggdGameRow({ gameId, title, hidden, tracked, connected, onAdded }: {
+/** The game's page on Backloggd and its Don't log choice. Reads only this PC. */
+export function useBackloggdGame(gameId: string, connected: boolean) {
+  const [found, setFound] = useState<{ gameId: string; game: BackloggdGame } | null>(null)
+  useEffect(() => {
+    setFound(null)
+    if (!connected) return
+    let live = true
+    void window.lobby.backloggd.game(gameId).then(game => { if (live) setFound({ gameId, game }) }).catch(() => undefined)
+    return () => { live = false }
+  }, [gameId, connected])
+  const setGame = useCallback((game: BackloggdGame) => setFound({ gameId, game }), [gameId])
+  return { game: found?.gameId === gameId ? found.game : null, setGame }
+}
+
+export function BackloggdGameRow({ gameId, title, hidden, tracked, connected, page, backloggd, onAdded }: {
   gameId: string; title: string; hidden: boolean; tracked: boolean; connected: boolean
+  page: ReturnType<typeof useBackloggdGame>; backloggd: Backloggd
   onAdded(status: BackloggdStatus, days: number): void
 }) {
-  const [game, setGame] = useState<BackloggdGame | null>(null)
+  const { game, setGame } = page
   const [pastOpen, setPastOpen] = useState(false)
+  const [logOpen, setLogOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   const [problem, setProblem] = useState('')
   const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    setGame(null); setEditing(false); setProblem(''); setPastOpen(false)
-    if (!connected) return
-    let live = true
-    void window.lobby.backloggd.game(gameId).then(next => { if (live) setGame(next) }).catch(() => undefined)
-    return () => { live = false }
-  }, [gameId, connected])
+  useEffect(() => { setEditing(false); setProblem(''); setPastOpen(false); setLogOpen(false) }, [gameId, connected])
   if (!connected) return null
+  const sends = gameSends(backloggd.status?.sends ?? [], gameId)
+  const wait = sends.some(send => send.state === 'waiting') ? waitText(backloggd.status) : null
   const line = gameLine(game, hidden, tracked)
   const link = pageLink(line.page ?? undefined)
   const apply = async (page: string | null, excluded: boolean) => {
@@ -222,6 +281,7 @@ export function BackloggdGameRow({ gameId, title, hidden, tracked, connected, on
     </div>
     {game && !hidden && tracked && !game.excluded && !editing && <div className="bl-game-past">
       <button type="button" className="secondary-button" disabled={!game.page || saving} onClick={() => setPastOpen(true)}><History size={16} /> {t('accounts.blAddPast')}</button>
+      <button type="button" className="secondary-button" disabled={!game.page || saving} onClick={() => setLogOpen(true)}><ListChecks size={16} /> {t('accounts.blFull')}</button>
       {!game.page && <small>{t('accounts.blLinkFirst')}</small>}
     </div>}
     {game && !hidden && tracked && !editing && <div className="bl-game-actions">
@@ -230,6 +290,9 @@ export function BackloggdGameRow({ gameId, title, hidden, tracked, connected, on
       {line.canExclude && <button type="button" className="secondary-button" disabled={saving} title={t('accounts.blDontLogTitle')} onClick={() => void apply(game.page && game.source === 'user' ? game.page : null, true)}>{t('accounts.blDontLog')}</button>}
       {game.excluded && <button type="button" className="secondary-button" disabled={saving} onClick={() => void apply(game.source === 'user' && game.page ? game.page : null, false)}><Check size={16} /> {t('accounts.blLogAgain')}</button>}
     </div>}
+    {sends.length > 0 && <ul className="bl-entries bl-game-sends">{sends.map(send => <SendRow key={send.id} send={send} backloggd={backloggd} named={false} />)}</ul>}
+    {wait && <p className="muted-text">{wait}</p>}
+    {logOpen && <LogToBackloggdDialog key={gameId} gameId={gameId} title={title} onClose={() => setLogOpen(false)} />}
     {pastOpen && <PastSessionsDialog gameId={gameId} title={title} onClose={() => setPastOpen(false)} onAdded={(status, days) => { setPastOpen(false); onAdded(status, days) }} />}
     {editing && <form className="bl-game-edit" onSubmit={submit}>
       <label className="bl-address">{t('accounts.blAddressOrName')}
@@ -257,7 +320,7 @@ const PastRow = memo(function PastRow({ session, checked, onToggle }: { session:
   </li>
 })
 
-function PastSessionsDialog({ gameId, title, onClose, onAdded }: { gameId: string; title: string; onClose(): void; onAdded(status: BackloggdStatus, days: number): void }) {
+export function PastSessionsDialog({ gameId, title, onClose, onAdded }: { gameId: string; title: string; onClose(): void; onAdded(status: BackloggdStatus, days: number): void }) {
   const [sessions, setSessions] = useState<PastSession[] | null>(null)
   const [plan, setPlan] = useState<{ batch: number; ends: number[] }>({ batch: 1, ends: [] })
   const [error, setError] = useState('')

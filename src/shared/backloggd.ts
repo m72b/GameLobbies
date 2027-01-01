@@ -232,6 +232,7 @@ export function noticeCandidates(status: BackloggdStatus | null): BackloggdNotic
     const notice = noticeFor(entry)
     if (notice) list.push(notice)
   }
+  for (const send of status.sends ?? []) if (send.state === 'check') list.push({ key: send.id + ':check', kind: 'check', heading: t('accounts.blNoticeCheck'), detail: t('accounts.blNoticeSend', { title: send.title }) })
   return list
 }
 

@@ -190,6 +190,7 @@ export default function App() {
   const keys = useApiKeys(notice)
   const accounts = useAccounts(notice, () => void keys.reload())
   const backloggd = useBackloggd(notice)
+  const backloggdConnected = backloggd.status?.state === 'connected' || backloggd.status?.state === 'needsYou'
   useEffect(() => {
     void window.lobby.setup.get().then(info => { setSetupInfo(info); if (info.show) setSetupOpen(true) }).catch(() => undefined)
   }, [])
@@ -799,7 +800,7 @@ export default function App() {
     <main ref={mainRef} className={'main' + (pageOpen ? ' page-open' : '') + (settingsOpen || setupOpen ? ' settings-open' : '') + ((statsOpen || achOpen) && !pageOpen && !settingsOpen ? ' stats-open' : '')}>
       {setupOpen && setupInfo && <SetupView info={setupInfo} settings={settings} onSettings={setSettings} accounts={accounts} keys={keys} say={notice} onDone={closeSetup} />}
       {!setupOpen && settingsOpen && <SettingsView settings={settings} onSettings={setSettings} collections={collections} say={notice} keys={keys} accounts={accounts} backloggd={backloggd} onRunSetup={() => void openSetup()} page={settingsPage} onPage={setSettingsPage} anchor={settingsAnchor} onAnchorDone={() => setSettingsAnchor(undefined)} onClose={closeSettings} />}
-      {!setupOpen && pageOpen && openGameData && <GamePage origin={zoomRef.current} collections={collections.list} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} backloggdConnected={backloggd.status?.state === 'connected' || backloggd.status?.state === 'needsYou'} onBackloggdAdded={(next, days) => { backloggd.apply(next); notice(pastAddedText(days)) }} />}
+      {!setupOpen && pageOpen && openGameData && <GamePage origin={zoomRef.current} collections={collections.list} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} backloggd={backloggd} backloggdConnected={backloggdConnected} onBackloggdAdded={(next, days) => { backloggd.apply(next); notice(pastAddedText(days)) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && statsOpen && <StatsView say={notice} onClose={closeStats} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && achOpen && <AchievementsDashboardView onClose={closeAch} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !achOpen && storageOpen && <StorageView notice={notice} onClose={() => setStorageOpen(false)} onOpen={id => { const game = games.find(item => item.id === id); if (game) { setStorageOpen(false); openGame(game) } }} />}
@@ -870,7 +871,7 @@ export default function App() {
       {menuOptions.map(option => <button key={option.action} disabled={option.disabled} className={(option.action === 'Remove' ? 'danger ' : '') + (option.disabled ? 'menu-item-disabled' : '')} onClick={() => { if (!option.disabled) void menuAction(option.action, menu.game) }}>{option.label}</button>)}
     </div></>}
     {removing && <RemoveDialog game={removing} onClose={() => setRemoving(null)} onChoose={choice => void removeGame(removing, choice)} />}
-    {statusGame && <StatusDialog game={statusGame} libraryVersion={libraryVersion} onClose={() => setStatusGameId(null)} />}
+    {statusGame && <StatusDialog game={statusGame} libraryVersion={libraryVersion} canAdd={backloggdConnected && !statusGame.hidden && !settings.trackingExcludedGameIds.includes(statusGame.id)} onClose={() => setStatusGameId(null)} />}
     {collectionDialog && <CollectionsDialog game={collectionDialog.game && games.find(item => item.id === collectionDialog.game!.id) || null} collections={collections} say={notice} onClose={() => setCollectionDialog(null)} />}
     {historyOpen && <SessionHistory running={running} onClose={() => setHistoryOpen(false)} />}
     {adding && <div className="modal-scrim"><form className="modal" onSubmit={addGame}>

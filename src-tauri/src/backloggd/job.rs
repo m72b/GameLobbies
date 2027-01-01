@@ -3,7 +3,8 @@
 // The order is load bearing: the session is proven on the home page; the status is read before
 // anything is clicked; earlier plays are known before the day is clicked; the day dialog is read
 // only after the request that fills it finished; the day's time from before and the new total are
-// stored before anything is typed, and nothing reaches Backloggd before the editor's Save click.
+// stored before anything is typed. The day's time reaches Backloggd with the editor's Save click,
+// but the Playing toggle saves the moment it is clicked, so it is remembered at once.
 
 use super::plan::{self, FirstEvidence, NeedReason, Resolution, Status, Stop, Verdict};
 use super::script::{self, Op, Point};
@@ -31,6 +32,8 @@ pub trait Host: Sync {
     fn persist(&self, day: &str, before: i64, target: i64) -> Result<(), String>;
     fn still_owed(&self, day: &str) -> bool;
     fn refused(&self) -> Option<Stop>;
+    /// Playing was set on Backloggd, which keeps it even if the visit fails afterwards.
+    fn playing_set(&self) {}
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,9 +89,9 @@ pub enum Outcome {
     Cancelled,
 }
 
-type Step<T> = Result<T, Outcome>;
+pub(super) type Step<T> = Result<T, Outcome>;
 
-fn stop(e: DriveError, step: &'static str, page: Option<&str>) -> Outcome {
+pub(super) fn stop(e: DriveError, step: &'static str, page: Option<&str>) -> Outcome {
     match e {
         DriveError::Cancelled => Outcome::Cancelled,
         DriveError::Window(message) => {
@@ -102,7 +105,7 @@ fn stop(e: DriveError, step: &'static str, page: Option<&str>) -> Outcome {
     }
 }
 
-fn failed(message: &'static str, step: &'static str, page: Option<&str>) -> Outcome {
+pub(super) fn failed(message: &'static str, step: &'static str, page: Option<&str>) -> Outcome {
     log::info!("Backloggd: {step}: {message}");
     Outcome::Failed {
         message,
@@ -113,17 +116,17 @@ fn failed(message: &'static str, step: &'static str, page: Option<&str>) -> Outc
 
 static STRUCTURE_LOGGED: AtomicBool = AtomicBool::new(false);
 
-fn polls(ms: u64) -> u64 {
+pub(super) fn polls(ms: u64) -> u64 {
     (ms / POLL_MS).max(1)
 }
 
-struct Ctx<'a, H: Host> {
-    h: &'a H,
-    page: Option<String>,
+pub(super) struct Ctx<'a, H: Host> {
+    pub(super) h: &'a H,
+    pub(super) page: Option<String>,
 }
 
 impl<H: Host> Ctx<'_, H> {
-    async fn read<T>(
+    pub(super) async fn read<T>(
         &self,
         op: Op,
         arg: Value,
@@ -168,6 +171,16 @@ impl<H: Host> Ctx<'_, H> {
         if let Some(day) = day {
             arg["day"] = json!(day);
         }
+        self.click_at(arg, step).await
+    }
+
+    /// Clicks a target of `script::TARGETS` once it stands still; false when it can't be used.
+    pub(super) async fn click_at(&self, arg: Value, step: &'static str) -> Step<bool> {
+        let name = arg["name"].as_str().unwrap_or_default();
+        if !script::TARGETS.contains(&name) {
+            log::error!("Backloggd: {step}: {name} is not a click target.");
+            return Ok(false);
+        }
         let Some(first) = self.read(Op::Rect, arg.clone(), script::rect, step).await? else {
             return Ok(false);
         };
@@ -185,7 +198,7 @@ impl<H: Host> Ctx<'_, H> {
         }
     }
 
-    async fn must_click(
+    pub(super) async fn must_click(
         &self,
         name: &str,
         day: Option<&str>,
@@ -217,7 +230,7 @@ impl<H: Host> Ctx<'_, H> {
         Err(failed(missing, step, self.page.as_deref()))
     }
 
-    async fn probe(&self, step: &'static str) -> Step<script::ProbeResult> {
+    pub(super) async fn probe(&self, step: &'static str) -> Step<script::ProbeResult> {
         let mut last = None;
         for _ in 0..polls(10_000) {
             let p = self.read(Op::Probe, json!({}), script::probe, step).await?;
@@ -230,7 +243,7 @@ impl<H: Host> Ctx<'_, H> {
         last.ok_or_else(|| failed("Backloggd's page did not finish loading.", step, None))
     }
 
-    async fn open(
+    pub(super) async fn open(
         &self,
         url: &str,
         home: bool,
@@ -269,7 +282,7 @@ impl<H: Host> Ctx<'_, H> {
         }
     }
 
-    async fn editor(&self, step: &'static str) -> Step<script::Editor> {
+    pub(super) async fn editor(&self, step: &'static str) -> Step<script::Editor> {
         self.read(Op::Editor, json!({}), script::editor, step).await
     }
 
@@ -299,7 +312,7 @@ impl<H: Host> Ctx<'_, H> {
         self.read(Op::Dialog, json!({}), script::dialog, step).await
     }
 
-    async fn log_structure(&self, why: &str) {
+    pub(super) async fn log_structure(&self, why: &str) {
         if STRUCTURE_LOGGED.swap(true, Ordering::SeqCst) {
             log::info!("Backloggd: {why}.");
             return;
@@ -515,6 +528,9 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
             h.sleep(600).await;
             let after = ctx.editor("status").await?;
             playing_failed = plan::read_status(&after.status) != Status::Playing;
+            if !playing_failed {
+                h.playing_set();
+            }
         } else {
             playing_failed = true;
         }

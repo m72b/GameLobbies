@@ -1,17 +1,17 @@
 // Status, the Finished panel and the completion history on the game page.
-// Ticking Finished is the only thing that opens the panel; closing it without saving changes nothing.
+// Only ticking Finished or choosing Use Backloggd's status opens the panel; closing it without saving changes nothing.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, RotateCcw, Trash2, X } from 'lucide-react'
 import { MAX_COMPLETION_NOTE, OUTCOMES, STATUS_NAMES, finishSeconds, hoursOptions, hoursText, isFinished, parseHours, parseHoursMemory, rememberChoice, secondsAfter, sessionDay, startingChoice, type Completion, type CompletionInput, type FinishInfo, type FinishMoment, type GameBacklog, type HoursChoice, type Outcome, type StatusEntry } from '../shared/backlog'
 import { formatDate, formatSession, formatTotal } from './format'
 import { formatDay, todayIso } from './game-notes'
+import { BackloggdList, HOURS_KEY, useBackloggdList, type StatusOffer } from './backloggd-fields'
 import { Fold } from './fold'
 import { t } from '../shared/i18n'
 import { T, useLanguage } from './language'
 import './backlog.css'
 
-const HOURS_KEY = 'gameLobby.finishHours'
 const LISTED_SESSIONS = 50
 const readHours = () => { try { return parseHoursMemory(window.localStorage.getItem(HOURS_KEY)) } catch { return parseHoursMemory(null) } }
 const errorText = (error: unknown) => error instanceof Error ? error.message : t('game.couldNotSave')
@@ -42,11 +42,11 @@ function OutcomePicker({ value, onChange }: { value: Outcome; onChange(next: Out
   </div>
 }
 
-function FinishDialog({ gameId, title, onClose, onSaved }: { gameId: string; title: string; onClose(): void; onSaved(next: GameBacklog): void }) {
+function FinishDialog({ gameId, title, start, canAdd, onClose, onSaved }: { gameId: string; title: string; start?: { outcome: Outcome; day: string | null }; canAdd: boolean; onClose(): void; onSaved(next: GameBacklog): void }) {
   const [info, setInfo] = useState<FinishInfo | null>(null)
-  const [outcome, setOutcome] = useState<Outcome>('completed')
+  const [outcome, setOutcome] = useState<Outcome>(start?.outcome ?? 'completed')
   const [when, setWhen] = useState('')
-  const [day, setDay] = useState(todayIso())
+  const [day, setDay] = useState(start?.day || todayIso())
   const [hours, setHours] = useState<HoursChoice>('page')
   const [own, setOwn] = useState('')
   const [forAll, setForAll] = useState(false)
@@ -54,12 +54,23 @@ function FinishDialog({ gameId, title, onClose, onSaved }: { gameId: string; tit
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [offer, setOffer] = useState(false)
+  const [add, setAdd] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const dialogRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    setOffer(false)
+    if (!canAdd) return
+    let live = true
+    window.lobby.backloggd.game(gameId).then(game => { if (live) setOffer(!!game.page && !game.excluded) }).catch(() => undefined)
+    return () => { live = false }
+  }, [gameId, canAdd])
   useEffect(() => {
     let live = true
     window.lobby.backlog.finishInfo(gameId).then(next => {
       if (!live) return
       setInfo(next)
-      setWhen(next.sessions[0] ? 's' + next.sessions[0].id : 'day')
+      setWhen(start?.day ? 'day' : next.sessions[0] ? 's' + next.sessions[0].id : 'day')
       setHours(startingChoice(readHours(), gameId, hoursOptions(next)))
     }).catch(caught => { if (live) setError(errorText(caught)) })
     return () => { live = false }
@@ -76,27 +87,40 @@ function FinishDialog({ gameId, title, onClose, onSaved }: { gameId: string; tit
   const completed = outcome === 'completed'
   const resultDetail = result && after > 0 && total !== null ? ' ' + t('game.minusAfter', { total: formatTotal(total), after: formatTotal(after) }) : ''
 
+  const entry: CompletionInput = {
+    outcome, full: completed && full, note,
+    date: moment.kind === 'day' ? day : session ? sessionDay(session) : null,
+    sessionId: session?.id ?? null,
+    finishSeconds: result || null
+  }
+  const adding = offer && add
+  const list = useBackloggdList(gameId, adding, { completion: { ...entry, id: 0 }, seconds: total })
+  useEffect(() => { if (saved) dialogRef.current?.focus() }, [saved, list.queued])
+
+  // Saving here never waits for Backloggd. If its list is still loading, the panel stays open with it.
   const save = async () => {
+    if (saved) return
     if (badHours) { setError(t('game.hoursBad')); return }
+    const ready = !list.loading && list.view !== null
     setBusy(true); setError('')
     try {
-      const next = await window.lobby.backlog.finish(gameId, {
-        outcome, full: completed && full, note,
-        date: moment.kind === 'day' ? day : session ? sessionDay(session) : null,
-        sessionId: session?.id ?? null,
-        finishSeconds: result || null
-      })
+      const next = await window.lobby.backlog.finish(gameId, entry)
       try { window.localStorage.setItem(HOURS_KEY, JSON.stringify(rememberChoice(readHours(), gameId, hours, forAll))) } catch { /* asks again next time */ }
       onSaved(next)
-    } catch (caught) { setError(errorText(caught)); setBusy(false) }
+    } catch (caught) { setError(errorText(caught)); setBusy(false); return }
+    setBusy(false)
+    if (!adding || ready && list.count === 0) { onClose(); return }
+    setSaved(true)
+    if (ready) void list.send()
   }
 
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <form className="modal bk-finish" role="dialog" aria-modal="true" aria-label={t('game.finishedTitle', { title })} onSubmit={event => { event.preventDefault(); void save() }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
+    <form className={'modal bk-finish' + (adding ? ' blf-modal' : '')} ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('game.finishedTitle', { title })} onSubmit={event => { event.preventDefault(); void save() }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
       <div className="modal-head"><h2>{t('game.finishedTitle', { title })}</h2><button type="button" aria-label={t('common.close')} onClick={onClose}><X size={16} /></button></div>
-      <div className="bk-question">{t('game.howEnded')}</div>
-      <OutcomePicker value={outcome} onChange={setOutcome} />
-      {info && <>
+      {saved && !list.queued && <p className="blf-note" role="status">{t('accounts.blSaved')}</p>}
+      {!saved && <><div className="bk-question">{t('game.howEnded')}</div>
+      <OutcomePicker value={outcome} onChange={setOutcome} /></>}
+      {info && !saved && <>
         <label>{completed ? t('game.whichFinish') : t('game.whichLast')}
           <select value={when} autoFocus onChange={event => setWhen(event.target.value)}>
             {info.sessions.slice(0, LISTED_SESSIONS).map(item => <option key={item.id} value={'s' + item.id}>{formatDate(item.startedAt)} · {formatSession(item.seconds)}</option>)}
@@ -115,20 +139,31 @@ function FinishDialog({ gameId, title, onClose, onSaved }: { gameId: string; tit
         {hours !== 'own' && options.length > 2 && <label className="toggle-row"><span>{t('game.useForAll', { source: options.find(item => item.id === hours)?.name ?? '' })}<small>{t('game.useForAllHelp')}</small></span><input type="checkbox" checked={forAll} onChange={event => setForAll(event.target.checked)} /></label>}
         {completed && <label className="toggle-row"><span>{t('game.fullComplete')}</span><input type="checkbox" checked={full} onChange={event => setFull(event.target.checked)} /></label>}
         <label>{t('game.noteOptional')}<textarea value={note} rows={2} maxLength={MAX_COMPLETION_NOTE} onChange={event => setNote(event.target.value)} /></label>
-        <p className="muted-text">{t('game.savedOnlyHere')}</p>
+        {offer && <label className="toggle-row"><span>{t('accounts.blAddTo')}<small>{t('accounts.blAddHelp')}</small></span><input type="checkbox" checked={add} disabled={busy} onChange={event => setAdd(event.target.checked)} /></label>}
+        {!adding && <p className="muted-text">{t('game.savedOnlyHere')}</p>}
       </>}
+      {adding && <BackloggdList list={list} title={title} />}
       {!info && !error && <div className="empty-inline">{t('game.preparing')}</div>}
       {error && <div className="form-error" role="alert">{error}</div>}
-      <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>{t('common.cancel')}</button><button className="primary-button" disabled={!info || busy}>{t('common.save')}</button></div>
+      <div className="modal-actions">{saved
+        ? <>
+          <button type="button" className={list.queued ? 'primary-button' : 'secondary-button'} onClick={onClose}>{list.queued ? t('common.done') : t('common.close')}</button>
+          {!list.queued && <button type="button" className="primary-button" disabled={list.busy || list.count === 0} onClick={() => void list.send()}>{t('accounts.blAddItems', { count: list.count })}</button>}
+        </>
+        : <>
+          <button type="button" className="secondary-button" onClick={onClose}>{t('common.cancel')}</button>
+          <button className="primary-button" disabled={!info || busy}>{adding && list.count > 0 ? t('accounts.blSaveAdd', { count: list.count }) : t('common.save')}</button>
+        </>}</div>
     </form>
   </div>
 }
 
-export function StatusBlock({ gameId, title, backlog }: { gameId: string; title: string; backlog: ReturnType<typeof useGameBacklog> }) {
+/** `canAdd`: Backloggd is connected and the game isn't hidden or left out. `offer`: another status seen there. */
+export function StatusBlock({ gameId, title, backlog, canAdd, offer }: { gameId: string; title: string; backlog: ReturnType<typeof useGameBacklog>; canAdd: boolean; offer?: StatusOffer | null }) {
   const { data, setData } = backlog
-  const [finishing, setFinishing] = useState(false)
+  const [finishing, setFinishing] = useState<'own' | { outcome: Outcome; day: string | null } | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => { setFinishing(false); setError('') }, [gameId])
+  useEffect(() => { setFinishing(null); setError('') }, [gameId])
   const status = data?.status ?? null
   const finished = isFinished(status)
   const change = (next: 'backlog' | 'playing' | null) => {
@@ -139,19 +174,23 @@ export function StatusBlock({ gameId, title, backlog }: { gameId: string; title:
     <div className="chip-group compact bk-status" role="group" aria-label={t('game.status')}>
       {(['backlog', 'playing'] as const).map(item => <button key={item} type="button" className={'chip' + (status === item ? ' active' : '')} aria-pressed={status === item} disabled={!data || finished} title={finished ? t('game.untickFirst') : status === item ? t('game.clickToClear') : undefined} onClick={() => change(status === item ? null : item)}>{STATUS_NAMES[item]}</button>)}
     </div>
-    <label className="bk-finished"><input type="checkbox" checked={finished} disabled={!data} onChange={() => finished ? change('playing') : setFinishing(true)} /> {t('game.finished')}{finished && <span className="muted-text"> · {STATUS_NAMES[status]}</span>}</label>
+    <label className="bk-finished"><input type="checkbox" checked={finished} disabled={!data} onChange={() => finished ? change('playing') : setFinishing('own')} /> {t('game.finished')}{finished && <span className="muted-text"> · {STATUS_NAMES[status]}</span>}</label>
     {finished && <button type="button" className="yn-link bk-replay" title={t('game.replayTitle')} onClick={() => change('playing')}><RotateCcw size={12} /> {t('game.startReplay')}</button>}
+    {offer && <div className="bl-offer">
+      <p>{t('accounts.blStatusThere', { status: STATUS_NAMES[offer.status] })}</p>
+      <button type="button" className="secondary-button" onClick={() => offer.status === 'playing' || offer.status === 'backlog' ? change(offer.status) : setFinishing({ outcome: offer.status, day: offer.finishedOn })}>{t('accounts.blUseStatus')}</button>
+    </div>}
     {error && <div className="form-error" role="alert">{error}</div>}
-    {finishing && <FinishDialog gameId={gameId} title={title} onClose={() => setFinishing(false)} onSaved={next => { setData(next); setFinishing(false) }} />}
+    {finishing && <FinishDialog key={gameId} gameId={gameId} title={title} start={finishing === 'own' ? undefined : finishing} canAdd={canAdd && finishing === 'own'} onClose={() => setFinishing(null)} onSaved={setData} />}
   </>
 }
 
-export function StatusDialog({ game, libraryVersion, onClose }: { game: { id: string; title: string }; libraryVersion: number; onClose(): void }) {
+export function StatusDialog({ game, libraryVersion, canAdd, onClose }: { game: { id: string; title: string }; libraryVersion: number; canAdd: boolean; onClose(): void }) {
   const backlog = useGameBacklog(game.id, libraryVersion)
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="modal" role="dialog" aria-modal="true" aria-label={t('game.statusOf', { title: game.title })} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
       <div className="modal-head"><h2>{t('game.statusOf', { title: game.title })}</h2><button type="button" aria-label={t('common.close')} onClick={onClose}><X size={16} /></button></div>
-      <StatusBlock gameId={game.id} title={game.title} backlog={backlog} />
+      <StatusBlock gameId={game.id} title={game.title} backlog={backlog} canAdd={canAdd} />
       <div className="modal-actions"><button type="button" autoFocus className="secondary-button" onClick={onClose}>{t('common.done')}</button></div>
     </div>
   </div>

@@ -7,9 +7,9 @@ Only what is still to do. Finished parts are removed from here; what was built, 
 
 | Order | Feature | Size | Why | Version |
 | --- | --- | --- | --- | --- |
-| 1 | Filling in Backloggd (Part 2b) | Medium | Changes what is sent to an outside site. Waits for your check of the real form | Next middle number |
-| 2 | Backloggd import (Part 2b, step 10) | Small | One import window, no new data. Waits for a real export file | Next last number |
-| Next | Console view and controller (Part 4), steps 1 and 4 to 7 | Large | A second full interface. Its own focus later, as version 3 | 3.0.0 |
+| 1 | Console view and controller (Part 4), steps 4 to 7 | Large | A second full interface, as version 3. Nothing blocks it | 3.0.0 |
+| 2 | Backloggd import (Part 2b) | Small | One import window, no new data. Waits for a real export file | Next last number |
+| Later | Backloggd: several logs, replays and time to master (Part 2b) | Small | Waits until the first real sends went well | Next last number |
 
 The parts keep their old numbers, so older notes still match.
 
@@ -24,159 +24,20 @@ Each finished feature gets its own version, and its size decides which number go
 The numbers assume this order. If a feature is skipped, the next one counts on from the last version
 used. If only part of a large feature is finished but it is useful, it counts as medium.
 
-## Part 2b: Filling in Backloggd
+## Part 2b: Filling in Backloggd, what is left
 
-Statuses, **Finished**, the finish history and **Your review** are built and work without an account. This part sends
-them to Backloggd, and only when you ask for it. It waits for the check of Backloggd's real form; the steps for that
-are in `big-plan-progress.md`.
+**Log to Backloggd** on the game page, **Add to Backloggd** in the finish panel, sending **Your review** and **Use
+Backloggd's status** are built in 2.15.0. How sending works, and what is known about the real form, is in
+`big-plan-progress.md`.
 
-### When you finish a game
-
-The finish panel gets a last question, **Add it to Backloggd?** It shows exactly what will be sent, already filled in,
-with the same tick boxes as **Add full information** below.
-
-- **Yes** changes the game's status on Backloggd to the one you chose and fills in the ticked details.
-- **No** saves it only in GameLobbies. **Add full information** on the game page can send it later.
-- The question is left out when Backloggd isn't connected, and for hidden games and games set to **Don't log**.
-- Unticking **Finished** later doesn't change Backloggd.
-
-### What is filled in on Backloggd
-
-| Backloggd field | Filled from | Notes |
-| --- | --- | --- |
-| Status | Your choice | Completed, Shelved or Abandoned replaces Playing |
-| Rating | Your score on the game page | Both use half stars, 0.5 to 5. Left out if you gave none |
-| Started on | Your first session | Left out when older play isn't recorded |
-| Finished on | The session or date you picked | Only for Completed |
-| Time to finish | The chosen hours up to the end of that session | Only for Completed |
-| Time to master | The same, when you tick **100%** | Only for Completed |
-| Total time played | The hours you choose in the finish panel | Starts with the figure on the game page |
-| Journal days | Your sessions | Already sent today; waiting days go first |
-| Platform | The version you played | Only when it matches one of Backloggd's choices for certain |
-| Review | The review you wrote on the game page | Public on your profile, so never ticked by itself |
-
-- **Example:** 50 hours chosen and 4 tracked hours after the session you picked gives 46 hours to
-  finish and 50 in total. Older hours without a date count as before the finish, and the panel says so.
-- **What is already on Backloggd** isn't lost. Empty fields are filled in. If a field has a different
-  value, both are shown and it is replaced only if you tick it. When you finish a game, the status is
-  ticked from the start, since that is what you just chose.
-- Field names come from Backloggd's [1.14 changes](https://backloggd.com/changelog/1_14_0) and must be
-  checked in the real editor first (step 4).
-
-### Hours
-
-**Total time played**, **Time to finish** and **Time to master** use the hours choice the finish panel already has.
-Each choice sends exactly the figure shown next to it. GameLobbies and store hours are never added together, because
-both usually counted the same play. The choice never changes the game page, statistics or daily journal entries.
-
-### Add full information
-
-An extra button, **Add full information**, in the Backloggd part of the game page. It works at any time,
-for finished and unfinished games, and asks nothing about finishing.
-
-It opens a window listing everything GameLobbies can fill in, each with a tick box:
-
-```text
- Add full information to Backloggd: Hades
-
-  =  Status              Playing            Backloggd: Playing       same
- [x] Rating              4.5 stars          Backloggd: empty         will be added
- [x] Started on          3 Nov 2026         Backloggd: empty         will be added
- [ ] Total time played   50 h [Steam only v]  Backloggd: 42 h        will be replaced
- [x] Journal days        6 days not sent    [Choose days]
- [x] Platform            Windows PC         Backloggd: empty         will be added
- [ ] Review              [Read or edit]     Public on your profile
-  -  Finished on         Not finished yet   [Choose a session]
-
- [Tick all]  [Untick all]                          [Cancel]  [Add 4 items]
-```
-
-- **Ticked at first:** everything that is empty on Backloggd. **Not ticked:** anything that would replace a
-  different value, and the review. Fields that are already the same are shown but not sent.
-- **Can't be used:** a field with nothing to send is grey and says why, such as "You haven't given a
-  score". Finished on, Time to finish and Time to master need a finish session, which can be chosen
-  right there.
-- **Editable:** rating, dates, hours and platform can be changed in the window before sending.
-- **Journal days** opens the day list that **Add past sessions…** uses today, with its two-year limit.
-  It covers days that were never sent. Days already waiting from automatic logging go either way.
-- The window reads the game's Backloggd log when it opens, which takes a moment. If that fails, it still
-  opens, says the current values are unknown, and ticks nothing by itself (only the status, when you
-  are finishing a game).
-- Ticks for fields, but not the review, are remembered as your usual choice for other games. Something
-  that would replace a different value always starts unticked.
-- Nothing is sent until you press the **Add** button. Untick everything and the button is off.
-- The button is hidden when Backloggd isn't connected, and for hidden games and games set to **Don't
-  log**.
-
-The finish panel uses the same list for its last question. That panel opens only when you tick
-**Finished**; this window opens only from its own button.
-
-### Your review on Backloggd
-
-**Your review** on the game page already saves a review on this PC. Still to add:
-
-- **Shows** the review as it is on Backloggd, its rating and date, and **Open on Backloggd**. The closed section shows
-  one line, such as "Your review · 4.5 stars · on Backloggd since 3 Nov 2026".
-- **Where that text comes from:** what GameLobbies sent, or what it read from your log when you pressed **Refresh** or
-  opened **Add full information**. It is kept on this PC and never loads by itself.
-- **Save and send.** Unsent changes are marked **Not on Backloggd yet**. Notes are never sent by themselves.
-- **If both changed,** both texts are shown and you choose which to keep.
-- **Spoiler mark:** kept, and can be set, if step 4 shows it can be read reliably.
-- The text is always shown as plain text. Links and code in it do nothing.
-
-### Keeping both sides matched
-
-- When GameLobbies reads another status while logging, such as Completed, the game page offers **Use
-  Backloggd's status**. It never changes yours by itself.
-- Setting Backlog or Playing by hand changes only GameLobbies. **Add full information** can send it.
-
-### Steps
-
-Steps 1 to 3 are built.
-
-4. **Map the editor.** Use the existing structure reader (`Op::Structure`) on a test game to record the
-   controls for each field. A field that can't be identified for certain is left out of the feature,
-   not guessed. Also learn how total time relates to journal days, so hours are never counted twice.
-5. **The list.** One shared window part, `src/renderer/backloggd-fields.tsx`, used by **Add full
-   information** and the finish panel. Which fields are offered, ticked or grey is decided in
-   `src/shared/backlog.ts`, so it can be tested.
-6. **Read, then fill.** Extend `page.js`, `script.rs` and `job.rs`, keeping today's rules: every selector
-   in `SEL`, every answer checked, nothing saved before **Save**. Today the script reads only the hours
-   and minutes of a day. It would now also read the fields above, and
-   only for a game whose window or finish panel you opened, or whose review you refreshed.
-7. **Send it safely.** The limits on visits from 2.13.0 apply to everything here too. Only ticked fields are sent, all in one save. Each send is its own entry in the
-   activity list, with the same pauses, **Retry** and **Needs you** states. Waiting days of that
-   game are sent first. After saving, the editor is read again; a field that didn't take is named instead of reported as done. Sending the same values again
-   sets the same values, so nothing is added twice.
-8. **Review section.** Extend `src/renderer/your-review.tsx` and the `game_reviews` table with added, optional columns
-   for the text last seen on Backloggd, the spoiler mark and the time. Never write review text to the log file.
-9. **Replays.** A second finish needs its own log on Backloggd. If step 4 shows that can be created
-   reliably, offer it. Until then GameLobbies says so and never overwrites the first finish.
-10. **Backloggd import (optional, last).** Choose a CSV file, see the matches, then confirm. Existing
-   statuses, ratings and notes are never overwritten, and games you don't have are listed and skipped.
-   This needs a real export file first, as Backloggd has no official export.
-
-### Limits
-
-- Backloggd has no official way for apps to do this. GameLobbies fills in the site's own form, so a
-  change to the site can stop it. Saving in GameLobbies always works.
-- What is sent appears on your Backloggd profile. The panel says this.
-- Removing a completion in GameLobbies doesn't remove it from Backloggd.
-- The user guide says today that GameLobbies never marks a game as finished on Backloggd. That changes to
-  "only when you ask for it".
-
-### Done when
-
-- Each choice of hours sends exactly the figure shown next to it, and time to finish follows it.
-- A review sent, changed on Backloggd, then refreshed shows the new text, and no edit is ever lost.
-- Choosing Completed and Yes changes a Playing game on Backloggd to Completed with the chosen date,
-  hours and rating. Shelved and Abandoned work the same, without finish fields.
-- Choosing No, or closing the panel, sends nothing.
-- An unticked field is never changed on Backloggd, and every field in the window can be unticked.
-- If Backloggd changed between opening the window and sending, the changed field is skipped and named.
-- A lost connection, a closed window or a changed page never leaves a wrong status reported as sent.
-- Different values already on Backloggd are never replaced without asking.
-- All of this passes against the simulated site in the tests, then on a real account with a test game.
+- [ ] **First real send:** the checks under "Backloggd" in `docs/MANUAL-CHECKS.md`, on a game you don't mind changing.
+  The tests only use a simulated page.
+- [ ] **Backloggd import.** Choose a CSV file, see the matches, then confirm. Existing statuses, ratings and notes are
+  never overwritten, and games you don't have are listed and skipped. This needs a real export file first, as Backloggd
+  has no official export.
+- [ ] **Several logs and replays.** A game with more than one log isn't filled in today. A second finish needs its own
+  log, and how the site creates one is not known. The first finish must never be overwritten.
+- [ ] **Time to master.** It is only in the editor's Time Tracker tab, which GameLobbies doesn't open.
 
 ## Part 3: Languages, what is left
 
@@ -191,7 +52,7 @@ All screens are translated into Arabic, Spanish and French. All three stay marke
 
 ## Part 4: Console view and controller (version 3)
 
-Steps 2 and 3 are built in 2.14.0. Step 1, the test with real controllers, comes before the view.
+Steps 1 to 3 are done: built in 2.14.0 and tested by you with a real controller. The view itself comes next.
 
 A full-screen view for the sofa or a handheld: a row of large covers, the selected game's artwork
 behind it, and everything in it usable with a controller. It is GameLobbies' own design and code. No

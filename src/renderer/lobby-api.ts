@@ -142,7 +142,7 @@ const api: LobbyAPI = {
   },
   reviewText: {
     get: gameId => call('review_text_get', { gameId }),
-    save: (gameId, text) => call('review_text_save', { gameId, text })
+    save: (gameId, text, spoilers) => call('review_text_save', { gameId, text, spoilers: spoilers ?? null })
   },
   beatTimes: {
     get: gameId => call('beat_times_get', { gameId }),
@@ -238,6 +238,10 @@ const api: LobbyAPI = {
     setGame: (gameId, page, excluded) => call('backloggd_set_game', { gameId, page, excluded }),
     pastSessions: gameId => call('backloggd_past_sessions', { gameId }),
     addSessions: (gameId, ids) => call('backloggd_add_sessions', { gameId, ids }),
+    fields: gameId => call('backloggd_fields', { gameId }),
+    sendFields: (gameId, values, shown, logId) => call('backloggd_send_fields', { gameId, values, shown, logId: logId ?? null }),
+    cancelFields: id => call('backloggd_cancel_fields', { id }),
+    review: gameId => call('backloggd_review', { gameId }),
     onChanged: callback => subscribe<BackloggdStatus>('backloggd:changed', callback)
   },
   setup: {

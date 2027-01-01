@@ -207,10 +207,67 @@ export interface BackloggdStatus {
   waitUntil?: number
   waitReason?: BackloggdWait
   entries: BackloggdEntry[]
+  /** Sends of a game's fields (Log to Backloggd), newest first. */
+  sends: BackloggdSend[]
 }
 export type BackloggdWait = 'hour' | 'day' | 'rateLimited' | 'refused' | 'check' | 'page'
 export interface BackloggdGame { page?: string; source: 'user' | 'igdb' | 'none'; excluded: boolean }
-export interface BackloggdAPI {
+/** A field of a game's log on Backloggd that GameLobbies can fill in. */
+export type BackloggdField = 'status' | 'rating' | 'startedOn' | 'finishedOn' | 'platform' | 'mastered' | 'timePlayed' | 'timeToFinish' | 'review'
+/** A status GameLobbies may send; Backloggd may show any of `BackloggdShownStatus`. */
+export type BackloggdSendStatus = 'playing' | 'completed' | 'shelved' | 'abandoned' | 'backlog'
+export type BackloggdShownStatus = BackloggdSendStatus | 'played' | 'retired' | 'wishlist' | 'none'
+/**
+ * Values of a log's fields. Absent means unknown (in what Backloggd shows) or not ticked (in a send).
+ * rating: 0 none, 1..10 half stars (stars × 2); dates `YYYY-MM-DD` or '' for empty; platform: IGDB
+ * id, 0 none; times in minutes.
+ */
+export interface BackloggdValues {
+  status?: BackloggdShownStatus
+  rating?: number
+  startedOn?: string
+  finishedOn?: string
+  platform?: number
+  mastered?: boolean
+  timePlayed?: number
+  timeToFinish?: number
+  review?: { text: string; spoilers: boolean }
+}
+/** `known`: the value in `current` is what Backloggd shows. `canSet` false comes with a `reason` (English, from the backend). */
+export interface BackloggdFieldState { field: BackloggdField; known: boolean; canSet: boolean; reason?: string }
+/** What opening Log to Backloggd read from Backloggd. `read: 'unknown'` has every field unknown, the reason in `message`, and `waitUntil` when a limit or pause holds. */
+export interface BackloggdFields {
+  read: 'read' | 'unknown'
+  message?: string
+  waitUntil?: number
+  logs?: number
+  logId?: string
+  current: BackloggdValues
+  fields: BackloggdFieldState[]
+  /** IGDB ids Backloggd offers for this game. */
+  platforms: number[]
+  /** Windows PC (6) when every way to start the game is a PC store; otherwise absent. */
+  oursPlatform?: number
+  syncSessions?: boolean
+  readAt?: number
+  page: string
+}
+/** check: touched, and Backloggd shows another value (in `seen`). byItself: not ticked, but Backloggd changed it by itself (to `seen`). */
+export type BackloggdFieldOutcome = 'sent' | 'same' | 'skipped' | 'notConfirmed' | 'notSent' | 'check' | 'byItself'
+export interface BackloggdFieldResult { field: BackloggdField; outcome: BackloggdFieldOutcome; reason?: string; seen?: BackloggdValues }
+export type BackloggdSendState = 'waiting' | 'sending' | 'sent' | 'failed' | 'check' | 'needsYou'
+/** A send in the activity list. Its id starts with `f`; `retry` and `cancelFields` take it. */
+export interface BackloggdSend {
+  id: string; gameId: string; title: string
+  state: BackloggdSendState
+  fields: BackloggdField[]
+  results: BackloggdFieldResult[]
+  message?: string
+  page: string
+  createdAt: number; updatedAt: number
+}
+/** The review as Backloggd had it when GameLobbies last read or sent it; kept on this PC only. */
+export interface BackloggdReview { text: string; spoilers: boolean; source: 'read' | 'sent'; seenAt: number; page?: string }export interface BackloggdAPI {
   status(): Promise<BackloggdStatus>
   connect(): Promise<BackloggdStatus>
   cancel(): Promise<BackloggdStatus>
@@ -223,6 +280,13 @@ export interface BackloggdAPI {
   setGame(gameId: string, page: string | null, excluded: boolean): Promise<BackloggdGame>
   pastSessions(gameId: string): Promise<PastSessions>
   addSessions(gameId: string, ids: number[]): Promise<BackloggdStatus>
+  /** Reads the game's log on Backloggd once (a visit); refused with unknown values while a limit or pause holds. */
+  fields(gameId: string): Promise<BackloggdFields>
+  /** Queues one send of the ticked `values`; `shown` is what the window showed (`current` from `fields`). */
+  sendFields(gameId: string, values: BackloggdValues, shown: BackloggdValues, logId?: string): Promise<BackloggdStatus>
+  /** Removes a send that is not running (waiting, failed, check, needsYou, sent). */
+  cancelFields(id: string): Promise<BackloggdStatus>
+  review(gameId: string): Promise<BackloggdReview | null>
   onChanged(callback: (status: BackloggdStatus) => void): () => void
 }
 export type PastSessionState = 'available' | 'waiting' | 'sent' | 'tooShort' | 'tooOld'
@@ -481,7 +545,7 @@ export interface LobbyAPI {
   theme: { load(url: string): Promise<Settings>; reset(): Promise<Settings>; repoList(indexUrl: string | null): Promise<ThemeRepo>; repoApply(indexUrl: string | null, file: string): Promise<Settings> }
   collections: CollectionsAPI
   backlog: BacklogAPI
-  reviewText: { get(gameId: string): Promise<GameReview>; save(gameId: string, text: string): Promise<void> }
+  reviewText: { get(gameId: string): Promise<GameReview>; save(gameId: string, text: string, spoilers?: boolean): Promise<void> }
   beatTimes: { get(gameId: string): Promise<BeatTimes | null>; save(gameId: string, times: BeatTimes): Promise<BeatTimes | null> }
   blocked: { list(): Promise<BlockedGame[]>; allow(store: string, storeId: string): Promise<BlockedGame[]>; onChanged(callback: () => void): () => void }
   emulators: EmulatorsAPI

@@ -202,12 +202,34 @@ pub enum Wait {
 /// When the next visit to Backloggd may start. `visits` are the start times of earlier visits;
 /// one in the future (the clock was moved back) counts as now.
 pub fn next_visit(visits: &[i64], now: i64, failures: u32, pause_until: i64) -> (i64, Wait) {
+    next_visit_gap(visits, now, job_gap_ms(failures), pause_until)
+}
+
+/// A send the user pressed may follow the read of its own window at once: no gap after that read,
+/// but the limits per hour and per day and any pause still hold.
+pub const READ_SEND_MS: i64 = 30 * 60_000;
+
+pub fn next_send_visit(
+    visits: &[i64],
+    now: i64,
+    failures: u32,
+    pause_until: i64,
+    read_at: Option<i64>,
+) -> (i64, Wait) {
+    let last = visits.iter().map(|v| (*v).min(now)).max();
+    let own_read =
+        read_at.is_some_and(|at| Some(at) == last && (0..=READ_SEND_MS).contains(&(now - at)));
+    let gap = if own_read { 0 } else { job_gap_ms(failures) };
+    next_visit_gap(visits, now, gap, pause_until)
+}
+
+fn next_visit_gap(visits: &[i64], now: i64, gap: i64, pause_until: i64) -> (i64, Wait) {
     let mut times: Vec<i64> = visits.iter().map(|v| (*v).min(now)).collect();
     times.sort_unstable();
     let mut at = now;
     let mut why = Wait::Gap;
     if let Some(last) = times.last() {
-        at = at.max(last + job_gap_ms(failures));
+        at = at.max(last + gap);
     }
     loop {
         let limited = |window: i64, most: usize| -> Option<i64> {

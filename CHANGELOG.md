@@ -4,6 +4,20 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Log to Backloggd**, next to **Add past sessions…** on the game page: fills in this one game's log on Backloggd. The list shows each field with your value, what Backloggd has now and what will happen. Empty fields start ticked. Anything that replaces another value, and always the review, starts unticked. Rating, dates, hours and platform can be changed for the send. Your usual ticks are remembered, except for the review.
+- **Add to Backloggd** in the finish panel, off at first. Nothing visits Backloggd until you tick it; then it shows the same list with the status ticked. Saving in GameLobbies never waits for Backloggd.
+- **Your review** shows whether it is on Backloggd, what was last seen there and when, and has **Save and send**, **Refresh** and **Open on Backloggd**. When the two texts differ, both are shown and you choose which to keep.
+- **Use Backloggd's status** on the game page, when reading a game's log showed a different status that GameLobbies also has. It never changes by itself.
+- Each send lists its result for every field, on the game page and under **Settings → Accounts**. A send that reached Backloggd only in part is shown as **Partly done**, never as sent.
+- Backloggd: how filling in works for a game's full log (status, rating, started and finished dates, platform, mastered, time played, time to finish and review), but only the fields you tick and send yourself. Opening the window reads the game's log once; every send is a visit of its own under the same limits, and the game's waiting days go in the next visit, never with the fields. After a send changed the log, that game waits at least a minute. Nothing is filled in when the game has more than one log on Backloggd. A field that changed on Backloggd after the window opened, or that Backloggd shows in a way GameLobbies can't read for certain, is left alone and named. Backloggd keeps the rating, status and toggles as soon as they are clicked, so typed fields go first, then those, the status last, and Save only when everything reads back right; nothing is ever clicked to undo. The page is then reloaded up to three times (about 5, 15 and 30 seconds later), and only fields seen there count as sent. **Nothing was sent** is said only when nothing on the form was changed. Once something was changed, a send that stops, fails or is interrupted needs a look and is never repeated by itself. A ticked status may replace Playing, Backlog or no status even when the window couldn't read it; a finished status only if the window showed it. A new send of a game is added to one still waiting, the new values winning. A date is typed only in a format the game's page confirms. Removing a game forgets its sends, and a finished send keeps no review text.
+- Time played is left to Backloggd when it counts your journal days. Hours are never added up. Platform is filled in only for Windows PC, when every way to start the game is a PC store.
+- Sends of fields appear in the activity list as waiting, sending, sent, failed, needs a look or needs you. A waiting send can be cancelled. Disconnecting, or connecting another account, drops the sends that still wait. They are kept on this PC only and are never part of a backup.
+- **Your review** can keep a spoiler mark. It is part of library backups; a backup without any spoiler mark stays as before. Versions before 2.15.0 can't read a backup that holds a spoiler mark.
+- The review text last read from or sent to Backloggd is kept on this PC, never in a backup.
+
 ## [2.14.0] — 2027-01-01
 
 ### Added

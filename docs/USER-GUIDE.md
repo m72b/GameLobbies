@@ -370,8 +370,8 @@ Backloggd has no official way for apps to do this. GameLobbies fills in the site
 
 **What is logged**
 - Sessions that start after you connect, once the game has been closed for 15 minutes, so that restarting it right away ends up in the same entry (for older ones, see **Past sessions** below). The time is added to what that day already has. A session past midnight counts for the day it started. Days with less than a minute are skipped.
-- A game you play for the first time is set to **Playing**, and that day is marked as **Started**. The same goes for a game that is only in your Backlog or Wishlist. A finished status, such as Completed, is never changed, and GameLobbies never marks a game as finished. If GameLobbies can't read a game's status for certain, it logs the time and tells you to set Playing yourself.
-- When GameLobbies sets a game to **Playing** on Backloggd, it also shows **Playing** for it in GameLobbies, but only if the game had no status here or was in your backlog, and only while **Settings → Playtime and stats → Move backlog games to Playing** is on. A status you chose here, such as Completed or Shelved, is never changed. For linked games the kept game gets the status. GameLobbies doesn't copy any other status from Backloggd, because it can't read finished statuses there for certain.
+- A game you play for the first time is set to **Playing**, and that day is marked as **Started**. The same goes for a game that is only in your Backlog or Wishlist. A finished status, such as Completed, is never changed by this, and GameLobbies marks a game as finished there only when you ask for it (see **Log to Backloggd** below). If GameLobbies can't read a game's status for certain, it logs the time and tells you to set Playing yourself.
+- When GameLobbies sets a game to **Playing** on Backloggd, it also shows **Playing** for it in GameLobbies, but only if the game had no status here or was in your backlog, and only while **Settings → Playtime and stats → Move backlog games to Playing** is on. A status you chose here, such as Completed or Shelved, is never changed. For linked games the kept game gets the status. GameLobbies doesn't copy any other status from Backloggd by itself (see **Use Backloggd's status** below).
 - Hidden games, games you left out of tracking and games set to **Don't log** on their page are never logged. That also goes for what you played meanwhile, if you show or include the game again later.
 - Shortening or deleting a session in GameLobbies doesn't change what is already on Backloggd.
 
@@ -386,6 +386,32 @@ Backloggd has no official way for apps to do this. GameLobbies fills in the site
 **When something needs you.** The activity list under **Settings → Accounts** shows every entry. If Backloggd asks for a check or a new sign-in, choose **Open Backloggd** and finish it yourself; GameLobbies never answers such checks and never tries again past one. After a check, sending still waits until the time the card shows. If a save may or may not have gone through, GameLobbies reads the day again, and asks you when it still can't tell, so time isn't added twice.
 
 **Pause or disconnect.** Turn off **Log sessions automatically** to keep sessions waiting. **Disconnect** removes the sign-in from this PC; nothing already on Backloggd is removed.
+
+**Log to Backloggd.** This button, next to **Add past sessions…** on a game's page, fills in the rest of that one game's log: status, rating, started and finished dates, platform, mastered, time played, time to finish and review. Only what you tick is sent, and only when you press **Add**. The button needs a linked Backloggd page and is hidden for hidden games and games set to **Don't log**.
+- Each line shows your value, what Backloggd has now and what will happen. What is empty on Backloggd starts ticked. What would replace a different value starts unticked. What is already the same isn't sent, and what can't be used is grey with the reason.
+- You can change the rating, dates, hours and platform for the send. That changes nothing in GameLobbies. Time to finish follows the hours you choose, and the started date is left out when older play has no dates.
+- **The review is never ticked by itself**, also not by **Tick all**: sending it makes it public. Your other ticks are remembered as your usual choice.
+- **Choose days…** opens **Add past sessions**; days are sent separately.
+- A new send is added to one of the same game that is still waiting; where both have a field, the new one counts. The list says so first.
+
+**When you finish a game.** The panel that opens when you tick **Finished** has the option **Add to Backloggd**, off at first. Backloggd is visited only after you tick it. Then the same list appears with the status ticked. The game is saved in GameLobbies in any case, also while the list still loads or when Backloggd can't be reached. Leaving the option off, or closing the panel, sends nothing. Unticking **Finished** later changes nothing on Backloggd.
+
+**What is public.** Everything you add, including your rating, dates, hours and review, appears on your public Backloggd profile. Your notes, memories and the note of a finish are never sent.
+
+**Results.** Each send is listed on the game page and under **Settings → Accounts** with the result for every field. **Cancel** works only until the send starts. Backloggd keeps some changes, such as the rating and status, as soon as they are made, and can take some seconds to show them. So a send can be **Partly done**, a field can be **not confirmed yet**, and a field that needs a look says what Backloggd now shows. A field nobody ticked that Backloggd changed by itself, such as a finished date after Completed, is listed too. Then choose **Log to Backloggd** again to see what Backloggd shows. **Dismiss** only takes an entry off the list.
+
+**Use Backloggd's status.** When reading a game's log showed a status that differs from yours and GameLobbies also has it, the game page offers it under **Status**. Playing and Backlog are set at once; for Completed, Shelved and Abandoned the finish panel opens with it chosen. The offer is kept until GameLobbies closes.
+
+**How filling in works**
+- Opening the window reads the game's log once, which counts as a visit. If a limit or pause holds, it opens anyway with the current values unknown and says **Waiting until …**.
+- Each send is one more visit under the same limits, right after the read if you send at once and it worked. Waiting days of that game go in the next visit. After a send changed the log, nothing reads or sends that game for a minute.
+- Nothing is filled in when the game has more than one log on Backloggd.
+- A field that changed on Backloggd after the window opened is left alone, and so is a date Backloggd shows in a way GameLobbies can't read for certain. A date is typed only in a format the game's page confirms. The result names each such field.
+- A ticked status may replace Playing, Backlog or no status, also when the window couldn't read Backloggd, because the log is read again when the send runs. A finished status is replaced only if the window showed it.
+- Time played is left to Backloggd when it counts your journal days. Hours are never added up.
+- The platform is filled in only as Windows PC, and only when every way to start the game is a PC store. Emulated, console and Steam Deck games are not guessed.
+- A finished status on Backloggd is never turned back into Playing or Backlog.
+- Typed fields go first, then mastered, spoilers and rating, and the status last; Save is pressed only when everything reads back right, and nothing is ever clicked to undo a change. Afterwards the page is reloaded up to three times, and only fields seen there count as sent. **Nothing was sent** means nothing on the form was changed. Once something was changed, a send that stops or is interrupted needs a look and is never sent again by itself: open the window again to see what Backloggd shows.
 
 ## Steam achievements
 
@@ -504,7 +530,7 @@ GameLobbies knows where about 11,000 games usually keep their saves, and offers 
 Each game can have a status, shown on its page under **Status** and in the right-click menu as **Status…**:
 
 - **Backlog** and **Playing** are set with one click. Click again to clear it. A backlog game becomes **Playing** when you play it; turn that off with **Move backlog games to Playing** under **Settings → Playtime and stats**.
-- **Completed**, **Shelved** and **Abandoned** are set by ticking **Finished**. That is the only thing that opens the questions below: GameLobbies never decides that a game is finished.
+- **Completed**, **Shelved** and **Abandoned** are set by ticking **Finished**. GameLobbies never decides that a game is finished.
 
 **Ticking Finished** asks how it ended, which session was the last one (or another date, or **I don't know**) and which hours count:
 
@@ -520,11 +546,19 @@ Hours tracked after the chosen session are taken off, so 50 hours with 4 played 
 
 **Finish history** on the game page lists every time you finished the game. The pencil edits an entry, the bin deletes it. Unticking **Finished**, or **Start a replay**, sets the game to Playing and keeps the history.
 
-The side menu has one entry for each status that has games. Completed games per year are under **Statistics → Completion**, and dated entries also appear in **Memories**. Everything here stays on this PC: nothing about a status or the finish history is sent to Backloggd. It is part of library backups. When you link two games with different statuses, the review step asks which one to keep, and both histories are kept.
+The side menu has one entry for each status that has games. Completed games per year are under **Statistics → Completion**, and dated entries also appear in **Memories**. Everything here stays on this PC unless you send a game's details yourself with **Add to Backloggd** or **Log to Backloggd** (see [Backloggd logging](#backloggd-logging)). It is part of library backups. When you link two games with different statuses, the review step asks which one to keep, and both histories are kept.
 
 ## Your review
 
-**Your review**, under **Achievements** on the game page, is a place for what you thought of a game. It saves as you type and is shown as plain text, so links and code in it do nothing. **Copy from my notes** adds your notes below it. The review is kept only on this PC and in library backups; nothing is sent to Backloggd. When you link two games that both have a review, the review step asks which one to show. The other one comes back if you unlink them.
+**Your review**, under **Achievements** on the game page, is a place for what you thought of a game. It saves as you type and is shown as plain text, so links and code in it do nothing. **Copy from my notes** adds your notes below it. Mark it with **Contains spoilers** if it gives away the story. The review is kept on this PC and in library backups, and is never sent by itself.
+
+With Backloggd connected, the section also shows:
+- **Not on Backloggd yet**, or that it is the same as there, with the text last seen on Backloggd and when. That text comes from your last send or read and is kept on this PC.
+- **Save and send** sends the review as it is now. It becomes public on your Backloggd profile.
+- **Refresh** reads the game's log on Backloggd once. It counts as a visit and never happens by itself.
+- When the two texts are different, both are shown: **Keep mine and send it**, or **Use the one from Backloggd**, which replaces your text here.
+
+When you link two games that both have a review, the review step asks which one to show. The other one comes back if you unlink them.
 
 ## Time to beat
 

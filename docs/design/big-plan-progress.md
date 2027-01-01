@@ -21,9 +21,9 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 | Fixes from the review before pushing | Small | 2.11.1 | Done |
 | Messages, dialogs and tray menu made in Rust, translated | Medium | 2.12.0 | Done |
 | Backloggd: fewer visits, limits, Playing on both sides | Medium | 2.13.0 | Done |
-| Console view, stage 1: controller input and test, button icons, full screen | Medium | 2.14.0 | Done, waits for the test with real controllers |
-| Console view and controller (Part 4) | Large | 3.0.0 | Not started, see Skipped |
-| Backloggd groundwork (Part 2b) | - | none | Not started, see Skipped |
+| Console view, stage 1: controller input and test, button icons, full screen | Medium | 2.14.0 | Done, tested with a real controller |
+| Filling in Backloggd (Part 2b) | Medium | 2.15.0 | Done, waits for the first real send |
+| Console view itself (Part 4, steps 4 to 7) | Large | 3.0.0 | Next |
 
 ## Decisions
 
@@ -77,11 +77,23 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 - **Backloggd (2.13.0):** at most 6 visits an hour and 24 a day, 3 minutes apart, and a session goes 15 minutes after the
   game closed. A refusal or a check stops all sending for hours. The goal is a light, honest client: nothing imitates a
   person or gets past a check.
-- **Use Backloggd's status** isn't built: today's reading can't tell a finished status for certain. It waits for the form.
+- **Filling in Backloggd (2.15.0):** your copy of the form and your tests on the site decided how it works.
+  - Changes are kept at once, even after **Cancel**, and take some seconds to show. So everything is checked before the
+    first change, typed fields go first and the status last, nothing is clicked to undo, and the result is read from a
+    reloaded page. From the first change on, a send is never repeated by itself.
+  - The hidden field `#status` holds the plain word (`completed`, `playing`). The other words haven't been seen.
+  - Only one game at a time, only ticked fields, and the review only with its own tick.
+  - Hours: a log's time is left alone when Backloggd counts the journal days, so nothing is counted twice.
+  - Left out: games with several logs, replays and time to master.
 - **Console view:** started on its own branch, `feature/console-view`. Steps 2 and 3 are built, with a controller test in
-  Settings → Appearance for step 1. The view itself (steps 4 to 7) waits for that test and becomes 3.0.0.
+  Settings → Appearance for step 1, which you confirmed. The view itself (steps 4 to 7) becomes 3.0.0.
 
 ## Independent reviews
+- **Filling in Backloggd (2.15.0):** reviewed twice. The first review stopped it: a status could be public while GameLobbies
+  said nothing was sent, and Playing could be switched back on. The sending was rebuilt. The second found eight more points,
+  all fixed: a clock moved back blocked all sending, an older waiting value could go out instead of a newer one, and a
+  game page kept its old status after logging set it to Playing. The last fixes were checked by tests and the
+  coordinator, not by a third review.
 - **Backloggd limits (2.13.0):** one serious problem found and fixed: after the clock was moved back, sending waited until
   the clock caught up.
 - **Messages made in Rust (2.12.0):** checked by the coordinator, not by a separate reviewer. One missing launcher name in
@@ -146,7 +158,8 @@ To release a version, use its last commit:
 | 2.11.1 | `cbf1934` |
 | 2.12.0 | `18c1d14` |
 | 2.13.0 | `bee3d31` |
-| 2.14.0 | the commit named "chore(release): 2.14.0" |
+| 2.14.0 | `3b17c4e` |
+| 2.15.0 | the commit named "chore(release): 2.15.0" |
 
 `ea03ac2` changed only `package.json`, because my script stopped halfway. You asked for no rewritten history, so the
 rest of the bump is in the commit after it.
@@ -157,30 +170,11 @@ rest of the bump is in the commit after it.
   file. Left out to keep this version safe. Until then these messages are shown in English.
 - **Part 4 (console view):** not started. The usage limit was nearly reached, and this is the largest part. A half-built
   view would have had to be taken out again. Nothing of it is in the code.
-- **Part 2b (Backloggd):** nothing was built. What was allowed tonight is mostly there from 2a (the hours choice and its
-  calculation in `src/shared/backlog.ts`). The field list is missing, and has nothing to show until the real form is
-  checked. Automatic logging works as before; only its on-screen text moved into the language files.
-
-## What I need from you for Backloggd (2b)
-
-Use a game you don't mind changing, on your own account, in a normal browser. Don't send passwords or cookies.
-
-1. Sign in on backloggd.com, open the game's page and open its log editor (the same one you use to log a day).
-2. Take a picture of every tab of the editor, before changing anything.
-3. For each of these fields write down its exact name and what it accepts: status (and the list of choices), rating,
-   started on, finished on, time to finish, time to master, total time played, platform (and its choices), review,
-   the spoiler mark.
-4. Write down the total time played. Add a journal day of 1 hour and save. Open the editor again: did the total go up
-   by 1 hour, or stay the same? This decides whether hours could be counted twice.
-5. Set the total time yourself, save, and check whether the journal days changed.
-6. Set the status to Completed with a finish date and save. Then see whether the editor offers a second log or replay
-   for the same game, and take a picture of it.
-7. Right-click each field, choose **Inspect**, right-click the marked line and choose **Copy → Copy outerHTML**. Put
-   them in a text file, one per field, and remove your user name if it appears.
-8. Undo your changes on Backloggd. Give the next session the pictures, the answers and the text file.
+- **Part 2b (Backloggd):** not built that night; it is in 2.15.0.
 
 ## Check by hand
 
+- **2.15.0:** the checks for **Log to Backloggd** in docs/MANUAL-CHECKS.md, on a game you don't mind changing.
 - **2.5.0:** "Colors and background" in docs/MANUAL-CHECKS.md.
 - **2.6.0:** "Status and finish history" in the same file.
 - **2.6.1:** "Your review" in the same file.

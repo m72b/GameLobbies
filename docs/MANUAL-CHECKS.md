@@ -160,6 +160,38 @@ Same test account. Watch the log lines that start with `Backloggd`.
 4. With **Settings → Playtime and stats → Move backlog games to Playing** on, play a game that has no status in GameLobbies and is new on Backloggd. After it is logged, GameLobbies shows it as **Playing**. A game set to Shelved here stays Shelved.
 5. If Backloggd ever shows a check: the card says sending waits, the hidden window is closed and is not opened again by itself.
 
+## Backloggd fields (backend)
+
+Same test account, a test game with one log. Watch the log lines that start with `Backloggd`; none may hold review text or a user name.
+
+1. Choose **Log to Backloggd** on the game page: one visit, the values match Backloggd's editor, and Backloggd's dates are read (or named as unclear).
+2. Send a rating and a finished date. Backloggd shows exactly those; every other field is unchanged, and the entry shows both as sent.
+3. Change the rating on Backloggd, then send a new one from the window that is still open: the rating is skipped and named.
+4. Turn on journal time on Backloggd: time played is grey with "Backloggd counts your journal days."
+5. A game with two logs: nothing is filled in.
+6. Send Completed on a Playing game: Playing is off, Completed is on. Watch whether Backloggd switches Playing off and fills in a finished date by itself; a finished date it fills in is listed as changed by Backloggd, and the send is still saved.
+7. Close GameLobbies while the entry shows **Sending**: after a restart it needs a look if anything on the form may have changed, and it is failed only if nothing was. It is never sent twice.
+8. Click a rating on Backloggd's own editor and close it without saving, then reload: note whether the rating stayed, and how many seconds it took to show. Do the same for a typed date, the platform, the hours and the review, and note which are kept without Save.
+9. Send a rating, then at once open **Log to Backloggd** again: it waits about a minute before it reads.
+10. With the log editor open, type `document.querySelector('#status').value` in the window's console for a game set to each status. Completed shows `completed` and Playing shows `playing` (both seen). Note what Played, Retired, Shelved and Abandoned show (the plain word is expected but not yet seen), and what Backlog, Wishlist and no status show (not known; GameLobbies reads those from the toggles alone).
+
+## Log to Backloggd and the finish panel (screens)
+
+Same test account and game. Use the log to count visits.
+
+1. The button is next to **Add past sessions…**. It is off for a game without a Backloggd page and gone for a hidden game, a game set to **Don't log** and when disconnected.
+2. Open it and close it while it loads, then open it again at once: one visit, and nothing is sent.
+3. Empty fields are ticked, different ones and the review aren't. **Tick all** leaves the review. At zero ticks **Add** is off. The number on the button matches the ticks.
+4. Change the hours: time played and time to finish follow. Change the rating: **Your score** stays as it was.
+5. Untick the platform, send, then open it for another game: the platform starts unticked there too.
+6. Tick **Finished**: no visit. Cancel, and tick it again: still none. Tick **Add to Backloggd**: one visit, then the list with the status ticked. Save: Backloggd gets exactly the ticked fields.
+7. Tick **Add to Backloggd** and press **Save** while the list loads: the game is Completed in GameLobbies at once. Close the panel: nothing is sent. Repeat without a network.
+8. After 6 visits in an hour, open it: **Waiting until …**, all values unknown, nothing ticked. Add a field: the entry waits and **Cancel** removes it.
+9. Each result lists the fields that were sent next to those that weren't. An entry with an unconfirmed field is never just **Sent**.
+10. **Your review**: write, **Save and send**; it then says the same as on Backloggd. Change it on the site, **Refresh**: both texts are shown. Try both choices. Opening the section or typing causes no visit.
+11. Set the game to Completed on Backloggd and open **Log to Backloggd**: the game page offers **Use Backloggd's status**. Nothing changes until you choose it.
+12. Repeat 3, 6 and 10 in Arabic at 800 x 600, with the keyboard only. Esc closes the list of past sessions first, then the window.
+
 ## PlayStation account
 
 Use your own PlayStation account and an installer build. Stop at the first wrong result; the log lines start with PlayStation.

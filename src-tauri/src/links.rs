@@ -1406,6 +1406,7 @@ pub fn link(
             ..GamePatch::from(&keep)
         },
     )?;
+    crate::backloggd::games_linked(&tx, &keep_id, &linked, now)?;
     tx.execute("DELETE FROM game_art WHERE gameId=?", [&keep_id])?;
     tx.execute(
         "DELETE FROM game_metadata WHERE gameId=? AND source<>'user'",

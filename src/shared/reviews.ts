@@ -2,7 +2,8 @@
 
 export const MAX_REVIEW_CHARS = 20000
 
-export interface GameReview { text: string; updatedAt: number | null }
+/** `spoilers` is the user's own mark that the review gives away the story. */
+export interface GameReview { text: string; updatedAt: number | null; spoilers: boolean }
 
 /** Adds the notes below what is already written; text that is there already isn't added twice. */
 export function withNotes(review: string, notes: string): string {

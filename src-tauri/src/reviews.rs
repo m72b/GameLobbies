@@ -21,6 +21,16 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS game_reviews(gameId TEXT PRIMARY KEY,text TEXT NOT NULL,updatedAt INTEGER NOT NULL);",
     )?;
+    let spoilers: bool = conn.query_row(
+        "SELECT COUNT(*)>0 FROM pragma_table_info('game_reviews') WHERE name='spoilers'",
+        [],
+        |r| r.get(0),
+    )?;
+    if !spoilers {
+        conn.execute_batch(
+            "ALTER TABLE game_reviews ADD COLUMN spoilers INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
     Ok(())
 }
 
@@ -29,6 +39,10 @@ pub fn migrate(conn: &Connection) -> Result<()> {
 pub struct ReviewBackup {
     pub game_id: String,
     pub text: String,
+    /// The user's own mark that the review holds spoilers. Left out when it isn't set, so such a
+    /// backup stays the same as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoilers: bool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
@@ -36,6 +50,7 @@ pub struct ReviewBackup {
 pub struct GameReview {
     pub text: String,
     pub updated_at: Option<i64>,
+    pub spoilers: bool,
 }
 
 fn valid_text(text: &str) -> Result<()> {
@@ -51,12 +66,13 @@ fn valid_text(text: &str) -> Result<()> {
 pub fn load(conn: &Connection, game_id: &str) -> Result<GameReview> {
     Ok(conn
         .query_row(
-            "SELECT text,updatedAt FROM game_reviews WHERE gameId=?",
+            "SELECT text,updatedAt,spoilers FROM game_reviews WHERE gameId=?",
             [game_id],
             |r| {
                 Ok(GameReview {
                     text: r.get(0)?,
                     updated_at: Some(r.get(1)?),
+                    spoilers: r.get::<_, i64>(2)? != 0,
                 })
             },
         )
@@ -64,34 +80,36 @@ pub fn load(conn: &Connection, game_id: &str) -> Result<GameReview> {
         .unwrap_or_default())
 }
 
-fn put(conn: &Connection, game_id: &str, text: &str) -> Result<()> {
+/// Stores the review. `spoilers` is kept as it was when it is `None`.
+fn put(conn: &Connection, game_id: &str, text: &str, spoilers: Option<bool>) -> Result<()> {
     if text.trim().is_empty() {
         conn.execute("DELETE FROM game_reviews WHERE gameId=?", [game_id])?;
     } else {
         conn.execute(
-            "INSERT INTO game_reviews(gameId,text,updatedAt) VALUES(?1,?2,?3) ON CONFLICT(gameId) DO UPDATE SET text=excluded.text,updatedAt=excluded.updatedAt",
-            params![game_id, text, now_ms()],
+            "INSERT INTO game_reviews(gameId,text,updatedAt,spoilers) VALUES(?1,?2,?3,COALESCE(?4,0)) ON CONFLICT(gameId) DO UPDATE SET text=excluded.text,updatedAt=excluded.updatedAt,spoilers=COALESCE(?4,spoilers)",
+            params![game_id, text, now_ms(), spoilers.map(i64::from)],
         )?;
     }
     Ok(())
 }
 
-pub fn save(conn: &Connection, game_id: &str, text: &str) -> Result<()> {
+pub fn save(conn: &Connection, game_id: &str, text: &str, spoilers: Option<bool>) -> Result<()> {
     valid_game_id(game_id)?;
     valid_text(text)?;
     if db::get_game(conn, game_id)?.is_none() {
         bail!("That game is no longer in the library.");
     }
-    put(conn, game_id, text)
+    put(conn, game_id, text, spoilers)
 }
 
 pub fn export_backup(conn: &Connection) -> Result<Vec<ReviewBackup>> {
     let rows = conn
-        .prepare("SELECT gameId,text FROM game_reviews ORDER BY gameId")?
+        .prepare("SELECT gameId,text,spoilers FROM game_reviews ORDER BY gameId")?
         .query_map([], |r| {
             Ok(ReviewBackup {
                 game_id: r.get(0)?,
                 text: r.get(1)?,
+                spoilers: r.get::<_, i64>(2)? != 0,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -120,7 +138,7 @@ pub fn restore_backup(
         let known =
             parked.contains(&entry.game_id) || db::get_game(conn, &entry.game_id)?.is_some();
         if known && !entry.text.trim().is_empty() {
-            put(conn, &entry.game_id, &entry.text)?;
+            put(conn, &entry.game_id, &entry.text, Some(entry.spoilers))?;
         }
     }
     Ok(())
@@ -141,8 +159,9 @@ pub async fn review_text_save(
     state: State<'_, AppState>,
     game_id: String,
     text: String,
+    spoilers: Option<bool>,
 ) -> CmdResult<()> {
-    save(&state.db.lock(), &game_id, &text).map_err(err)
+    save(&state.db.lock(), &game_id, &text, spoilers).map_err(err)
 }
 
 #[cfg(test)]

@@ -598,18 +598,272 @@ fn the_window_is_built_locked_down() {
     assert!(include_str!("mod.rs").contains("now - watch_started > NEEDS_YOU_HIDDEN_MS"));
 }
 
-const NAMES: [&str; 10] = [
-    "consentDecline",
-    "logButton",
-    "journalTab",
-    "jumpToday",
-    "monthPrev",
-    "day",
-    "startLabel",
-    "update",
-    "save",
-    "playing",
-];
+const NAMES: [&str; 19] = script::TARGETS;
+
+/// A log on the simulated site, as Backloggd's full log editor shows it. `None` is a control the
+/// page doesn't have.
+#[derive(Clone, Debug, Default)]
+struct Form {
+    logs: Vec<String>,
+    played: bool,
+    kind: &'static str,
+    playing: bool,
+    backlog: bool,
+    wishlist: bool,
+    no_selector: bool,
+    rating: Option<u8>,
+    started: Option<String>,
+    finished: Option<String>,
+    /// How the datepickers show a day after the field is left; `None` keeps what was typed.
+    shows: Option<fields::DateFormat>,
+    options: Vec<u32>,
+    selected: Vec<u32>,
+    mastered: bool,
+    tracking_open: bool,
+    played_h: String,
+    played_m: String,
+    fin_h: String,
+    fin_m: String,
+    sync: bool,
+    review: String,
+    spoilers: bool,
+    /// Fields (by key) shown as locked, and fields that ignore what is typed or clicked.
+    locked: Vec<&'static str>,
+    refuse: Vec<&'static str>,
+    menu: bool,
+    /// Looks before the status window opens after its button is clicked; `None` never opens it.
+    menu_delay: Option<u32>,
+    menu_pending: Option<u32>,
+    platform_menu: bool,
+    /// Backloggd fills in the finished day by itself when a finished status is chosen.
+    auto_finished: bool,
+    /// A field (by key) that Save drops.
+    partial: Option<&'static str>,
+    focused: Option<&'static str>,
+    /// Choosing a finished status switches Playing off by itself.
+    finish_clears_playing: bool,
+    /// What the start date picker says about its format.
+    hint: &'static str,
+    /// The hidden status field shows another word than the label.
+    status_input: Option<&'static str>,
+}
+
+/// The field (by key) a control or typed field belongs to.
+fn control_key(name: &str) -> &'static str {
+    match name {
+        "statusSelector" | "playType" | "toggle" => "status",
+        "platformToggle" | "platformOption" => "platform",
+        "rating" => "rating",
+        "mastered" => "mastered",
+        "spoilers" => "spoilers",
+        "tracking" => "",
+        other => typed_key(other),
+    }
+}
+
+impl Form {
+    /// Copies one field (by key) from the editor to the log Backloggd keeps.
+    fn keep(&mut self, from: &Form, key: &str) {
+        match key {
+            "status" => {
+                (
+                    self.played,
+                    self.kind,
+                    self.playing,
+                    self.backlog,
+                    self.wishlist,
+                ) = (
+                    from.played,
+                    from.kind,
+                    from.playing,
+                    from.backlog,
+                    from.wishlist,
+                )
+            }
+            "rating" => self.rating = from.rating,
+            "mastered" => self.mastered = from.mastered,
+            "spoilers" => self.spoilers = from.spoilers,
+            "platform" => self.selected = from.selected.clone(),
+            "startedOn" => self.started = from.started.clone(),
+            "finishedOn" => self.finished = from.finished.clone(),
+            "timePlayed" => {
+                (self.played_h, self.played_m) = (from.played_h.clone(), from.played_m.clone())
+            }
+            "timeToFinish" => (self.fin_h, self.fin_m) = (from.fin_h.clone(), from.fin_m.clone()),
+            "review" => self.review = from.review.clone(),
+            _ => {}
+        }
+    }
+}
+
+fn form() -> Form {
+    Form {
+        logs: vec!["77".into()],
+        playing: true,
+        rating: Some(0),
+        started: Some("Jul 3, 2026".into()),
+        finished: Some(String::new()),
+        shows: Some(fields::DateFormat::MonthDayYear),
+        options: vec![6, 48, 167],
+        menu_delay: Some(1),
+        ..Default::default()
+    }
+}
+
+fn typed_key(field: &str) -> &'static str {
+    match field {
+        "startedOn" => "startedOn",
+        "finishedOn" => "finishedOn",
+        "playedHours" | "playedMinutes" => "timePlayed",
+        "finishedHours" | "finishedMinutes" => "timeToFinish",
+        "review" => "review",
+        _ => "",
+    }
+}
+
+impl Form {
+    fn text(&mut self, field: &str) -> Option<&mut String> {
+        match field {
+            "startedOn" => self.started.as_mut(),
+            "finishedOn" => self.finished.as_mut(),
+            "playedHours" => Some(&mut self.played_h),
+            "playedMinutes" => Some(&mut self.played_m),
+            "finishedHours" => Some(&mut self.fin_h),
+            "finishedMinutes" => Some(&mut self.fin_m),
+            "review" => Some(&mut self.review),
+            _ => None,
+        }
+    }
+
+    fn locks(&self, key: &str) -> bool {
+        self.locked.contains(&key)
+    }
+
+    fn refuses(&self, key: &str) -> bool {
+        self.refuse.contains(&key)
+    }
+
+    fn answer(&mut self) -> Value {
+        if let Some(n) = self.menu_pending {
+            if n == 0 {
+                self.menu = true;
+                self.menu_pending = None;
+            } else {
+                self.menu_pending = Some(n - 1);
+            }
+        }
+        let text = |v: &Option<String>, key: &str| {
+            v.as_ref()
+                .map(|v| json!({ "value": v, "locked": self.locks(key) }))
+        };
+        let plain = |v: &str, key: &str| json!({ "value": v, "locked": self.locks(key) });
+        json!({
+            "open": true, "main": true,
+            "logs": { "count": self.logs.len(), "ids": self.logs, "current": self.logs.first().cloned().unwrap_or_default() },
+            "status": {
+                "played": self.played, "playing": self.playing, "backlog": self.backlog,
+                "wishlist": self.wishlist, "word": if self.played { self.kind } else { "played" },
+                "input": self.status_input.unwrap_or(if self.played { self.kind } else if self.playing { "playing" } else { "" }),
+                "selector": !self.no_selector
+            },
+            "dateHint": self.hint,
+            "statusMenu": self.menu,
+            "rating": self.rating.map(|v| json!({ "value": v, "locked": self.locks("rating") })),
+            "startedOn": text(&self.started, "startedOn"),
+            "finishedOn": text(&self.finished, "finishedOn"),
+            "platform": {
+                "options": self.options, "selected": self.selected, "other": false,
+                "multiple": true, "locked": self.locks("platform"), "menu": self.platform_menu
+            },
+            "mastered": { "on": self.mastered, "locked": self.locks("mastered") },
+            "tracking": { "open": self.tracking_open },
+            "playedHours": plain(&self.played_h, "timePlayed"),
+            "playedMinutes": plain(&self.played_m, "timePlayed"),
+            "finishedHours": plain(&self.fin_h, "timeToFinish"),
+            "finishedMinutes": plain(&self.fin_m, "timeToFinish"),
+            "syncSessions": { "on": self.sync, "locked": false },
+            "review": plain(&self.review, "review"),
+            "spoilers": { "on": self.spoilers, "locked": self.locks("review") }
+        })
+    }
+
+    fn present(&self, name: &str, arg: &Value) -> bool {
+        match name {
+            "statusSelector" => !self.no_selector,
+            "playType" => self.menu,
+            "toggle" => true,
+            "rating" => self.rating.is_some() && arg["n"].as_u64().is_some_and(|n| n <= 10),
+            "platformToggle" => true,
+            "platformOption" => {
+                self.platform_menu
+                    && arg["id"]
+                        .as_u64()
+                        .is_some_and(|id| self.options.contains(&(id as u32)))
+            }
+            "mastered" | "tracking" | "spoilers" => true,
+            _ => false,
+        }
+    }
+
+    fn click(&mut self, name: &str, arg: &Value, today: &str) {
+        let key = match name {
+            "statusSelector" | "playType" | "toggle" => "status",
+            "platformToggle" | "platformOption" => "platform",
+            "spoilers" => "review",
+            other => other,
+        };
+        if self.refuses(key) && name != "platformToggle" && name != "statusSelector" {
+            return;
+        }
+        match name {
+            "statusSelector" => self.menu_pending = self.menu_delay,
+            "playType" => {
+                let word = arg["word"].as_str().unwrap();
+                self.kind = Status::WORDS.iter().find(|(w, _)| *w == word).unwrap().0;
+                self.played = true;
+                self.menu = false;
+                if self.finish_clears_playing && word != "played" {
+                    self.playing = false;
+                }
+                if self.auto_finished && self.finished.as_deref() == Some("") {
+                    self.finished = self.shows.and_then(|f| f.write(today));
+                }
+            }
+            "toggle" => match arg["word"].as_str().unwrap() {
+                "playing" => self.playing = !self.playing,
+                "backlog" => self.backlog = !self.backlog,
+                _ => self.wishlist = !self.wishlist,
+            },
+            "rating" => self.rating = Some(arg["n"].as_u64().unwrap() as u8),
+            "platformToggle" => self.platform_menu = !self.platform_menu,
+            "platformOption" => {
+                let id = arg["id"].as_u64().unwrap() as u32;
+                if self.selected.contains(&id) {
+                    self.selected.retain(|p| *p != id);
+                } else if self.selected.is_empty() {
+                    self.selected.push(id);
+                }
+            }
+            "mastered" => self.mastered = !self.mastered,
+            "tracking" => self.tracking_open = true,
+            "spoilers" => self.spoilers = !self.spoilers,
+            _ => unreachable!(),
+        }
+    }
+
+    fn leave(&mut self, field: &str) {
+        self.focused = None;
+        let shows = self.shows;
+        if let (Some(format), Some(text)) = (shows, self.text(field)) {
+            if field == "startedOn" || field == "finishedOn" {
+                *text = match format.parse(text).or_else(|| fields::ISO.parse(text)) {
+                    Some(day) => format.write(&day).unwrap(),
+                    None => String::new(),
+                };
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 enum SaveMode {
@@ -620,6 +874,7 @@ enum SaveMode {
 }
 
 type Profile = BTreeMap<(String, String, String), i64>;
+type Change = fn(&mut Form);
 
 #[derive(Default)]
 struct Site {
@@ -671,6 +926,62 @@ struct Site {
     stale: Option<CalSnap>,
     refuse: Option<(u32, Stop)>,
     navigations: u32,
+    /// The log as Backloggd keeps it, and the editor's copy while it is open.
+    form: Option<Form>,
+    editing: Option<Form>,
+    last_arg: Value,
+    form_reads: u32,
+    /// After this many looks at the editor, something changes in it.
+    drift: Option<(u32, Change)>,
+    /// After this many looks at the editor, the session ends and the sign-in page shows.
+    sign_out_after: Option<u32>,
+    /// The page puts a control GameLobbies never clicks where Save should be.
+    swap_save: bool,
+    /// Fields (by key) Backloggd keeps the moment they change, without Save.
+    instant: Vec<&'static str>,
+    /// The simulated clock, moved by sleeps.
+    clock: u64,
+    /// For this long after a change, a reload still shows the log from before it.
+    stale_ms: u64,
+    stale_log: Option<(Form, u64)>,
+    /// After this many calls, the session ends and the sign-in page shows.
+    sign_out_at: Option<u32>,
+    /// Every change made to the editor, as (control, whether the send was stored as committing).
+    changes: Vec<(String, bool)>,
+    committed: bool,
+    /// How often the job said Playing was set, and the games that then changed here.
+    playing_remembered: u32,
+    playing_changed: Vec<String>,
+    /// An edition's page (by slug) that links to its base game's page.
+    bases: HashMap<String, String>,
+}
+
+impl Site {
+    /// The log Backloggd keeps changes: a reload shows the old one for a while.
+    fn kept_changes(&mut self, key: &str) {
+        let (Some(edited), Some(kept)) = (self.editing.clone(), self.form.as_mut()) else {
+            return;
+        };
+        if self.stale_log.is_none() {
+            self.stale_log = Some((kept.clone(), 0));
+        }
+        kept.keep(&edited, key);
+        if let Some((_, at)) = self.stale_log.as_mut() {
+            *at = self.clock;
+        }
+    }
+
+    fn changed(&mut self, what: &str) {
+        let committed = self.committed;
+        self.changes.push((what.to_string(), committed));
+        let key = control_key(what);
+        if self.instant.contains(&key) {
+            self.kept_changes(key);
+        }
+        if what == "playType" && self.instant.contains(&"finishedOn") {
+            self.kept_changes("finishedOn");
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -744,7 +1055,14 @@ impl Site {
                 })
             }
             Op::Game => {
-                json!({ "logButton": self.pages.contains(&slug_of_path(&self.path)), "baseLinks": [] })
+                let slug = slug_of_path(&self.path);
+                let bases: Vec<String> = self
+                    .bases
+                    .get(&slug)
+                    .map(|b| format!("/games/{b}/"))
+                    .into_iter()
+                    .collect();
+                json!({ "logButton": self.pages.contains(&slug), "baseLinks": bases })
             }
             Op::Editor => {
                 if self.editor_open && self.fill_after > 0 {
@@ -808,6 +1126,61 @@ impl Site {
                     "loads": self.loads
                 })
             }
+            Op::Fields => {
+                self.form_reads += 1;
+                if let Some(n) = self.sign_out_after {
+                    if self.form_reads > n {
+                        self.path = "/login/".into();
+                        self.editor_open = false;
+                        self.editing = None;
+                    }
+                }
+                if let (Some((n, change)), Some(f)) = (self.drift, self.editing.as_mut()) {
+                    if self.form_reads == n + 1 {
+                        change(f);
+                    }
+                }
+                match self.editing.as_mut().filter(|_| self.editor_open) {
+                    Some(f) => f.answer(),
+                    None => json!({ "open": self.editor_open, "main": false }),
+                }
+            }
+            Op::Leave => {
+                let field = arg["field"].as_str().unwrap_or("");
+                let ok = match self.editing.as_mut().filter(|_| self.editor_open) {
+                    Some(f) => {
+                        f.leave(field);
+                        true
+                    }
+                    None => false,
+                };
+                if ok {
+                    self.changed(field);
+                }
+                json!({ "ok": ok })
+            }
+            Op::Clear if script::TYPED.contains(&arg["field"].as_str().unwrap_or("")) => {
+                let field = script::TYPED
+                    .into_iter()
+                    .find(|f| *f == arg["field"])
+                    .unwrap();
+                let open = self.editor_open;
+                let ok = match self.editing.as_mut().filter(|_| open) {
+                    Some(f) if !f.locks(typed_key(field)) => match f.text(field) {
+                        Some(text) => {
+                            text.clear();
+                            f.focused = Some(field);
+                            true
+                        }
+                        None => false,
+                    },
+                    _ => false,
+                };
+                if ok {
+                    self.changed(field);
+                }
+                json!({ "ok": ok })
+            }
             Op::Clear => {
                 let field = if arg["field"] == "hours" {
                     "hours"
@@ -840,11 +1213,18 @@ impl Site {
                                 .is_some_and(|d| d.starts_with(&self.month))
                     }
                     "startLabel" | "update" => self.dialog_open,
-                    _ => false,
+                    other => self
+                        .editing
+                        .as_ref()
+                        .is_some_and(|f| self.editor_open && f.present(other, arg)),
                 };
                 if !present {
                     return json!({ "found": false, "why": "missing" });
                 }
+                if name == "save" && self.swap_save {
+                    return json!({ "found": false, "why": "forbidden" });
+                }
+                self.last_arg = arg.clone();
                 if let Some(reads) = self.covered_for.get_mut(name.as_str()) {
                     if *reads > 0 {
                         *reads -= 1;
@@ -889,6 +1269,15 @@ impl Site {
             "consentDecline" => self.consent = "none",
             "logButton" => {
                 self.editor_open = true;
+                let stale = self
+                    .stale_log
+                    .as_ref()
+                    .filter(|(_, at)| self.clock < at + self.stale_ms)
+                    .map(|(old, _)| old.clone());
+                if stale.is_none() {
+                    self.stale_log = None;
+                }
+                self.editing = stale.or_else(|| self.form.clone());
                 self.month = self
                     .entry_days_all()
                     .last()
@@ -931,17 +1320,50 @@ impl Site {
             }
             "save" => {
                 self.saved_clicked = true;
+                if self.form.is_some() {
+                    self.changes.push(("save".into(), self.committed));
+                }
                 if self.save_mode != SaveMode::Lost {
                     for (day, total) in std::mem::take(&mut self.draft) {
                         let key = self.key(&day);
                         self.profile.insert(key, total);
                     }
+                    if let (Some(edited), Some(kept)) = (self.editing.clone(), self.form.as_mut()) {
+                        let mut saved = edited;
+                        saved.menu = false;
+                        saved.platform_menu = false;
+                        saved.focused = None;
+                        match saved.partial {
+                            Some("rating") => saved.rating = kept.rating,
+                            Some("review") => saved.review = kept.review.clone(),
+                            Some("finishedOn") => saved.finished = kept.finished.clone(),
+                            Some(other) => panic!("no partial save of {other}"),
+                            None => {}
+                        }
+                        if self.stale_log.is_none() {
+                            self.stale_log = Some((kept.clone(), 0));
+                        }
+                        if let Some((_, at)) = self.stale_log.as_mut() {
+                            *at = self.clock;
+                        }
+                        *kept = saved;
+                    }
                 }
                 if self.save_mode == SaveMode::Works {
                     self.editor_open = false;
+                    self.editing = None;
                 }
             }
-            _ => unreachable!(),
+            other => {
+                let (today, arg) = (self.today.clone(), self.last_arg.clone());
+                let Some(editing) = self.editing.as_mut() else {
+                    return;
+                };
+                editing.click(other, &arg, &today);
+                if !matches!(other, "statusSelector" | "platformToggle" | "tracking") {
+                    self.changed(other);
+                }
+            }
         }
     }
 
@@ -959,6 +1381,12 @@ impl Site {
 
     fn tick(&mut self) -> Result<(), DriveError> {
         self.calls += 1;
+        if self.sign_out_at.is_some_and(|n| self.calls > n) {
+            self.path = "/login/".into();
+            self.editor_open = false;
+            self.editing = None;
+            self.journal = false;
+        }
         match self.fail_after {
             Some(n) if self.calls > n && self.fail_cancel => Err(DriveError::Cancelled),
             Some(n) if self.calls > n => Err(DriveError::Window("injected")),
@@ -997,6 +1425,17 @@ impl Host for Sim<'_> {
     async fn type_text(&self, text: String) -> Result<(), DriveError> {
         let mut s = self.site();
         s.tick()?;
+        if let Some(f) = s.editing.as_mut().filter(|f| f.focused.is_some()) {
+            let field = f.focused.unwrap();
+            if !f.refuses(typed_key(field)) {
+                f.text(field).unwrap().push_str(&text);
+            }
+            s.changed(field);
+            return Ok(());
+        }
+        if s.form.is_some() && !s.editor_open {
+            return Ok(());
+        }
         match s.focused {
             Some("hours") => s.hours.push_str(&text),
             Some(_) => s.minutes.push_str(&text),
@@ -1014,6 +1453,7 @@ impl Host for Sim<'_> {
         }
         s.path = path;
         s.editor_open = false;
+        s.editing = None;
         s.journal = false;
         s.dialog_open = false;
         s.dialog_wait = 0;
@@ -1030,8 +1470,16 @@ impl Host for Sim<'_> {
             .filter(|(after, _)| s.calls > *after)
             .map(|(_, stop)| stop)
     }
-    async fn sleep(&self, _ms: u64) {
+    async fn sleep(&self, ms: u64) {
+        self.site().clock += ms;
         tokio::task::yield_now().await;
+    }
+    fn playing_set(&self) {
+        self.site().playing_remembered += 1;
+        if let Some(db) = self.db {
+            let changed = store::playing_set(&db.lock(), &self.plans).unwrap();
+            self.site().playing_changed.extend(changed);
+        }
     }
     fn still_owed(&self, day: &str) -> bool {
         match (self.db, self.plans.iter().find(|p| p.day == day)) {
@@ -1226,6 +1674,41 @@ async fn a_new_game_is_set_to_playing_and_started() {
         "{outcome:?}"
     );
     assert!(!s.clicks.contains(&"playing".to_string()) && s.active == ["played"]);
+}
+
+#[tokio::test]
+async fn playing_is_remembered_the_moment_it_is_set_even_if_the_visit_fails_after() {
+    let new_game = || {
+        let mut s = site();
+        s.known = true;
+        s.active.clear();
+        s
+    };
+    let (_, whole, _) = run(new_game(), &input(10)).await;
+    assert_eq!(whole.playing_remembered, 1);
+    let (mut failed_after, mut unread) = (0, 0);
+    for n in 0..whole.calls {
+        let mut s = new_game();
+        s.fail_after = Some(n);
+        let (outcome, s, _) = run(s, &input(10)).await;
+        let set = s.active == ["playing"] && s.clicks.contains(&"playing".to_string());
+        assert!(
+            s.playing_remembered <= u32::from(set),
+            "after step {n}: {outcome:?}"
+        );
+        if set && s.playing_remembered == 0 {
+            // Only when the read right after the click failed: Playing is remembered once seen.
+            unread += 1;
+        }
+        if set && !matches!(outcome, Outcome::Saved { .. }) {
+            failed_after += 1;
+        }
+    }
+    assert!(
+        failed_after > 5,
+        "the visit failed after Playing at {failed_after} steps"
+    );
+    assert_eq!(unread, 1);
 }
 
 #[tokio::test]
@@ -4296,6 +4779,31 @@ fn a_clock_moved_back_by_a_year_never_blocks_sending_for_good() {
         JULY_1 + H
     );
     assert_eq!(store::next_visit(&conn, at).unwrap().0, at);
+
+    let database = db();
+    let conn = database.lock();
+    store::record_visit(&conn, ahead).unwrap();
+    store::end_visit(&conn, ahead + M).unwrap();
+    store::set_last_change(&conn, "hades", ahead + M).unwrap();
+    let gap = job_gap_ms(0);
+    let (at, _) = store::next_visit(&conn, JULY_1).unwrap();
+    assert_eq!(
+        at,
+        JULY_1 + gap,
+        "a visit that ended in the future ended now"
+    );
+    assert_eq!(
+        store::next_visit(&conn, at).unwrap().0,
+        at,
+        "and the wait ends"
+    );
+    let until = store::change_wait(&conn, "hades", JULY_1).unwrap();
+    assert_eq!(until, Some(JULY_1 + store::AFTER_CHANGE_MS));
+    assert_eq!(
+        store::change_wait(&conn, "hades", JULY_1 + store::AFTER_CHANGE_MS).unwrap(),
+        None,
+        "a change in the future doesn't hold the page for good"
+    );
 }
 
 fn on_day(o: Outcome) -> Vec<(String, Outcome)> {
@@ -4547,6 +5055,34 @@ async fn a_new_game_set_to_playing_on_backloggd_shows_playing_here_too() {
         "{results:?}"
     );
     assert_eq!(status(&database, "a").as_deref(), Some("playing"));
+    let plans = {
+        let conn = database.lock();
+        crate::backlog::set_status(&conn, "a", None).unwrap();
+        let entry_id: i64 = conn
+            .query_row("SELECT id FROM backloggd_entries LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        vec![store::JobPlan {
+            entry_id,
+            account: "player".into(),
+            slug: "hades".into(),
+            day: "2026-07-01".into(),
+            add: 0,
+            pending: None,
+            already_logged: false,
+            status_owed: false,
+            playing_allowed: true,
+            chosen_only: false,
+            rows: Vec::new(),
+        }]
+    };
+    assert_eq!(
+        store::playing_set(&database.lock(), &plans).unwrap(),
+        vec!["a".to_string()],
+        "the games that changed are named, so the screens hear of it"
+    );
+    assert!(store::playing_set(&database.lock(), &plans)
+        .unwrap()
+        .is_empty());
 
     let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
     crate::backlog::set_status(&database.lock(), "a", Some("backlog")).unwrap();
@@ -4647,3 +5183,9 @@ async fn playing_follows_a_linked_game_and_a_removed_game_is_left_out() {
         assert!(store::entry_games(&conn, entry).unwrap().is_empty());
     }
 }
+
+#[path = "fill.tests.rs"]
+mod fill_tests;
+
+#[path = "sends.tests.rs"]
+mod sends_tests;

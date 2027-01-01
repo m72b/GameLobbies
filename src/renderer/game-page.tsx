@@ -30,7 +30,8 @@ import { ControllerBadge, ControllerBlock, useGameInput } from './controller-inf
 import { AchievementsSection, timelineSets, useAchievements } from './achievements'
 import { SessionHistory } from './session-history'
 import { SaveBackupsSection } from './save-backups'
-import { BackloggdGameRow } from './backloggd'
+import { BackloggdGameRow, useBackloggdGame, type Backloggd } from './backloggd'
+import { useStatusOffer } from './backloggd-fields'
 import { GameCollections } from './collections'
 import { CompletionHistory, StatusBlock, useGameBacklog } from './backlog'
 import { formatRange } from '../shared/sessions'
@@ -67,7 +68,7 @@ export interface GamePageActions {
 const noCompletions: Completion[] = []
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
-export function GamePage({ collections, game, index, settings, launchers, running, libraryVersion, actions, origin, backloggdConnected, onBackloggdAdded }: { collections: Collection[]; origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
+export function GamePage({ collections, game, index, settings, launchers, running, libraryVersion, actions, origin, backloggd, backloggdConnected, onBackloggdAdded }: { collections: Collection[]; origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggd: Backloggd; backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
   const pageRef = useRef<HTMLDivElement>(null)
   const openedFrom = useRef(origin ?? null)
   useLayoutEffect(() => (pageRef.current ? zoomIn(pageRef.current, openedFrom.current) : undefined), [])
@@ -97,6 +98,11 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const { shots, setShots } = useScreenshots(game.id)
   const backlog = useGameBacklog(game.id, libraryVersion)
   const completions = backlog.data?.completions ?? noCompletions
+  const tracked = !settings.trackingExcludedGameIds.includes(game.id)
+  const onBackloggd = useBackloggdGame(game.id, backloggdConnected)
+  const canAdd = backloggdConnected && !game.hidden && tracked && !onBackloggd.game?.excluded
+  const sends = backloggd.status?.sends ?? []
+  const statusOffer = useStatusOffer(game.id, backlog.data, sends)
   const inputState = useGameInput(game.id, libraryVersion)
   const achievementsState = useAchievements(game.id, game.routes.filter(item => ['steam', 'gog-galaxy', 'gog-account'].includes(item.sourceId)).map(item => item.sourceId + ':' + (item.appId ?? '')).join(','))
   const steamView = achievementsState.states.steam?.view
@@ -335,13 +341,13 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
       <div className="gp-wall-col">
         <ImageWall game={game} igdb={igdb} shots={shots} onShots={setShots} />
         <AchievementsSection key={game.id} gameId={game.id} title={game.title} state={achievementsState} />
-        <div className="gp-folds"><YourReview gameId={game.id} libraryVersion={libraryVersion} /></div>
+        <div className="gp-folds"><YourReview gameId={game.id} libraryVersion={libraryVersion} backloggd={canAdd && onBackloggd.game?.page ? { page: onBackloggd.game.page, status: backloggd.status } : null} /></div>
       </div>
 
       <aside className="gp-side">
         <div className={'gp-poster cover-' + cover.status} style={coverStyle(game, index)}><CoverLayer src={cover.src} status={cover.status} />{cover.status !== 'loaded' && <span>{game.title}</span>}</div>
         {wiki.coverCredit && <ImageCredit image={wiki.coverCredit} className="gp-cover-credit" />}
-        <div className="gp-side-block"><div className="detail-label">{t('game.status')}</div><StatusBlock gameId={game.id} title={game.title} backlog={backlog} /></div>
+        <div className="gp-side-block"><div className="detail-label">{t('game.status')}</div><StatusBlock gameId={game.id} title={game.title} backlog={backlog} canAdd={canAdd} offer={canAdd ? statusOffer : null} /></div>
         <CompletionHistory gameId={game.id} backlog={backlog} />
         <div className="gp-side-block"><div className="detail-label">{t('game.stores')}</div>
           {game.routes.length === 0 && <div className="muted-text">{t('game.noRoutes')}</div>}
@@ -385,7 +391,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         <YourScore gameId={game.id} libraryVersion={libraryVersion} />
         <IgdbRatings view={igdb} />
         <ControllerBlock gameId={game.id} state={inputState} />
-        <BackloggdGameRow gameId={game.id} title={game.title} onAdded={onBackloggdAdded} hidden={game.hidden} tracked={!settings.trackingExcludedGameIds.includes(game.id)} connected={backloggdConnected} />
+        <BackloggdGameRow gameId={game.id} title={game.title} onAdded={onBackloggdAdded} hidden={game.hidden} tracked={tracked} connected={backloggdConnected} page={onBackloggd} backloggd={backloggd} />
         <Fold side name="folder" title={t('game.installFolder')} summary={installFolder ? folderName(installFolder) : t('common.unknown')}>
           <div className="muted-text gp-path">{installFolder || t('common.unknown')}</div>
           <button className="secondary-button gp-folder" onClick={() => actions.openFolder(game)}><FolderOpen size={16} /> {t('game.openFolder')}</button>

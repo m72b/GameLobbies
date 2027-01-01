@@ -17,7 +17,9 @@ use super::{lock, BackloggdState};
 use crate::accounts::devtools;
 use std::time::Duration;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use url::Url;
 
 pub const LABEL: &str = "backloggd";
@@ -222,6 +224,24 @@ impl Host for WindowHost {
         super::store::still_owed(&conn, plan).unwrap_or(false)
     }
 
+    fn playing_set(&self) {
+        let changed = {
+            let state = self.app.state::<crate::state::AppState>();
+            let conn = state.db.lock();
+            super::store::playing_set(&conn, &self.plans)
+        };
+        match changed {
+            Ok(games) => {
+                for game in games {
+                    log::info!("Backloggd: the game now shows Playing here too.");
+                    let _ = self
+                        .app
+                        .emit("backlog:changed", serde_json::json!({ "gameId": game }));
+                }
+            }
+            Err(e) => log::error!("Backloggd: could not show Playing here: {e:#}"),
+        }
+    }
     fn persist(&self, day: &str, before: i64, target: i64) -> Result<(), String> {
         if self.app.state::<BackloggdState>().generation() != self.generation {
             return Err("cancelled".into());
