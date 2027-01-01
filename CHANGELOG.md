@@ -4,7 +4,7 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.6.0] — 2027-01-01
 
 ### Added
 - **Status** for each game: **Backlog** or **Playing** with one click, and **Completed**, **Shelved** or **Abandoned** by ticking **Finished**. It is on the game page and in the right-click menu (**Status…**), and the side menu lists each status that has games.
