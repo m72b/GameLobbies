@@ -133,6 +133,10 @@ const api: LobbyAPI = {
     export: () => call('backup_export'),
     import: () => call('backup_import')
   },
+  reviewText: {
+    get: gameId => call('review_text_get', { gameId }),
+    save: (gameId, text) => call('review_text_save', { gameId, text })
+  },
   backlog: {
     list: () => call('backlog_list'),
     get: gameId => call('backlog_get', { gameId }),

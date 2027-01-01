@@ -59,6 +59,8 @@
     "allow-backlog-finish",
     "allow-backlog-save-completion",
     "allow-backlog-delete-completion",
+    "allow-review-text-get",
+    "allow-review-text-save",
     "allow-diagnostics-report",
     "allow-diagnostics-open-logs",
     "allow-emulators-list",

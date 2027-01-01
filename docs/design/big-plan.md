@@ -1,6 +1,6 @@
 # GameLobbies: the big plan
 
-Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1) Part 1 (2.5.0) and Part 2a (2.6.0). Checked against 2.3.0 (`219bf8d`).
+Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1), Part 1 (2.5.0), Part 2a (2.6.0) and the review kept on this PC (2.6.1). Checked against 2.3.0 (`219bf8d`).
 
 This is the one place for planned features. It replaces the separate plans for appearance, ROM
 folder watching, and console view.
@@ -149,7 +149,7 @@ to read on bright images; the slider says this.
 
 ## Part 2: Backlog status, completion history and Backloggd
 
-2a built in 2.6.0, without the review table (that comes with the review section).
+2a built in 2.6.0, and the review kept on this PC in 2.6.1.
 
 Works without any account. With Backloggd connected, finishing a game can also fill in its Backloggd
 log for you.
@@ -276,6 +276,9 @@ The finish panel uses the same list for its last question. That panel opens only
 **Finished**; this window opens only from its own button.
 
 ### Backloggd review on the game page
+
+Writing and keeping a review on this PC: built in 2.6.1 as **Your review**. Sending, refreshing and comparing with
+Backloggd are not built.
 
 A section named **Backloggd review** at the bottom of the game page, directly under **Achievements**. It
 starts closed and shows one line, such as "Your review · 4.5 stars · on Backloggd since 3 Nov 2026". It

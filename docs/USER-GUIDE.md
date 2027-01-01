@@ -489,6 +489,10 @@ Hours tracked after the chosen session are taken off, so 50 hours with 4 played 
 
 The side menu has one entry for each status that has games. Completed games per year are under **Statistics → Completion**, and dated entries also appear in **Memories**. Everything here stays on this PC: nothing about a status or the finish history is sent to Backloggd. It is part of library backups. When you link two games with different statuses, the review step asks which one to keep, and both histories are kept.
 
+## Your review
+
+**Your review**, under **Achievements** on the game page, is a place for what you thought of a game. It saves as you type and is shown as plain text, so links and code in it do nothing. **Copy from my notes** adds your notes below it. The review is kept only on this PC and in library backups; nothing is sent to Backloggd. When you link two games that both have a review, the review step asks which one to show. The other one comes back if you unlink them.
+
 ## Themes
 
 GameLobbies ships with a built-in dark fallback theme. Additional themes can be loaded from HTTPS JSON or token-only CSS URLs and applied without restarting the app. Theme values are validated design tokens; remote CSS is not injected as executable stylesheet content. A theme may define its name, colors, font, corner radius, spacing, hover effect, and an HTTPS background image. Loaded theme data is cached locally for offline use.

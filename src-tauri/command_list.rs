@@ -53,6 +53,8 @@ pub const COMMANDS: &[&str] = &[
     "backlog_finish",
     "backlog_save_completion",
     "backlog_delete_completion",
+    "review_text_get",
+    "review_text_save",
     "diagnostics_report",
     "diagnostics_open_logs",
     "emulators_list",

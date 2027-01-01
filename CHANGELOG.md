@@ -4,6 +4,14 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Your review** on the game page, under **Achievements**: write what you thought of a game. It saves as you type, can start from your notes with **Copy from my notes**, and is kept only on this PC and in library backups.
+
+### Fixed
+- Notes: text typed just before switching to another game can no longer be saved to that other game, a failed save is tried again when you leave the field or the page, and saves always finish in the order you typed.
+
 ## [2.6.0] — 2027-01-01
 
 ### Added

@@ -244,6 +244,7 @@ async fn a_changed_or_restored_launcher_asks_again() {
         game_links: None,
         collections: None,
         backlog: None,
+        reviews: None,
         game_achievement_sources: None,
         retro_matches: None,
         launchers: Some(all),

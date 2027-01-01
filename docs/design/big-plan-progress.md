@@ -9,8 +9,8 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 | LobbiesUI rename | Small | 2.4.1 | Done |
 | Accent picker and background (Part 1) | Medium | 2.5.0 | Done |
 | Statuses, Finished, completion history (Part 2a) | Medium | 2.6.0 | Done |
-| Review section on this PC (Part 2, step 8) | Small | 2.6.1 | In progress |
-| ROM folder watching (Part 5) | Medium | 2.7.0 | Not started |
+| Review section on this PC (Part 2, step 8) | Small | 2.6.1 | Done |
+| ROM folder watching (Part 5) | Medium | 2.7.0 | In progress |
 | Languages (Part 3) | Large | 3.0.0 | Not started |
 | Console view and controller (Part 4) | Large | 4.0.0 | Not started |
 | Backloggd groundwork (Part 2b) | - | none | Not started |
@@ -39,6 +39,10 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 - **Left for 2b:** "GameLobbies then shows Playing too" after Backloggd logs a new game, and **Use
   Backloggd's status**. Both belong to the Backloggd part.
 
+- **Review section:** it is always shown, not only with Backloggd connected, because it now works on its own. It is
+  called **Your review** and saves as you type, like Notes. The table `game_reviews` holds only the text; the
+  columns for what is on Backloggd (and the spoiler mark) can be added with 2b.
+
 ## Independent reviews
 
 - **Wallpaper import (2.5.0):** three problems found and fixed: a slow import could be undone by a color
@@ -50,6 +54,10 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
   session was damaged, restoring a backup could list an edited or moved entry twice, and a failed status
   change could have cost playtime. Left as is: restoring a backup puts back the statuses in it, like notes do.
 
+- **Your review (2.6.1):** three problems found and fixed: **Copy from my notes** could reach the wrong game after
+  switching, and two older weaknesses of Notes (a failed save was not tried again, and two quick saves could finish
+  in the wrong order).
+
 ## Differences between the plan and the code
 
 - None found so far.
@@ -60,3 +68,4 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 
 - **2.5.0:** "Colors and background" in docs/MANUAL-CHECKS.md.
 - **2.6.0:** "Status and finish history" in the same file.
+- **2.6.1:** "Your review" in the same file.

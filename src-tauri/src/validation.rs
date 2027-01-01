@@ -121,6 +121,7 @@ const BACKUP_KEYS: &[&str] = &[
     "gameLinks",
     "collections",
     "backlog",
+    "reviews",
     "gameAchievementSources",
     "retroMatches",
 ];
@@ -984,6 +985,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("backlog")
         .map(crate::backlog::validate_backup)
         .transpose()?;
+    let reviews = clean
+        .get("reviews")
+        .map(crate::reviews::validate_backup)
+        .transpose()?;
     let game_achievement_sources = clean
         .get("gameAchievementSources")
         .map(crate::achievements::validate_backup)
@@ -1004,6 +1009,7 @@ pub fn backup(value: &Value) -> Result<Backup> {
         game_links,
         collections,
         backlog,
+        reviews,
         game_achievement_sources,
         retro_matches,
     })

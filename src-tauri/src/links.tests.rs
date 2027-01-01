@@ -51,6 +51,7 @@ fn choices(keep: &str) -> LinkChoices {
         hero_from: keep.into(),
         notes_from: keep.into(),
         status_from: None,
+        review_from: None,
         igdb_from: keep.into(),
         favorite: false,
     }
@@ -332,6 +333,7 @@ fn preview_shows_the_conflicts_and_linking_keeps_everything() {
             hero: false,
             notes: true,
             status: false,
+            review: false,
             igdb: false,
             favorite: true
         }
@@ -889,6 +891,7 @@ fn backups_round_trip_route_names_and_links() {
         game_links: Some(backup_records(&conn).unwrap()),
         collections: None,
         backlog: None,
+        reviews: None,
         game_achievement_sources: Some(crate::achievements::export_sources(&conn).unwrap()),
         retro_matches: None,
     };
@@ -1201,6 +1204,7 @@ fn full_backup(conn: &Connection) -> serde_json::Value {
         game_links: Some(backup_records(conn).unwrap()),
         collections: None,
         backlog: None,
+        reviews: None,
         game_achievement_sources: Some(crate::achievements::export_sources(conn).unwrap()),
         retro_matches: None,
     };

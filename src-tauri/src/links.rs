@@ -359,17 +359,19 @@ pub enum Part {
     Igdb,
     Notes,
     Status,
+    Review,
     Input,
     Achievements,
     Retro,
 }
 
 impl Part {
-    pub const ALL: [Part; 7] = [
+    pub const ALL: [Part; 8] = [
         Part::Hero,
         Part::Igdb,
         Part::Notes,
         Part::Status,
+        Part::Review,
         Part::Input,
         Part::Achievements,
         Part::Retro,
@@ -381,6 +383,7 @@ impl Part {
             Part::Igdb => "game_metadata",
             Part::Notes => "game_notes",
             Part::Status => "game_status",
+            Part::Review => "game_reviews",
             Part::Input => "game_input",
             Part::Achievements => "game_achievement_source",
             Part::Retro => "retro_match",
@@ -393,6 +396,7 @@ impl Part {
             Part::Igdb => "igdb",
             Part::Notes => "notes",
             Part::Status => "status",
+            Part::Review => "review",
             Part::Input => "input",
             Part::Achievements => "achievements",
             Part::Retro => "retroachievements",
@@ -1064,6 +1068,8 @@ pub struct LinkChoices {
     pub notes_from: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_from: Option<String>,
     pub igdb_from: String,
     pub favorite: bool,
 }
@@ -1076,6 +1082,7 @@ struct Resolved {
     hero: Option<String>,
     notes: Option<String>,
     status: Option<String>,
+    review: Option<String>,
     igdb: Option<String>,
     favorite: Option<bool>,
 }
@@ -1120,6 +1127,11 @@ fn resolve_choices(ids: &[String], choices: &LinkChoices) -> Result<(String, Res
                 .status_from
                 .as_ref()
                 .map(|id| listed(id, "status"))
+                .transpose()?,
+            review: choices
+                .review_from
+                .as_ref()
+                .map(|id| listed(id, "review"))
                 .transpose()?,
             igdb: Some(listed(&choices.igdb_from, "IGDB details")?),
             favorite: Some(choices.favorite),
@@ -1167,6 +1179,7 @@ fn winner(
         Part::Igdb => resolved.igdb.as_deref(),
         Part::Notes => resolved.notes.as_deref(),
         Part::Status => resolved.status.as_deref(),
+        Part::Review => resolved.review.as_deref(),
         Part::Input | Part::Achievements | Part::Retro => None,
     };
     let source_wins = match choice {
@@ -1423,6 +1436,7 @@ pub struct PreviewGame {
     pub screenshots: i64,
     pub has_hero: bool,
     pub has_notes: bool,
+    pub has_review: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1439,6 +1453,7 @@ pub struct Conflicts {
     pub hero: bool,
     pub notes: bool,
     pub status: bool,
+    pub review: bool,
     pub igdb: bool,
     pub favorite: bool,
 }
@@ -1503,6 +1518,7 @@ fn preview_game(conn: &Connection, game: &Game) -> Result<PreviewGame> {
             "SELECT COUNT(*) FROM game_notes WHERE gameId=? AND (rating IS NOT NULL OR notes<>'')",
             id,
         )? > 0,
+        has_review: has_row(conn, Part::Review, id)?,
         status: crate::backlog::status_of(conn, id)?,
         igdb_name,
         igdb_chosen,
@@ -1576,6 +1592,7 @@ pub fn preview(conn: &Connection, ids: &[String], title: Option<&str>) -> Result
         hero: summaries.iter().filter(|g| g.has_hero).count() > 1,
         notes: summaries.iter().filter(|g| g.has_notes).count() > 1,
         status: distinct(summaries.iter().filter_map(|g| g.status.clone()).collect()),
+        review: summaries.iter().filter(|g| g.has_review).count() > 1,
         igdb: distinct(
             summaries
                 .iter()
@@ -1600,6 +1617,7 @@ pub fn preview(conn: &Connection, ids: &[String], title: Option<&str>) -> Result
         hero_from: first_with(&|g| g.has_hero),
         notes_from: first_with(&|g| g.has_notes),
         status_from: Some(first_with(&|g| g.status.is_some())),
+        review_from: Some(first_with(&|g| g.has_review)),
         igdb_from: summaries
             .iter()
             .find(|g| g.igdb_chosen)

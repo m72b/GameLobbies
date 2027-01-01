@@ -90,10 +90,10 @@ export type ShortcutAction = 'get' | 'add' | 'select' | 'remove' | 'pickConfigur
 export interface GameShortcuts { types: { name: string; path: string }[]; selected: string | null; configure: string | null; suggestions: string[] }
 
 export interface RouteRef { index: number; sourceId: string; launchTarget: string }
-export interface LinkChoices { keep: string; titleFrom: string; customTitle?: string; coverFrom: string; heroFrom: string; notesFrom: string; statusFrom?: string; igdbFrom: string; favorite: boolean }
-export interface LinkPreviewGame { id: string; title: string; store: string; cover?: string; customCover: boolean; favorite: boolean; hidden: boolean; playtimeSeconds: number; sessions: number; screenshots: number; hasHero: boolean; hasNotes: boolean; status?: GameStatus; igdbName?: string; igdbChosen: boolean; linked: number }
+export interface LinkChoices { keep: string; titleFrom: string; customTitle?: string; coverFrom: string; heroFrom: string; notesFrom: string; statusFrom?: string; reviewFrom?: string; igdbFrom: string; favorite: boolean }
+export interface LinkPreviewGame { id: string; title: string; store: string; cover?: string; customCover: boolean; favorite: boolean; hidden: boolean; playtimeSeconds: number; sessions: number; screenshots: number; hasHero: boolean; hasNotes: boolean; hasReview: boolean; status?: GameStatus; igdbName?: string; igdbChosen: boolean; linked: number }
 export interface LinkPreviewRoute { gameId: string; store: Store; sourceId: string; name?: string; suggested: boolean; installed?: boolean; owned?: boolean; target: string }
-export interface LinkPreview { games: LinkPreviewGame[]; routes: LinkPreviewRoute[]; conflicts: { title: boolean; cover: boolean; hero: boolean; notes: boolean; status: boolean; igdb: boolean; favorite: boolean }; defaults: LinkChoices; playtimeSeconds: number; sessions: number }
+export interface LinkPreview { games: LinkPreviewGame[]; routes: LinkPreviewRoute[]; conflicts: { title: boolean; cover: boolean; hero: boolean; notes: boolean; status: boolean; review: boolean; igdb: boolean; favorite: boolean }; defaults: LinkChoices; playtimeSeconds: number; sessions: number }
 export interface UnlinkPreview { title: string; routes: string[]; remaining: string[]; restores: boolean; sessions: number; playtimeSeconds: number }
 export interface SteamGridDbCover { id: number; url: string; thumb: string; width: number; height: number; style?: string; score?: number; upvotes?: number; downvotes?: number; author?: string }
 export interface SteamGridDbFetchSummary { updated: number; notFound: number; errors: string[] }
@@ -265,6 +265,7 @@ export interface ScreenshotsAPI {
 }
 import type { CompletionInput, FinishedGame, FinishInfo, GameBacklog, GameStatus, StatusEntry } from './backlog'
 import type { NotesAPI } from './notes-types'
+import type { GameReview } from './reviews'
 export interface StorageEntry { gameId: string; title: string; store: Store; lastPlayed?: number; bytes?: number; installPath?: string; measuredAt?: number;  partial: boolean;  source?: 'manifest' | 'scan';  uninstall?: { routeIndex: number; launcher: string; kind: 'uninstall' | 'library' | 'apps' } }
 export interface StorageReport { entries: StorageEntry[]; totalBytes: number }
 export interface StorageProgress { done: number; total: number; title: string }
@@ -464,6 +465,7 @@ export interface LobbyAPI {
   theme: { load(url: string): Promise<Settings>; reset(): Promise<Settings>; repoList(indexUrl: string | null): Promise<ThemeRepo>; repoApply(indexUrl: string | null, file: string): Promise<Settings> }
   collections: CollectionsAPI
   backlog: BacklogAPI
+  reviewText: { get(gameId: string): Promise<GameReview>; save(gameId: string, text: string): Promise<void> }
   emulators: EmulatorsAPI
   launchers: LaunchersAPI
   roots: RootsAPI

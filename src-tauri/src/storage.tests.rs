@@ -283,6 +283,7 @@ fn backups_carry_the_seen_flags_and_old_backups_still_import() {
         game_links: None,
         collections: None,
         backlog: None,
+        reviews: None,
         game_achievement_sources: None,
         retro_matches: None,
         launchers: None,

@@ -18,6 +18,12 @@ Checks that need a real desktop session and are not covered by `cargo test`.
 5. Link two games with different statuses: the review step asks which to keep. Unlink them: each has its own status and history again.
 6. Export a library backup, import it twice on another PC (or a throwaway data folder): nothing is listed twice.
 
+## Your review
+
+1. Write a review, close the game page at once and open it again: the text is there. Restart GameLobbies and check again.
+2. Press **Copy from my notes** twice: the notes are added once.
+3. Clear the text: the section says **None**.
+
 ## Single instance
 
 Run these with a build you made yourself (never with the installed copy of your own library

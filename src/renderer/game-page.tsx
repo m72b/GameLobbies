@@ -21,6 +21,7 @@ import { LauncherBlock } from './launcher-assign'
 import { ImageWall, useScreenshots } from './image-wall'
 import { Fold, FoldHead, useFold } from './fold'
 import { folderName } from '../shared/save-backups'
+import { YourReview } from './your-review'
 import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
 import { AchievementsSection, timelineSets, useAchievements } from './achievements'
@@ -330,6 +331,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
       <div className="gp-wall-col">
         <ImageWall game={game} igdb={igdb} shots={shots} onShots={setShots} />
         <AchievementsSection key={game.id} gameId={game.id} title={game.title} state={achievementsState} />
+        <div className="gp-folds"><YourReview gameId={game.id} /></div>
       </div>
 
       <aside className="gp-side">

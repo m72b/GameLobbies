@@ -79,43 +79,71 @@ export function YourScore({ gameId }: { gameId: string }) {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-export function GameNotesSection({ gameId, shots, sets, completions }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[]; completions: Completion[] }) {
-  const { data, setData, loaded } = useGameNotes(gameId)
+// One save at a time, so an older text can never overwrite a newer one.
+let saving: Promise<unknown> = Promise.resolve()
+function inOrder(work: () => Promise<unknown>) {
+  const next = saving.then(work, work)
+  saving = next.catch(() => {})
+  return next
+}
+
+/** Text that saves itself: shortly after typing, when the field is left, and when the page closes. */
+export function useAutoText(gameId: string, loaded: boolean, initial: string, send: (gameId: string, text: string) => Promise<unknown>) {
   const [text, setText] = useState('')
   const [state, setState] = useState<SaveState>('idle')
   const [error, setError] = useState('')
-  const dirty = useRef(false)
+  // What was typed but not saved yet, with the game it belongs to: the page can already show another one.
+  const unsaved = useRef<{ gameId: string; text: string } | null>(null)
   const timer = useRef<number | undefined>(undefined)
-  const latest = useRef({ gameId, text })
-  latest.current = { gameId, text }
+  const shown = useRef(gameId)
+  shown.current = gameId
+  const current = useRef(text)
+  current.current = text
 
   const save = useCallback((id: string, value: string) => {
     window.clearTimeout(timer.current)
-    dirty.current = false
+    unsaved.current = null
     setState('saving')
-    window.lobby.notes.setText(id, value)
-      .then(() => { if (latest.current.gameId === id && !dirty.current) { setState('saved'); setError('') } })
-      .catch(e => { if (latest.current.gameId === id) { setState('error'); setError(errorText(e)) } })
-  }, [])
+    inOrder(() => send(id, value))
+      .then(() => { if (shown.current === id && !unsaved.current) { setState('saved'); setError('') } })
+      .catch(e => { if (shown.current === id) { unsaved.current ??= { gameId: id, text: value }; setState('error'); setError(errorText(e)) } })
+  }, [send])
 
-  useEffect(() => { if (loaded) { setText(data.notes); dirty.current = false; setState('idle'); setError('') } }, [gameId, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (loaded) { setText(initial); unsaved.current = null; setState('idle'); setError('') } }, [gameId, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => {
     window.clearTimeout(timer.current)
-    if (dirty.current) void window.lobby.notes.setText(latest.current.gameId, latest.current.text).catch(() => {})
+    const last = unsaved.current
+    if (last) void inOrder(() => send(last.gameId, last.text)).catch(() => {})
+    unsaved.current = null
   }, [gameId])
 
   const edit = (value: string) => {
     setText(value)
-    dirty.current = true
+    current.current = value
+    unsaved.current = { gameId, text: value }
     setState('idle')
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => save(gameId, value), 800)
   }
+  const blur = () => { if (unsaved.current) save(unsaved.current.gameId, unsaved.current.text) }
+  /** Changes the text after something that took time, unless another game is shown by then. */
+  const change = (next: (text: string) => string | null) => {
+    const value = shown.current === gameId ? next(current.current) : null
+    if (value !== null) edit(value)
+  }
+  return { text, edit, change, blur, state, error }
+}
+
+const saveNotes = (gameId: string, text: string) => window.lobby.notes.setText(gameId, text)
+
+export function GameNotesSection({ gameId, shots, sets, completions }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[]; completions: Completion[] }) {
+  const { data, setData, loaded } = useGameNotes(gameId)
+  const { text, edit, blur, state, error } = useAutoText(gameId, loaded, data.notes, saveNotes)
 
   return <><Fold name="notes" title="Notes" summary={firstLine(text) || (loaded ? 'None' : '')} after={error && <div className="form-error" role="alert">{error}</div>}>
     <textarea className="yn-notes" value={text} maxLength={MAX_NOTES_CHARS} rows={5} disabled={!loaded}
       placeholder="Quick notes about this game, only for you" aria-label="Notes"
-      onChange={event => edit(event.target.value)} onBlur={() => { if (dirty.current) save(gameId, text) }} />
+      onChange={event => edit(event.target.value)} onBlur={blur} />
     <div className="yn-hint">
       <span role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : ''}</span>
       <span>{text.length} / {MAX_NOTES_CHARS}</span>

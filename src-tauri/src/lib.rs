@@ -54,6 +54,7 @@ mod picks;
 mod platform;
 mod redact;
 mod review;
+mod reviews;
 mod romhash;
 mod roots;
 mod save_archive;
@@ -331,6 +332,8 @@ pub fn run() {
             backlog::backlog_finish,
             backlog::backlog_save_completion,
             backlog::backlog_delete_completion,
+            reviews::review_text_get,
+            reviews::review_text_save,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_open_logs,
             local_commands::emulators_list,

@@ -59,6 +59,7 @@ fn choices(keep: &str, status_from: Option<&str>) -> links::LinkChoices {
         hero_from: keep.into(),
         notes_from: keep.into(),
         status_from: status_from.map(Into::into),
+        review_from: None,
         igdb_from: keep.into(),
         favorite: false,
     }
@@ -310,6 +311,7 @@ fn backup_of(conn: &Connection) -> serde_json::Value {
         game_links: Some(links::backup_records(conn).unwrap()),
         collections: None,
         backlog: Some(export_backup(conn).unwrap()),
+        reviews: None,
         game_achievement_sources: None,
         retro_matches: None,
     })
