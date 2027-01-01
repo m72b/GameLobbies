@@ -261,6 +261,7 @@ fn backup_json(conn: &Connection) -> serde_json::Value {
         launchers: None,
         game_links: None,
         collections: Some(export_backup(conn).unwrap()),
+        backlog: None,
         game_achievement_sources: None,
         retro_matches: None,
     };

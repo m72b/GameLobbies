@@ -1,7 +1,7 @@
 // Score, notes, memories and controller details on the game page.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pencil, Star, Trash2 } from 'lucide-react'
+import { Flag, Pencil, Star, Trash2 } from 'lucide-react'
 import { coverUrl } from './lobby-api'
 import { MAX_MEMORY_CHARS, MAX_NOTES_CHARS } from '../shared/notes-types'
 import type { GameMemory, GameNotes } from '../shared/notes-types'
@@ -10,6 +10,7 @@ import { ACHIEVEMENT_LIMIT, SHOT_LIMIT, buildTimeline, filterTimeline, kindsPres
 import { Icon as AchievementIcon } from './achievements'
 import { Lightbox, type LightboxImage } from './igdb-details'
 import { formatTime } from './format'
+import { STATUS_NAMES, type Completion } from '../shared/backlog'
 import { Fold } from './fold'
 import { firstLine } from '../shared/folds'
 import './game-notes.css'
@@ -22,7 +23,7 @@ export function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function formatMemoryDate(iso: string) {
+export function formatDay(iso: string) {
   const [y, m, d] = iso.split('-').map(Number)
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
@@ -78,7 +79,7 @@ export function YourScore({ gameId }: { gameId: string }) {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[] }) {
+export function GameNotesSection({ gameId, shots, sets, completions }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[]; completions: Completion[] }) {
   const { data, setData, loaded } = useGameNotes(gameId)
   const [text, setText] = useState('')
   const [state, setState] = useState<SaveState>('idle')
@@ -120,13 +121,13 @@ export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shot
       <span>{text.length} / {MAX_NOTES_CHARS}</span>
     </div>
     </Fold>
-    <Memories gameId={gameId} memories={data.memories} shots={shots} sets={sets} onData={setData} />
+    <Memories gameId={gameId} memories={data.memories} shots={shots} sets={sets} completions={completions} onData={setData} />
   </>
 }
 
-const FILTERS: Array<[TimelineFilter, string]> = [['all', 'All'], ['written', 'Written'], ['achievements', 'Achievements'], ['screenshots', 'Screenshots']]
+const FILTERS: Array<[TimelineFilter, string]> = [['all', 'All'], ['written', 'Written'], ['finished', 'Finished'], ['achievements', 'Achievements'], ['screenshots', 'Screenshots']]
 
-function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; sets: AchievementSet[]; onData(next: GameNotes): void }) {
+function Memories({ gameId, memories, shots, sets, completions, onData }: { gameId: string; memories: GameMemory[]; shots: Screenshot[]; sets: AchievementSet[]; completions: Completion[]; onData(next: GameNotes): void }) {
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const [date, setDate] = useState(todayIso())
   const [dateTouched, setDateTouched] = useState(false)
@@ -141,9 +142,9 @@ function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; m
 
   const merged = useMemo(() => mergeAchievementSets(sets), [sets])
   const named = useMemo(() => sets.some(set => set.provider !== 'steam' && set.achievements.some(item => item.unlocked)) || sets.filter(set => set.achievements.some(item => item.unlocked)).length > 1, [sets])
-  const timeline = useMemo(() => buildTimeline(memories, shots, merged), [memories, shots, merged])
+  const timeline = useMemo(() => buildTimeline(memories, shots, merged, completions), [memories, shots, merged, completions])
   const counts = useMemo(() => timelineCounts(timeline), [timeline])
-  const total = counts.written + counts.achievements + counts.screenshots
+  const total = counts.written + counts.finished + counts.achievements + counts.screenshots
   const showFilter = kindsPresent(counts) > 1
   const active: TimelineFilter = showFilter ? filter : 'all'
   const filtered = useMemo(() => filterTimeline(timeline, active), [timeline, active])
@@ -204,8 +205,9 @@ function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; m
         const ach = limitItems(entry.achievements, openParts.has(entry.day + ':a'), ACHIEVEMENT_LIMIT)
         const shotsShown = limitItems(entry.screenshots, openParts.has(entry.day + ':s'), SHOT_LIMIT)
         return <li key={entry.day} className="yn-day">
-          <h4 className="yn-day-head">{formatMemoryDate(entry.day)}</h4>
+          <h4 className="yn-day-head">{formatDay(entry.day)}</h4>
           <ul className="yn-list">
+            {entry.finished.map(item => <li key={'f' + item.id}><Flag size={16} className="bk-flag" aria-hidden="true" /><div className="yn-body"><b>{STATUS_NAMES[item.outcome]}{item.full ? ' · 100%' : ''}</b>{item.note && <p>{item.note}</p>}</div></li>)}
             {entry.written.map(({ memory, shot }) => <li key={'w' + memory.id}>
               {shot && <button type="button" className="yn-thumb-open" aria-label={'Open linked screenshot. ' + shotCaption(shot)} onClick={() => setViewer(shot.id)}><img className="yn-thumb" src={coverUrl(shot.src)} alt="" loading="lazy" decoding="async" /></button>}
               <div className="yn-body"><p>{memory.text}</p>{shot && <small className="yn-caption">{shotCaption(shot)}</small>}</div>

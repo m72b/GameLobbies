@@ -8,8 +8,8 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 | --- | --- | --- | --- |
 | LobbiesUI rename | Small | 2.4.1 | Done |
 | Accent picker and background (Part 1) | Medium | 2.5.0 | Done |
-| Statuses, Finished, completion history (Part 2a) | Medium | 2.6.0 | In progress |
-| Review section on this PC (Part 2, step 8) | Small | 2.6.1 | Not started |
+| Statuses, Finished, completion history (Part 2a) | Medium | 2.6.0 | Done |
+| Review section on this PC (Part 2, step 8) | Small | 2.6.1 | In progress |
 | ROM folder watching (Part 5) | Medium | 2.7.0 | Not started |
 | Languages (Part 3) | Large | 3.0.0 | Not started |
 | Console view and controller (Part 4) | Large | 4.0.0 | Not started |
@@ -29,12 +29,26 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 - **Backups from 2.5.0 on** can't be read by older versions, because those refuse settings they don't know.
   That was already the case for earlier versions that added settings.
 
+- **Hours choice (2a):** the plan words it as "which hours to send". Without sending, the same choice decides
+  the hours saved in the finish history. It is remembered on this PC (not in the library), per game and for all games.
+- **Finish history** is the name on screen for the completion history, because it also holds shelved and
+  abandoned games.
+- **Several Steam entries in one game** count as on the game page: the highest figure, not the sum.
+- **Backups** restore history entries without the link to their session, because sessions get new numbers.
+  Entries that exist already are not added twice, and newer ones stay.
+- **Left for 2b:** "GameLobbies then shows Playing too" after Backloggd logs a new game, and **Use
+  Backloggd's status**. Both belong to the Backloggd part.
+
 ## Independent reviews
 
 - **Wallpaper import (2.5.0):** three problems found and fixed: a slow import could be undone by a color
   clicked meanwhile, restoring a backup could leave an unused picture on disk, and some light-on-dark
   themes got another text color in the side menu. If the app crashes at the exact moment between saving
   the picture and saving the setting, one unused picture can stay in the covers folder.
+
+- **Statuses and history (2.6.0):** three problems found and fixed: a library repair could drop entries whose
+  session was damaged, restoring a backup could list an edited or moved entry twice, and a failed status
+  change could have cost playtime. Left as is: restoring a backup puts back the statuses in it, like notes do.
 
 ## Differences between the plan and the code
 
@@ -45,3 +59,4 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 ## Check by hand
 
 - **2.5.0:** "Colors and background" in docs/MANUAL-CHECKS.md.
+- **2.6.0:** "Status and finish history" in the same file.

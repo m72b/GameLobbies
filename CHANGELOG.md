@@ -4,6 +4,16 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Status** for each game: **Backlog** or **Playing** with one click, and **Completed**, **Shelved** or **Abandoned** by ticking **Finished**. It is on the game page and in the right-click menu (**Status…**), and the side menu lists each status that has games.
+- **Finish history**: every time you finish a game is kept with its date, hours, a note and a **100%** mark. You can edit and delete entries, and **Start a replay** begins a new round without losing the old one.
+- When you tick **Finished** you choose which hours count: as on the game page, GameLobbies, Steam, GOG, both stores together, or your own number. Hours played after the chosen session are left out.
+- **Statistics → Completion** shows the games you completed per year, and finished games appear in **Memories**.
+- A backlog game becomes **Playing** when you play it. Turn this off under **Settings → Playtime and stats**.
+- Statuses and the finish history are part of library backups, and linking games keeps both histories.
+
 ## [2.5.0] — 2027-01-01
 
 ### Added

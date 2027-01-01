@@ -22,6 +22,7 @@ mod appearance;
 mod applog;
 mod art;
 mod autostart;
+mod backlog;
 mod backloggd;
 mod catalog;
 mod collection_commands;
@@ -323,6 +324,13 @@ pub fn run() {
             collection_commands::collections_rename,
             collection_commands::collections_delete,
             collection_commands::collections_set_for_game,
+            backlog::backlog_list,
+            backlog::backlog_get,
+            backlog::backlog_finish_info,
+            backlog::backlog_set_status,
+            backlog::backlog_finish,
+            backlog::backlog_save_completion,
+            backlog::backlog_delete_completion,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_open_logs,
             local_commands::emulators_list,

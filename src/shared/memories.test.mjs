@@ -74,7 +74,7 @@ test('a day holds written memories, achievements and screenshots, newest first',
 test('counts, filter and the filter buttons', () => {
   const days = buildTimeline([memory(1, '2026-12-29')], [shot('a', { takenAt: at(2026, 12, 25) })], [ach('x')])
   const counts = timelineCounts(days)
-  assert.deepEqual(counts, { written: 1, achievements: 1, screenshots: 1 })
+  assert.deepEqual(counts, { written: 1, finished: 0, achievements: 1, screenshots: 1 })
   assert.equal(kindsPresent(counts), 3)
   assert.equal(kindsPresent({ written: 0, achievements: 4, screenshots: 0 }), 1)
   assert.equal(filterTimeline(days, 'all').length, 2)
@@ -82,6 +82,15 @@ test('counts, filter and the filter buttons', () => {
   assert.deepEqual(onlyShots.map(item => item.day), ['2026-12-25'])
   assert.equal(filterTimeline(days, 'achievements').length, 1)
   assert.equal(filterTimeline(days, 'written')[0].written.length, 1)
+})
+
+test('a completion with a date is on the timeline and can be shown alone', () => {
+  const done = (id, date) => ({ id, outcome: 'completed', date, sessionId: null, finishSeconds: null, full: false, note: '' })
+  const days = buildTimeline([memory(1, '2026-12-29')], [], [], [done(1, '2026-12-29'), done(2, null), done(3, '2026-12-30')])
+  assert.deepEqual(days.map(item => [item.day, item.finished.map(entry => entry.id)]), [['2026-12-30', [3]], ['2026-12-29', [1]]])
+  assert.equal(timelineCounts(days).finished, 2)
+  assert.equal(kindsPresent(timelineCounts(days)), 2)
+  assert.ok(filterTimeline(days, 'finished').every(item => item.written.length === 0))
 })
 
 test('limits for days and for items within a day', () => {

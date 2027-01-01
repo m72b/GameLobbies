@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Fuse from 'fuse.js'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { BarChart3, ChevronDown, CircleUserRound, CloudDownload, EyeOff, Gamepad2, HardDrive, Heart, History, Library, Minus, MoreHorizontal, PanelLeftClose, Play, Plus, Search, Settings as SettingsGear, Square, Trophy, X } from 'lucide-react'
+import { Archive, Ban, BarChart3, ChevronDown, CircleUserRound, CloudDownload, EyeOff, Flag, Gamepad2, HardDrive, Heart, History, Inbox, Library, Minus, MoreHorizontal, PanelLeftClose, Play, Plus, Search, Settings as SettingsGear, Square, Trophy, X, type LucideIcon } from 'lucide-react'
 import { StoreIcon } from './store-icons'
 import { GlMark } from './gl-mark'
 import type { CustomLauncher, Game, LauncherTargetKind, RunningGame, Settings, SetupInfo, Store as StoreName, SteamGridDbCover, StoreTime, UpdateInfo } from '../shared/types'
@@ -44,6 +44,8 @@ import { SessionHistory } from './session-history'
 import { elapsedSeconds, formatClock, useNow } from './format'
 import { LauncherIcon, useLaunchers } from './launcher-icon'
 import { CollectionsDialog, useCollections } from './collections'
+import { StatusDialog, useStatuses } from './backlog'
+import { STATUS_NAMES, filterStatus, statusCounts, statusFilter, type GameStatus } from '../shared/backlog'
 import { collectionFilter, collectionInitial, countShown, filterCollectionId } from '../shared/collections'
 import { LauncherWaitDialog, LinkLauncherDialog, type WaitingLaunch } from './launcher-assign'
 import { displayStore, filterLauncherId, gameLauncher, gameMatchesFilter, identifierProblem, isLabelOnly, kindLabel, launcherFilter, launcherKinds } from '../shared/launchers'
@@ -65,7 +67,8 @@ function storedSort(): SortBy {
 function rememberSort(value: SortBy) {
   try { window.localStorage.setItem(SORT_KEY, value) } catch {  }
 }
-type MenuAction = 'Play' | 'Edit metadata' | 'Set custom cover' | 'Find cover on SteamGridDB' | 'Hide' | 'Unhide' | 'Add to collection' | 'Link another game' | 'Link to launcher' | 'Open install folder' | 'Remove'
+const STATUS_ICONS: Record<GameStatus, LucideIcon> = { playing: Gamepad2, backlog: Inbox, completed: Flag, shelved: Archive, abandoned: Ban }
+type MenuAction = 'Play' | 'Edit metadata' | 'Set custom cover' | 'Find cover on SteamGridDB' | 'Hide' | 'Unhide' | 'Add to collection' | 'Status' | 'Link another game' | 'Link to launcher' | 'Open install folder' | 'Remove'
 
 const withoutRoutes = ({ routes: _routes, ...game }: Game): Omit<Game, 'routes'> => game
 const isInstalled = (game: Game) => game.routes.some(route => route.installed === true)
@@ -106,6 +109,9 @@ export default function App() {
   const launchers = useLaunchers()
   const collections = useCollections()
   const reloadCollections = collections.reload
+  const statuses = useStatuses()
+  const reloadStatuses = statuses.reload
+  const [statusGameId, setStatusGameId] = useState<string | null>(null)
   const [collectionDialog, setCollectionDialog] = useState<{ game: Game | null } | null>(null)
   const playedSeconds = useCallback((game: Game) => effectiveSeconds(game, storeTimes), [storeTimes])
   const duplicates = useDuplicates(games, playedSeconds)
@@ -156,6 +162,7 @@ export default function App() {
     setStoreTimes(nextTimes)
     setSettings(nextSettings)
     void reloadCollections()
+    void reloadStatuses()
   }
   const notice = (message: string) => {
     setToast(message)
@@ -322,6 +329,7 @@ export default function App() {
     if (action === 'Find cover on SteamGridDB') return findCover(game)
     if (action === 'Link another game') return linkAnotherGame(game)
     if (action === 'Link to launcher') return setLauncherLinkId(game.id)
+    if (action === 'Status') return setStatusGameId(game.id)
     if (action === 'Add to collection') return setCollectionDialog({ game })
     if (action === 'Hide' || action === 'Unhide') {
       const nextGames = await window.lobby.library.save({ ...withoutRoutes(game), hidden: action === 'Hide' })
@@ -445,7 +453,7 @@ export default function App() {
       }
       if (event.key === 'Escape') {
         if (sheet.open) return
-        const dialogOpen = !!(menu || addMenu || adding || editingGame || sgdbGame || linkingGame || linkReview || launcherLinkId || collectionDialog || document.querySelector('.modal-scrim'))
+        const dialogOpen = !!(menu || addMenu || adding || editingGame || sgdbGame || linkingGame || linkReview || launcherLinkId || collectionDialog || statusGameId || document.querySelector('.modal-scrim'))
         if (settingsOpen && !dialogOpen) {
           if (typing) target.blur(); else closeSettings()
           return
@@ -507,7 +515,7 @@ export default function App() {
       observer.disconnect()
       window.removeEventListener('keydown', key)
     }
-  }, [openId, menu, addMenu, adding, editingGame, sgdbGame, linkingGame, linkReview, launcherLinkId, collectionDialog, settingsOpen, statsOpen, achOpen, sheet.open])
+  }, [openId, menu, addMenu, adding, editingGame, sgdbGame, linkingGame, linkReview, launcherLinkId, collectionDialog, statusGameId, settingsOpen, statsOpen, achOpen, sheet.open])
 
   useEffect(() => { applyTheme(settings.theme, settings); return applyMotion(settings.motion, settings.animations) }, [settings])
   useEffect(() => {
@@ -570,11 +578,16 @@ export default function App() {
   const fuzzy = useMemo(() => new Fuse(games, { keys: ['title', 'genre', 'store'], threshold: 0.38, ignoreLocation: true }), [games])
   const onlyInstalled = settings.showOnlyInstalled
   const activeCollection = useMemo(() => { const id = filterCollectionId(store); return id ? collections.list.find(item => item.id === id) : undefined }, [store, collections.list])
+  const activeStatus = filterStatus(store)
   const inSource = useMemo(() => {
+    if (activeStatus) {
+      const ids = new Set(statuses.list.filter(item => item.status === activeStatus).map(item => item.gameId))
+      return (game: Game) => ids.has(game.id)
+    }
     if (!activeCollection) return (game: Game) => gameMatchesFilter(game, store)
     const members = new Set(activeCollection.gameIds)
     return (game: Game) => members.has(game.id)
-  }, [activeCollection, store])
+  }, [activeCollection, activeStatus, statuses.list, store])
   const filtered = useMemo(() => {
     const candidates = query.trim() ? fuzzy.search(query).map(result => result.item) : games
     return candidates.filter(game =>
@@ -595,6 +608,10 @@ export default function App() {
   useEffect(() => { if (filterLauncherId(store) && !activeLauncher) setStore('All Games') }, [store, activeLauncher])
   useEffect(() => { if (filterCollectionId(store) && !activeCollection) setStore('All Games') }, [store, activeCollection])
   const shownIds = useMemo(() => new Set(games.filter(game => !game.hidden && (!onlyInstalled || isInstalled(game))).map(game => game.id)), [games, onlyInstalled])
+  const sideStatuses = useMemo(() => {
+    const used = statusCounts(statuses.list, shownIds)
+    return activeStatus && !used.some(item => item.status === activeStatus) ? [...used, { status: activeStatus, count: 0 }] : used
+  }, [statuses.list, shownIds, activeStatus])
   const storeName = (game: Game) => displayStore(game, launchers)
   const sortGames = useCallback((list: Game[]) => {
     if (sortBy === 'custom') return sortByOrder(list, customOrder)
@@ -671,6 +688,7 @@ export default function App() {
     if (focusedId && !ordered.some(game => game.id === focusedId)) setFocusedId(null)
   }, [ordered, focusedId])
 
+  const statusGame = statusGameId ? games.find(game => game.id === statusGameId) : undefined
   const launcherLinkGame = launcherLinkId ? games.find(game => game.id === launcherLinkId) : undefined
   const menuOptions: Array<{ action: MenuAction; label: string; disabled?: boolean }> = [
     { action: 'Play', label: 'Play' },
@@ -680,6 +698,7 @@ export default function App() {
     { action: 'Link another game', label: 'Link another game' },
     ...(launchers.length > 0 ? [{ action: 'Link to launcher' as const, label: 'Link to launcher…' }] : []),
     { action: menu?.game.hidden ? 'Unhide' : 'Hide', label: menu?.game.hidden ? 'Unhide' : 'Hide' },
+    { action: 'Status', label: 'Status…' },
     { action: 'Add to collection', label: 'Add to collection…' },
     { action: 'Open install folder', label: 'Open install folder' },
     { action: 'Remove', label: 'Remove' }
@@ -741,6 +760,12 @@ export default function App() {
         <button className={'side-row' + (storageOpen ? ' active' : '')} onClick={() => { setOpenId(null); setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setStorageOpen(!storageOpen) }} title="Storage"><HardDrive size={16} strokeWidth={1.5} /><span className="side-text">Storage</span></button>
         <button className={'side-row' + (historyOpen ? ' active' : '')} onClick={() => setHistoryOpen(true)} title="Play history (all games)"><History size={16} strokeWidth={1.5} /><span className="side-text">Play history</span></button>
       </div>
+      {sideStatuses.length > 0 && <><div className="side-label">Status</div>
+      <div className="side-list">{sideStatuses.map(({ status, count }) => {
+        const filter = statusFilter(status)
+        const Icon = STATUS_ICONS[status]
+        return <button key={status} className={'side-row' + (libActive && store === filter ? ' active' : '')} title={STATUS_NAMES[status]} onClick={() => { setSettingsOpen(false); setStatsOpen(false); setAchOpen(false); setStorageOpen(false); setStore(libActive && store === filter ? 'All Games' : filter); setView('All Games') }}><Icon size={16} strokeWidth={1.5} /><span className="side-text">{STATUS_NAMES[status]}</span><span className="side-count">{count}</span></button>
+      })}</div></>}
       <div className="side-label">Collections</div>
       <div className="side-list">{collections.list.map(item => {
         const filter = collectionFilter(item.id)
@@ -770,7 +795,7 @@ export default function App() {
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !achOpen && storageOpen && <StorageView notice={notice} onClose={() => setStorageOpen(false)} onOpen={id => { const game = games.find(item => item.id === id); if (game) { setStorageOpen(false); openGame(game) } }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !achOpen && !storageOpen && <>
       <div className="toolbar" data-tauri-drag-region="deep">
-        <h1><span className="title-text">{view === 'All Games' ? (store === 'All Games' ? 'All games' : activeLauncher ? activeLauncher.name : activeCollection ? activeCollection.name : store) : view}</span><span className="title-count">{filtered.length}</span></h1>
+        <h1><span className="title-text">{view === 'All Games' ? (store === 'All Games' ? 'All games' : activeLauncher ? activeLauncher.name : activeCollection ? activeCollection.name : activeStatus ? STATUS_NAMES[activeStatus] : store) : view}</span><span className="title-count">{filtered.length}</span></h1>
         <div className="toolbar-actions">
           <label className="searchbox"><Search size={16} strokeWidth={1.5} /><input ref={searchRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search" /><kbd>Ctrl K</kbd></label>
           <button className="icon-button" title="Scan libraries" aria-label="Scan libraries" onClick={() => void scan()} disabled={scanBusy}><CloudDownload size={16} strokeWidth={1.5} className={scanBusy ? 'spin' : ''} /></button>
@@ -827,13 +852,14 @@ export default function App() {
             </div>
           })}
         </div>
-        {!swapping && !filtered.length && onlyInstalled && !query && games.some(game => (view === 'Hidden' ? game.hidden : !game.hidden) && inSource(game) && (view !== 'Favorites' || game.favorite)) ? <div className="empty"><Gamepad2 size={30} /><h3>No installed games here</h3><p>Uninstalled games are hidden. Show all to see games you own but haven't installed.</p><button className="primary-button" onClick={() => void setInstalledFilter(false)}>Show all games</button></div> : !swapping && !filtered.length && <div className="empty"><Gamepad2 size={30} /><h3>{query ? 'No matching games' : view === 'Hidden' ? 'No hidden games' : activeCollection ? 'No games here yet' : 'Your library is empty'}</h3><p>{view === 'Hidden' ? 'Games you hide will appear here' : activeCollection ? 'Open the menu of a game and choose Add to collection…' : 'Scan your stores or add a game manually'}</p>{!activeCollection && <button className="primary-button" onClick={() => void scan()}><CloudDownload size={16} /> Scan libraries</button>}</div>}
+        {!swapping && !filtered.length && onlyInstalled && !query && games.some(game => (view === 'Hidden' ? game.hidden : !game.hidden) && inSource(game) && (view !== 'Favorites' || game.favorite)) ? <div className="empty"><Gamepad2 size={30} /><h3>No installed games here</h3><p>Uninstalled games are hidden. Show all to see games you own but haven't installed.</p><button className="primary-button" onClick={() => void setInstalledFilter(false)}>Show all games</button></div> : !swapping && !filtered.length && <div className="empty"><Gamepad2 size={30} /><h3>{query ? 'No matching games' : view === 'Hidden' ? 'No hidden games' : activeCollection || activeStatus ? 'No games here yet' : 'Your library is empty'}</h3><p>{view === 'Hidden' ? 'Games you hide will appear here' : activeCollection ? 'Open the menu of a game and choose Add to collection…' : activeStatus ? 'Open the menu of a game and choose Status…' : 'Scan your stores or add a game manually'}</p>{!activeCollection && !activeStatus && <button className="primary-button" onClick={() => void scan()}><CloudDownload size={16} /> Scan libraries</button>}</div>}
       </section>
       </>}
     </main>
-    {menu && <><div className="menu-dismiss" onMouseDown={() => setMenu(null)} /><div className="context-menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 365) }}>
+    {menu && <><div className="menu-dismiss" onMouseDown={() => setMenu(null)} /><div className="context-menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 400) }}>
       {menuOptions.map(option => <button key={option.action} disabled={option.disabled} className={(option.action === 'Remove' ? 'danger ' : '') + (option.disabled ? 'menu-item-disabled' : '')} onClick={() => { if (!option.disabled) void menuAction(option.action, menu.game) }}>{option.label}</button>)}
     </div></>}
+    {statusGame && <StatusDialog game={statusGame} libraryVersion={libraryVersion} onClose={() => setStatusGameId(null)} />}
     {collectionDialog && <CollectionsDialog game={collectionDialog.game && games.find(item => item.id === collectionDialog.game!.id) || null} collections={collections} say={notice} onClose={() => setCollectionDialog(null)} />}
     {historyOpen && <SessionHistory running={running} onClose={() => setHistoryOpen(false)} />}
     {adding && <div className="modal-scrim"><form className="modal" onSubmit={addGame}>

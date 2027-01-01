@@ -427,6 +427,7 @@ fn library_backups_carry_sessions() {
             play_sessions: Some(export_all(&conn).unwrap()),
             game_links: None,
             collections: None,
+            backlog: None,
             game_achievement_sources: None,
             retro_matches: None,
             launchers: None,

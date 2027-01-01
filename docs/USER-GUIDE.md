@@ -466,6 +466,29 @@ GameLobbies knows where about 11,000 games usually keep their saves, and offers 
 
 **Store playtime.** With a Steam Web API key (see [Steam games you own but haven't installed](#steam-games-you-own-but-havent-installed)), each import also saves the hours Steam reports for every game you own. For each game the Statistics use the larger of what GameLobbies tracked and what Steam reports, never the sum, because Steam usually already counts the hours you played through GameLobbies. The Overview says "includes Steam playtime" when Steam's figure adds hours, and the time tooltip in Top playtime lists both numbers. The same rule applies everywhere playtime is shown: for every game with a Steam app id (linked games use the largest figure across their Steam routes) the game page's **Play time**, the hours on the library cards and the library's **Playtime** sort use the larger of tracked and Steam time, and **Last played** (page and library sort) is the newer of GameLobbies's and Steam's last-played time. **Last two weeks** and **First played** stay GameLobbies's own. Steam's hours never change GameLobbies's tracked playtime or sessions: they are saved separately, refreshed with each Steam import (the library updates when it finishes), removed with **Remove** in API keys, and not part of backups. Playtime shown comes from Steam's own figure, so it can only be as current as the last import.
 
+## Status and finish history
+
+Each game can have a status, shown on its page under **Status** and in the right-click menu as **Status…**:
+
+- **Backlog** and **Playing** are set with one click. Click again to clear it. A backlog game becomes **Playing** when you play it; turn that off with **Move backlog games to Playing** under **Settings → Playtime and stats**.
+- **Completed**, **Shelved** and **Abandoned** are set by ticking **Finished**. That is the only thing that opens the questions below: GameLobbies never decides that a game is finished.
+
+**Ticking Finished** asks how it ended, which session was the last one (or another date, or **I don't know**) and which hours count:
+
+| Choice | Hours |
+| --- | --- |
+| As on the game page | The higher of GameLobbies' and the store's hours |
+| GameLobbies only | What GameLobbies tracked itself |
+| Steam only, GOG only | What that store reports |
+| Steam + GOG | Both added up, if you played each version separately |
+| My own number | What you type |
+
+Hours tracked after the chosen session are taken off, so 50 hours with 4 played afterwards gives 46. You can also mark it **100%** and add a note. **Cancel** leaves everything as it was.
+
+**Finish history** on the game page lists every time you finished the game. The pencil edits an entry, the bin deletes it. Unticking **Finished**, or **Start a replay**, sets the game to Playing and keeps the history.
+
+The side menu has one entry for each status that has games. Completed games per year are under **Statistics → Completion**, and dated entries also appear in **Memories**. Everything here stays on this PC: nothing about a status or the finish history is sent to Backloggd. It is part of library backups. When you link two games with different statuses, the review step asks which one to keep, and both histories are kept.
+
 ## Themes
 
 GameLobbies ships with a built-in dark fallback theme. Additional themes can be loaded from HTTPS JSON or token-only CSS URLs and applied without restarting the app. Theme values are validated design tokens; remote CSS is not injected as executable stylesheet content. A theme may define its name, colors, font, corner radius, spacing, hover effect, and an HTTPS background image. Loaded theme data is cached locally for offline use.

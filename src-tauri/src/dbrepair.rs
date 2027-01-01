@@ -637,6 +637,13 @@ fn build(src: &Connection, dest_path: &Path, options: &RepairOptions) -> Result<
             report.tables[i].from_files = screenshots_from_files(&tx, dir)?;
         }
     }
+    // A history entry only refers to its session, so it stays when that session could not be saved.
+    if report.tables.iter().any(|t| t.name == "game_completions") {
+        tx.execute(
+            "UPDATE game_completions SET sessionId=NULL WHERE sessionId IS NOT NULL AND sessionId NOT IN (SELECT id FROM play_sessions)",
+            [],
+        )?;
+    }
     let violations: Vec<(String, i64)> = tx
         .prepare("PRAGMA foreign_key_check")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?

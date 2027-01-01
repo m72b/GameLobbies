@@ -54,11 +54,13 @@ pub struct LinkSnapshot {
     pub session_starts: Vec<i64>,
     pub screenshot_ids: Vec<String>,
     pub memory_ids: Vec<i64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub completion_ids: Vec<i64>,
     pub took: Vec<String>,
 }
 
 const RECORD_FIELDS: [&str; 4] = ["memberId", "gameId", "linkedAt", "snapshot"];
-const SNAPSHOT_FIELDS: [&str; 14] = [
+const SNAPSHOT_FIELDS: [&str; 15] = [
     "title",
     "cover",
     "defaultCover",
@@ -72,6 +74,7 @@ const SNAPSHOT_FIELDS: [&str; 14] = [
     "sessionStarts",
     "screenshotIds",
     "memoryIds",
+    "completionIds",
     "took",
 ];
 
@@ -119,6 +122,7 @@ pub fn backup_records(conn: &Connection) -> Result<Vec<LinkRecord>> {
         .map(|mut r| {
             r.snapshot.screenshot_ids.clear();
             r.snapshot.memory_ids.clear();
+            r.snapshot.completion_ids.clear();
             r
         })
         .collect())
@@ -184,6 +188,7 @@ pub fn validate_backup(value: &serde_json::Value) -> Result<Vec<LinkRecord>> {
         }
         s.screenshot_ids.clear();
         s.memory_ids.clear();
+        s.completion_ids.clear();
         out.push(record);
     }
     Ok(out)
@@ -353,16 +358,18 @@ pub enum Part {
     Hero,
     Igdb,
     Notes,
+    Status,
     Input,
     Achievements,
     Retro,
 }
 
 impl Part {
-    pub const ALL: [Part; 6] = [
+    pub const ALL: [Part; 7] = [
         Part::Hero,
         Part::Igdb,
         Part::Notes,
+        Part::Status,
         Part::Input,
         Part::Achievements,
         Part::Retro,
@@ -373,6 +380,7 @@ impl Part {
             Part::Hero => "game_page_custom",
             Part::Igdb => "game_metadata",
             Part::Notes => "game_notes",
+            Part::Status => "game_status",
             Part::Input => "game_input",
             Part::Achievements => "game_achievement_source",
             Part::Retro => "retro_match",
@@ -384,6 +392,7 @@ impl Part {
             Part::Hero => "hero",
             Part::Igdb => "igdb",
             Part::Notes => "notes",
+            Part::Status => "status",
             Part::Input => "input",
             Part::Achievements => "achievements",
             Part::Retro => "retroachievements",
@@ -1053,6 +1062,8 @@ pub struct LinkChoices {
     pub cover_from: String,
     pub hero_from: String,
     pub notes_from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_from: Option<String>,
     pub igdb_from: String,
     pub favorite: bool,
 }
@@ -1064,6 +1075,7 @@ struct Resolved {
     cover: Option<String>,
     hero: Option<String>,
     notes: Option<String>,
+    status: Option<String>,
     igdb: Option<String>,
     favorite: Option<bool>,
 }
@@ -1104,6 +1116,11 @@ fn resolve_choices(ids: &[String], choices: &LinkChoices) -> Result<(String, Res
             cover: Some(listed(&choices.cover_from, "cover")?),
             hero: Some(listed(&choices.hero_from, "page art")?),
             notes: Some(listed(&choices.notes_from, "notes")?),
+            status: choices
+                .status_from
+                .as_ref()
+                .map(|id| listed(id, "status"))
+                .transpose()?,
             igdb: Some(listed(&choices.igdb_from, "IGDB details")?),
             favorite: Some(choices.favorite),
         },
@@ -1149,6 +1166,7 @@ fn winner(
         Part::Hero => resolved.hero.as_deref(),
         Part::Igdb => resolved.igdb.as_deref(),
         Part::Notes => resolved.notes.as_deref(),
+        Part::Status => resolved.status.as_deref(),
         Part::Input | Part::Achievements | Part::Retro => None,
     };
     let source_wins = match choice {
@@ -1239,6 +1257,7 @@ pub fn link(
                 "SELECT id FROM game_memories WHERE gameId=? ORDER BY id",
                 sid,
             )?,
+            completion_ids: crate::backlog::link_game(&tx, &keep_id, sid)?,
             took: Vec::new(),
         };
         let shots: Vec<String> =
@@ -1405,6 +1424,8 @@ pub struct PreviewGame {
     pub has_hero: bool,
     pub has_notes: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub igdb_name: Option<String>,
     pub igdb_chosen: bool,
     pub linked: usize,
@@ -1417,6 +1438,7 @@ pub struct Conflicts {
     pub cover: bool,
     pub hero: bool,
     pub notes: bool,
+    pub status: bool,
     pub igdb: bool,
     pub favorite: bool,
 }
@@ -1481,6 +1503,7 @@ fn preview_game(conn: &Connection, game: &Game) -> Result<PreviewGame> {
             "SELECT COUNT(*) FROM game_notes WHERE gameId=? AND (rating IS NOT NULL OR notes<>'')",
             id,
         )? > 0,
+        status: crate::backlog::status_of(conn, id)?,
         igdb_name,
         igdb_chosen,
         linked: count(conn, "SELECT COUNT(*) FROM game_links WHERE gameId=?", id)? as usize,
@@ -1552,6 +1575,7 @@ pub fn preview(conn: &Connection, ids: &[String], title: Option<&str>) -> Result
             ),
         hero: summaries.iter().filter(|g| g.has_hero).count() > 1,
         notes: summaries.iter().filter(|g| g.has_notes).count() > 1,
+        status: distinct(summaries.iter().filter_map(|g| g.status.clone()).collect()),
         igdb: distinct(
             summaries
                 .iter()
@@ -1575,6 +1599,7 @@ pub fn preview(conn: &Connection, ids: &[String], title: Option<&str>) -> Result
         cover_from: first_with(&|g| g.custom_cover),
         hero_from: first_with(&|g| g.has_hero),
         notes_from: first_with(&|g| g.has_notes),
+        status_from: Some(first_with(&|g| g.status.is_some())),
         igdb_from: summaries
             .iter()
             .find(|g| g.igdb_chosen)
@@ -1842,6 +1867,7 @@ pub fn unlink(conn: &mut Connection, game_id: &str, route: &RouteRef) -> Result<
                 params![p.new_id, id, game_id],
             )?;
         }
+        crate::backlog::unlink_game(&tx, game_id, &p.new_id, &m.snapshot.completion_ids)?;
     }
     for id in [game_id, p.new_id.as_str()] {
         tx.execute("DELETE FROM game_art WHERE gameId=?", [id])?;

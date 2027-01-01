@@ -1320,6 +1320,7 @@ fn choices_survive_a_backup_and_old_backups_still_import() {
         launchers: None,
         game_links: None,
         collections: None,
+        backlog: None,
         game_achievement_sources: Some(exported.clone()),
         retro_matches: None,
     };

@@ -5,6 +5,9 @@ import { ArrowDown, ArrowLeft, ArrowUp, Gamepad2 } from 'lucide-react'
 import type { StatsSummary, StatsTopGame } from '../shared/types'
 import { formatBytes } from '../shared/storage'
 import { barWidth, defaultDirection, formatPercent, playtimeBreakdown, sortTop, storeHint, type SortDirection, type TopSortKey } from '../shared/stats'
+import { byYear } from '../shared/backlog'
+import { formatDay } from './game-notes'
+import './backlog.css'
 import { coverSrc, cssUrl } from './cover'
 import { formatTotal } from './format'
 
@@ -131,7 +134,9 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
     </>
     if (tab === 'Completion') {
       const total = completion.played + completion.notPlayed
-      return <div className="stats-card">
+      const years = byYear(data.finished)
+      const mostYear = Math.max(...years.map(item => item.games.length), 0)
+      return <><div className="stats-card">
         <div className="stat-stack" role="img" aria-label={`${completion.played} played, ${completion.notPlayed} not played`}>
           <span className="stat-bar-fill" style={{ width: barWidth(completion.played, total) + '%' }} />
         </div>
@@ -141,6 +146,15 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
         </div>
         <p className="stats-foot">Played: the game has play time (tracked, or reported by a store), a last-played date or a recorded session. Not played: everything else.</p>
       </div>
+      <div className="stats-card bk-years">
+        <h3>Completed games per year</h3>
+        {years.length === 0 && <p className="stats-foot">Nothing yet. Tick Finished on a game’s page and choose Completed.</p>}
+        {years.map((item, index) => <details className="bk-year" key={item.year} open={index === 0}>
+          <summary>{item.year || 'Unknown date'}<span>{plural(item.games.length, 'completion')}</span></summary>
+          <span className="stat-bar-track" aria-hidden><span className="stat-bar-fill" style={{ width: barWidth(item.games.length, mostYear) + '%' }} /></span>
+          <ul>{item.games.map(game => <li key={game.id}><button onClick={() => onOpenGame(game.gameId)} title={'Open ' + game.title}>{game.title}</button><small>{[game.full ? '100%' : '', game.finishSeconds !== null ? formatTotal(game.finishSeconds) : '', game.date ? formatDay(game.date) : ''].filter(Boolean).join(' · ')}</small></li>)}</ul>
+        </details>)}
+      </div></>
     }
     if (tab === 'Top playtime') return <TopTable data={data} onOpen={onOpenGame} />
     const most = Math.max(...library.map(entry => entry.count), 0)

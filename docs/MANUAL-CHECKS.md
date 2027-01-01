@@ -9,6 +9,15 @@ Checks that need a real desktop session and are not covered by `cargo test`.
 3. Choose a phone photo as wallpaper: it is the right way up. Cancel the file window: nothing changes. Choose a text file renamed to `.png`: it is refused and the old wallpaper stays.
 4. Press **Reset**: the app looks the same as before this feature.
 
+## Status and finish history
+
+1. Set a game to **Backlog**: the side menu shows **Backlog** with a count of 1. Play the game for a few minutes: it becomes **Playing**.
+2. Tick **Finished**, then press **Cancel**: nothing changed. Tick it again, pick an older session and save: the hours leave out what you played later.
+3. Edit the entry, add a second one after **Start a replay**, then delete one. Restart GameLobbies: everything is as you left it.
+4. Play a game for a long time without ticking anything: no question ever appears.
+5. Link two games with different statuses: the review step asks which to keep. Unlink them: each has its own status and history again.
+6. Export a library backup, import it twice on another PC (or a throwaway data folder): nothing is listed twice.
+
 ## Single instance
 
 Run these with a build you made yourself (never with the installed copy of your own library

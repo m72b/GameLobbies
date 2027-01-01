@@ -28,11 +28,13 @@ import { SessionHistory } from './session-history'
 import { SaveBackupsSection } from './save-backups'
 import { BackloggdGameRow } from './backloggd'
 import { GameCollections } from './collections'
+import { CompletionHistory, StatusBlock, useGameBacklog } from './backlog'
 import { formatRange } from '../shared/sessions'
 import { addedTooltip, additionOf, mergeActivity } from '../shared/store-time'
 import { SteamAddedText, SteamTag } from './steam-added'
 import { elapsedSeconds, formatClock, formatDate, formatSession, formatTime, formatTotal, useNow } from './format'
 import { LaunchOptionsDialog, RouteToolPanel, type RouteTool } from './route-tools'
+import type { Completion } from '../shared/backlog'
 import type { ArgsPreview, BackloggdStatus, Collection, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
 
 export interface GamePageActions {
@@ -58,6 +60,7 @@ export interface GamePageActions {
   unlink(game: Game, routeIndex: number): Promise<void>
 }
 
+const noCompletions: Completion[] = []
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
 export function GamePage({ collections, game, index, settings, launchers, running, libraryVersion, actions, origin, backloggdConnected, onBackloggdAdded }: { collections: Collection[]; origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
@@ -88,6 +91,8 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const { view: igdb, setView: setIgdb } = useIgdb(game.id)
   const { view: wiki, setView: setWiki } = useWikimedia(game.id)
   const { shots, setShots } = useScreenshots(game.id)
+  const backlog = useGameBacklog(game.id, libraryVersion)
+  const completions = backlog.data?.completions ?? noCompletions
   const inputState = useGameInput(game.id)
   const achievementsState = useAchievements(game.id, game.routes.filter(item => ['steam', 'gog-galaxy', 'gog-account'].includes(item.sourceId)).map(item => item.sourceId + ':' + (item.appId ?? '')).join(','))
   const steamView = achievementsState.states.steam?.view
@@ -317,7 +322,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         </div>}
         <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
         <div className="gp-folds">
-          <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} />
+          <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} completions={completions} />
           <SaveBackupsSection key={game.id} gameId={game.id} title={game.title} />
         </div>
       </section>
@@ -330,6 +335,8 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
       <aside className="gp-side">
         <div className={'gp-poster cover-' + cover.status} style={coverStyle(game, index)}><CoverLayer src={cover.src} status={cover.status} />{cover.status !== 'loaded' && <span>{game.title}</span>}</div>
         {wiki.coverCredit && <ImageCredit image={wiki.coverCredit} className="gp-cover-credit" />}
+        <div className="gp-side-block"><div className="detail-label">Status</div><StatusBlock gameId={game.id} title={game.title} backlog={backlog} /></div>
+        <CompletionHistory gameId={game.id} backlog={backlog} />
         <div className="gp-side-block"><div className="detail-label">Stores</div>
           {game.routes.length === 0 && <div className="muted-text">No launch routes</div>}
           {game.routes.map((item, i) => <div key={item.sourceId + '-' + i}>

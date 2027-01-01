@@ -91,6 +91,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "gridDensity",
     "accentColor",
     "background",
+    "backlogAutoPlaying",
 ];
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
 const EMULATOR_KEYS: &[&str] = &[
@@ -119,6 +120,7 @@ const BACKUP_KEYS: &[&str] = &[
     "customLaunchers",
     "gameLinks",
     "collections",
+    "backlog",
     "gameAchievementSources",
     "retroMatches",
 ];
@@ -636,6 +638,7 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         "tracking",
         "steamGridDbAutoFetch",
         "showOnlyInstalled",
+        "backlogAutoPlaying",
         "steamGridDbAnimated",
         "steamGridDbNsfw",
         "steamGridDbHumor",
@@ -977,6 +980,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("collections")
         .map(crate::collections::validate_backup)
         .transpose()?;
+    let backlog = clean
+        .get("backlog")
+        .map(crate::backlog::validate_backup)
+        .transpose()?;
     let game_achievement_sources = clean
         .get("gameAchievementSources")
         .map(crate::achievements::validate_backup)
@@ -996,6 +1003,7 @@ pub fn backup(value: &Value) -> Result<Backup> {
         launchers,
         game_links,
         collections,
+        backlog,
         game_achievement_sources,
         retro_matches,
     })

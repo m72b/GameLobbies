@@ -190,6 +190,7 @@ pub struct StatsSummary {
     pub top: Vec<TopGame>,
     pub library: Vec<LibraryEntry>,
     pub store_sources: Vec<String>,
+    pub finished: Vec<FinishedGame>,
 }
 
 fn percent(part: i64, whole: i64) -> f64 {
@@ -213,6 +214,34 @@ pub struct StoreRow {
     pub seconds: i64,
     pub last_played: Option<i64>,
     pub updated_at: i64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedGame {
+    pub id: i64,
+    pub game_id: String,
+    pub title: String,
+    pub date: Option<String>,
+    pub finish_seconds: Option<i64>,
+    pub full: bool,
+}
+
+fn finished_games(conn: &Connection, include_hidden: bool) -> Result<Vec<FinishedGame>> {
+    let rows = conn
+        .prepare("SELECT c.id,c.gameId,g.title,c.date,c.finishSeconds,c.full FROM game_completions c JOIN games g ON g.id=c.gameId WHERE c.outcome='completed' AND (?1 OR g.hidden=0) ORDER BY c.date IS NULL,c.date DESC,c.id DESC")?
+        .query_map([include_hidden], |r| {
+            Ok(FinishedGame {
+                id: r.get(0)?,
+                game_id: r.get(1)?,
+                title: r.get(2)?,
+                date: r.get(3)?,
+                finish_seconds: r.get(4)?,
+                full: r.get::<_, i64>(5)? != 0,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
 }
 
 type StoreRows = HashMap<(String, String), StoreRow>;
@@ -335,6 +364,28 @@ pub fn store_time_of(
     let rows = app_playtime(conn)?;
     Ok(game_store_row(game, &rows)
         .map(|(source, row)| combine_for(source, tracked_seconds(game), tracked_last_played, &row)))
+}
+
+/// The hours each store reports for a game. A store with several entries counts as on the game page:
+/// its highest figure, never the sum.
+pub fn store_seconds_by_source(conn: &Connection, game: &Game) -> Result<BTreeMap<String, i64>> {
+    let rows = app_playtime(conn)?;
+    let mut out = BTreeMap::new();
+    for route in &game.routes {
+        let (Some(source), Some(app_id)) =
+            (playtime_source(&route.source_id), route.app_id.as_deref())
+        else {
+            continue;
+        };
+        let Some(row) = rows.get(&(source.to_string(), app_id.to_string())) else {
+            continue;
+        };
+        if row.seconds > 0 {
+            let best = out.entry(source.to_string()).or_insert(0);
+            *best = row.seconds.max(*best);
+        }
+    }
+    Ok(out)
 }
 
 pub fn store_times(conn: &Connection) -> Result<HashMap<String, StoreTime>> {
@@ -573,6 +624,7 @@ pub fn summarize(conn: &Connection, include_hidden: bool) -> Result<StatsSummary
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     summary.library = library;
+    summary.finished = finished_games(conn, include_hidden)?;
     Ok(summary)
 }
 

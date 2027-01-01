@@ -654,6 +654,7 @@ fn store_playtime_is_not_part_of_backups() {
         launchers: None,
         game_links: None,
         collections: None,
+        backlog: None,
         game_achievement_sources: None,
         retro_matches: None,
     };

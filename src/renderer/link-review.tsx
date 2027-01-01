@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { coverUrl } from './lobby-api'
 import { formatTotal } from './format'
+import { STATUS_NAMES } from '../shared/backlog'
 import { withRouteName } from '../shared/routes'
 import { FadeImg } from './loading-image'
 import type { Game, LinkChoices, LinkPreview, LinkPreviewGame } from '../shared/types'
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
 
-type ChoiceKey = 'coverFrom' | 'heroFrom' | 'notesFrom' | 'igdbFrom'
+type ChoiceKey = 'coverFrom' | 'heroFrom' | 'notesFrom' | 'statusFrom' | 'igdbFrom'
 
 function ChoiceGroup({ legend, games, value, onChange, describe, name }: { legend: string; games: LinkPreviewGame[]; value: string; onChange(id: string): void; describe(game: LinkPreviewGame): string; name: string }) {
   return <fieldset className="review-choices"><legend>{legend}</legend>
@@ -54,6 +55,7 @@ export function LinkReview({ gameIds, reviewId, onClose, onLinked }: { gameIds: 
   const byId = (id: string) => games.find(game => game.id === id)
   const withHero = games.filter(game => game.hasHero)
   const withNotes = games.filter(game => game.hasNotes)
+  const withStatus = games.filter(game => game.status)
   const withIgdb = games.filter(game => game.igdbName)
   const titles = games.filter((game, index) => games.findIndex(other => other.title === game.title) === index)
   const pick = (key: ChoiceKey) => (id: string) => set({ [key]: id } as Partial<LinkChoices>)
@@ -80,6 +82,7 @@ export function LinkReview({ gameIds, reviewId, onClose, onLinked }: { gameIds: 
         : <p className="muted-text">Cover: {byId(choices.coverFrom)?.title ?? 'the kept entry'}’s.</p>}
       {withHero.length > 1 && <ChoiceGroup legend="Game page art (hero and logo)" name="link-hero" games={withHero} value={choices.heroFrom} onChange={pick('heroFrom')} describe={game => game.title} />}
       {withNotes.length > 1 && <ChoiceGroup legend="Your score and notes" name="link-notes" games={withNotes} value={choices.notesFrom} onChange={pick('notesFrom')} describe={game => game.title} />}
+      {preview.conflicts.status && <ChoiceGroup legend="Status (both histories are kept)" name="link-status" games={withStatus} value={choices.statusFrom ?? choices.keep} onChange={pick('statusFrom')} describe={game => STATUS_NAMES[game.status!] + ' · ' + game.title} />}
       {withIgdb.length > 1 && preview.conflicts.igdb && <ChoiceGroup legend="IGDB details" name="link-igdb" games={withIgdb} value={choices.igdbFrom} onChange={pick('igdbFrom')} describe={game => (game.igdbName ?? '') + ' (for ' + game.title + ')' + (game.igdbChosen ? ' · chosen by you' : '')} />}
       <label className="toggle-row"><span>Favorite{preview.conflicts.favorite ? ' (one of them is)' : ''}</span><input type="checkbox" checked={choices.favorite} onChange={event => set({ favorite: event.target.checked })} /></label>
 

@@ -271,6 +271,8 @@ pub struct Settings {
     pub accent_color: String,
     #[serde(default)]
     pub background: AppBackground,
+    #[serde(default = "default_true")]
+    pub backlog_auto_playing: bool,
 }
 
 pub const BACKGROUND_KINDS: &[&str] = &["theme", "solid", "gradient", "image"];
@@ -353,6 +355,7 @@ impl Default for Settings {
             grid_density: default_grid_density(),
             accent_color: default_accent_color(),
             background: AppBackground::default(),
+            backlog_auto_playing: true,
         }
     }
 }
@@ -490,6 +493,8 @@ pub struct Backup {
     pub game_links: Option<Vec<crate::links::LinkRecord>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collections: Option<Vec<crate::collections::CollectionBackup>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backlog: Option<crate::backlog::BacklogBackup>,
     #[serde(
         default,
         rename = "gameAchievementSources",

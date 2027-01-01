@@ -282,6 +282,7 @@ export function SettingsView({ settings, onSettings, collections, say, keys, acc
             <div className="toggle-row"><div><b>Detect games launched outside GameLobbies</b><small>Tracks games started from Steam, Epic or shortcuts while GameLobbies is open</small></div><input type="checkbox" checked={settings.detectExternalLaunches} disabled={!settings.tracking} onChange={event => void save({ detectExternalLaunches: event.target.checked })} /></div>
             <div className="toggle-row"><div><b>Ask about games that aren't in your library</b><small>When a game you're playing isn't in your library, GameLobbies offers to add it</small></div><input type="checkbox" aria-label="Ask about games that aren't in your library" checked={settings.suggestUnknownGames} disabled={!settings.tracking || !settings.detectExternalLaunches} onChange={event => void save({ suggestUnknownGames: event.target.checked })} /></div>
             <IgnoredPrograms say={say} />
+            <div className="toggle-row"><div><b>Move backlog games to Playing</b><small>A game with the status Backlog becomes Playing when you play it</small></div><input type="checkbox" aria-label="Move backlog games to Playing" checked={settings.backlogAutoPlaying} disabled={!settings.tracking} onChange={event => void save({ backlogAutoPlaying: event.target.checked })} /></div>
             <button className="secondary-button" onClick={() => void resetPlaytime()}>Reset playtime stats</button>
           </div>
           <div className="settings-card">

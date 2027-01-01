@@ -72,7 +72,13 @@ pub fn start_session(
         db::update_session(db, id, seconds)?;
         return Ok(Some(id));
     }
-    db::insert_session(db, game_id, started_at, seconds, source)
+    let id = db::insert_session(db, game_id, started_at, seconds, source)?;
+    if id.is_some() {
+        if let Err(e) = crate::backlog::played(db, game_id) {
+            log::warn!("Could not update the status of a played game: {e:#}");
+        }
+    }
+    Ok(id)
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

@@ -1,6 +1,6 @@
 # GameLobbies: the big plan
 
-Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1) and Part 1 (2.5.0). Checked against 2.3.0 (`219bf8d`).
+Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1) Part 1 (2.5.0) and Part 2a (2.6.0). Checked against 2.3.0 (`219bf8d`).
 
 This is the one place for planned features. It replaces the separate plans for appearance, ROM
 folder watching, and console view.
@@ -148,6 +148,8 @@ to read on bright images; the slider says this.
 - With both set to "theme", the app looks the same as 2.3.0.
 
 ## Part 2: Backlog status, completion history and Backloggd
+
+2a built in 2.6.0, without the review table (that comes with the review section).
 
 Works without any account. With Backloggd connected, finishing a game can also fill in its Backloggd
 log for you.

@@ -133,6 +133,16 @@ const api: LobbyAPI = {
     export: () => call('backup_export'),
     import: () => call('backup_import')
   },
+  backlog: {
+    list: () => call('backlog_list'),
+    get: gameId => call('backlog_get', { gameId }),
+    finishInfo: gameId => call('backlog_finish_info', { gameId }),
+    setStatus: (gameId, status) => call('backlog_set_status', { gameId, status }),
+    finish: (gameId, completion) => call('backlog_finish', { gameId, completion }),
+    saveCompletion: (gameId, id, completion) => call('backlog_save_completion', { gameId, id, completion }),
+    deleteCompletion: (gameId, id) => call('backlog_delete_completion', { gameId, id }),
+    onChanged: callback => subscribe<{ gameId: string }>('backlog:changed', callback)
+  },
   collections: {
     list: () => call('collections_list'),
     create: name => call('collections_create', { name }),
