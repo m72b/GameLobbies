@@ -135,6 +135,17 @@ Screens and game pages animate subtly: a game page grows out of the poster you c
 
 **Settings → Appearance → Grid density** sets how much room the library has between posters and under their titles. **Default** follows your theme's spacing, **Comfortable** is looser and **Compact** is tighter, so more games fit on screen. It works together with **Poster width** and with the spacing a theme sets.
 
+### Controller
+
+**Settings → Appearance → Controller** is the first stage of the console view: for now controllers only work in its **Test your controller** area, and the rest of GameLobbies does not respond to them.
+
+- **Button icons** choose which buttons are drawn: **Automatic** follows the controller you use (Xbox, PlayStation or Nintendo, and Xbox when GameLobbies cannot tell), or pick one by hand. Many other brands report themselves as Xbox.
+- **Swap select and back** reverses the two buttons. On a Nintendo controller **A** (right) selects and **B** (bottom) goes back, as on a Switch; on Xbox and PlayStation it is the other way round. The setting swaps whichever order the controller has.
+- **Test your controller** lists each connected controller with its name, layout and whether it is supported, lights up the action and its button as you press, shows the left stick and keeps the last few actions. If nothing shows, press a button on the controller. Controllers without the standard layout (mostly older ones) are listed as not supported.
+- The D-pad and the left stick move; holding a direction repeats, faster the longer you hold. View and Menu together ("open console view") never also count as Options. After you start, switch back to the window or return from a game, every button must be let go first.
+- **Try full screen** makes the window fill the screen. **Esc**, the same button (now **Leave full screen**) or the controller's Back brings it back to its earlier size (or maximized) on the same screen. GameLobbies stops reading the controller while its window is not in front.
+- The Xbox or PS button can't be used, because Windows and Steam keep it. Steam's desktop controller layout can turn presses into keyboard input as well, so an action may happen twice.
+
 ### Startup and behavior
 
 **Settings → Startup and behavior** has three options, all off by default.

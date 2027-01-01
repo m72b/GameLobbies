@@ -36,13 +36,16 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   background: AppBackground
   logo: AppLogo
   backlogAutoPlaying: boolean
-  watchFolders: boolean }
+  watchFolders: boolean
+  controllerButtons: ControllerButtons
+  controllerSwapConfirm: boolean }
 export interface AppBackground { kind: 'theme' | 'solid' | 'gradient' | 'image'; color: string; color2: string; angle: number; image: string; dim: number }
 export interface AppLogo { kind: 'accent' | 'original' | 'solid' | 'gradient' | 'image'; color: string; color2: string; angle: number; image: string }
 export interface Collection { id: string; name: string; createdAt: number; gameIds: string[] }
 export interface CollectionsAPI { list(): Promise<Collection[]>; create(name: string): Promise<Collection[]>; rename(id: string, name: string): Promise<Collection[]>; remove(id: string): Promise<Collection[]>; setForGame(gameId: string, collectionIds: string[]): Promise<Collection[]> }
 export interface ThemeRepoEntry { name: string; author: string; description: string; file: string; theme?: ThemeTokens; error?: string }
 export interface ThemeRepo { url: string; themes: ThemeRepoEntry[] }
+export type ControllerButtons = 'auto' | 'xbox' | 'playstation' | 'nintendo'
 export type MotionPreference = 'system' | 'full' | 'reduced' | 'off'
 export const steamGridDbStyles = ['alternate', 'blurred', 'white_logo', 'material', 'no_logo'] as const
 export type SteamGridDbStyle = typeof steamGridDbStyles[number]
@@ -467,7 +470,7 @@ export interface SaveBackupsAPI {
 }
 export interface BlockedGame { store: string; storeId: string; storeName: string; title: string; blockedAt: number }
 export interface LobbyAPI {
-  window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void>; isMaximized(): Promise<boolean> }
+  window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; setFullscreen(on: boolean): Promise<void>; close(): Promise<void>; isMaximized(): Promise<boolean> }
   library: { shortcuts(gameId: string, route: RouteRef, action: ShortcutAction, options?: { name?: string; suggestion?: number }): Promise<GameShortcuts>; list(): Promise<Game[]>; scan(): Promise<LibraryStats>; launch(id: string, route?: number): Promise<LaunchOutcome>; continueLaunch(id: string, pendingId: string): Promise<LaunchOutcome>; cancelLaunch(pendingId: string): Promise<void>; pendingLaunch(pendingId: string): Promise<PendingLaunchStatus>; save(game: Partial<Game> & { id: string }): Promise<Game[]>; remove(id: string, block?: boolean): Promise<Game[]>; linkPreview(gameIds: string[], title?: string): Promise<LinkPreview>; link(gameIds: string[], choices: LinkChoices, reviewId?: string): Promise<Game[]>; unlinkPreview(gameId: string, route: RouteRef): Promise<UnlinkPreview>; unlink(gameId: string, route: RouteRef): Promise<{ gameId: string; games: Game[] }>; renameRoute(gameId: string, route: RouteRef, name: string): Promise<Game[]>; setRouteArgs(gameId: string, route: RouteRef, args: string): Promise<Game[]>;  routeArgsPending(gameId: string, route: RouteRef): Promise<boolean>;  routeArgsCheck(gameId: string, route: RouteRef, args: string): Promise<ArgsPreview>; resetPlaytime(): Promise<Game[]>; setCover(id: string, dataUrl: string | null): Promise<Game[]>; chooseCover(id: string): Promise<Game[]>; chooseInstallFolder(id: string): Promise<void>; add(title: string, target: string): Promise<Game[]>; stores(): Promise<StoreStatus[]>; onChanged(callback: () => void): () => void
     setEmulator(gameId: string, routeIndex: number, emulatorId: string | null): Promise<Game[]>
     addLocalGame(): Promise<AddedLocalGame | null> }

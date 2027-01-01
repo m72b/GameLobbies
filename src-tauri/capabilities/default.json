@@ -12,6 +12,7 @@
     "core:window:allow-internal-toggle-maximize",
     "allow-window-minimize",
     "allow-window-toggle-maximize",
+    "allow-window-set-fullscreen",
     "allow-window-close",
     "allow-window-is-maximized",
     "allow-app-quit",

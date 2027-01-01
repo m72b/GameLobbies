@@ -59,12 +59,20 @@ pub fn window_minimize(window: WebviewWindow) -> CmdResult<()> {
 
 #[tauri::command]
 pub fn window_toggle_maximize(window: WebviewWindow) -> CmdResult<()> {
+    if window.is_fullscreen().map_err(err)? {
+        return window.set_fullscreen(false).map_err(err);
+    }
     if window.is_maximized().map_err(err)? {
         window.unmaximize()
     } else {
         window.maximize()
     }
     .map_err(err)
+}
+
+#[tauri::command]
+pub fn window_set_fullscreen(window: WebviewWindow, on: bool) -> CmdResult<()> {
+    window.set_fullscreen(on).map_err(err)
 }
 
 #[tauri::command]

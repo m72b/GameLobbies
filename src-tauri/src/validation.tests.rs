@@ -757,3 +757,66 @@ fn settings_saved_before_accents_existed_still_load() {
         ("#34d17a", "#16a34a", 90)
     );
 }
+
+#[test]
+fn controller_settings_are_checked_and_old_settings_get_defaults() {
+    for ok in ["auto", "xbox", "playstation", "nintendo"] {
+        assert_eq!(
+            settings_patch(&json!({ "controllerButtons": ok })).unwrap()["controllerButtons"],
+            ok
+        );
+    }
+    for bad in [
+        json!("Xbox"),
+        json!(""),
+        json!("switch"),
+        json!("AUTO"),
+        json!(1),
+        json!(true),
+        json!(["xbox"]),
+    ] {
+        assert!(
+            settings_patch(&json!({ "controllerButtons": bad })).is_err(),
+            "{bad}"
+        );
+    }
+    for ok in [true, false] {
+        assert_eq!(
+            settings_patch(&json!({ "controllerSwapConfirm": ok })).unwrap()
+                ["controllerSwapConfirm"],
+            ok
+        );
+    }
+    for bad in [json!("true"), json!(1), json!([])] {
+        assert!(
+            settings_patch(&json!({ "controllerSwapConfirm": bad })).is_err(),
+            "{bad}"
+        );
+    }
+    let defaults = crate::types::Settings::default();
+    assert_eq!(defaults.controller_buttons, "auto");
+    assert!(!defaults.controller_swap_confirm);
+
+    let mut old = serde_json::to_value(&defaults).unwrap();
+    let map = old.as_object_mut().unwrap();
+    map.remove("controllerButtons");
+    map.remove("controllerSwapConfirm");
+    let loaded = settings(&old).unwrap();
+    assert_eq!(loaded.controller_buttons, "auto");
+    assert!(!loaded.controller_swap_confirm);
+
+    let mut bad = serde_json::to_value(&defaults).unwrap();
+    bad["controllerButtons"] = json!("gamecube");
+    assert!(settings(&bad).is_err());
+    assert!(backup(&json!({ "games": [], "settings": bad })).is_err());
+
+    let mut saved = serde_json::to_value(&defaults).unwrap();
+    saved["controllerButtons"] = json!("nintendo");
+    saved["controllerSwapConfirm"] = json!(true);
+    let restored = backup(&json!({ "games": [], "settings": saved }))
+        .unwrap()
+        .settings
+        .unwrap();
+    assert_eq!(restored.controller_buttons, "nintendo");
+    assert!(restored.controller_swap_confirm);
+}

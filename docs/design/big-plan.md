@@ -9,7 +9,7 @@ Only what is still to do. Finished parts are removed from here; what was built, 
 | --- | --- | --- | --- | --- |
 | 1 | Filling in Backloggd (Part 2b) | Medium | Changes what is sent to an outside site. Waits for your check of the real form | Next middle number |
 | 2 | Backloggd import (Part 2b, step 10) | Small | One import window, no new data. Waits for a real export file | Next last number |
-| On hold | Console view and controller (Part 4) | Large | A second full interface. Its own focus later, as version 3 | 3.0.0 |
+| Next | Console view and controller (Part 4), steps 1 and 4 to 7 | Large | A second full interface. Its own focus later, as version 3 | 3.0.0 |
 
 The parts keep their old numbers, so older notes still match.
 
@@ -189,7 +189,9 @@ All screens are translated into Arabic, Spanish and French. All three stay marke
 - Done when: no message stays in English on a translated screen, and changing language never changes saved data, file
   names, backups or what is sent to other services.
 
-## Part 4: Console view and controller (on hold, for version 3)
+## Part 4: Console view and controller (version 3)
+
+Steps 2 and 3 are built in 2.14.0. Step 1, the test with real controllers, comes before the view.
 
 A full-screen view for the sofa or a handheld: a row of large covers, the selected game's artwork
 behind it, and everything in it usable with a controller. It is GameLobbies' own design and code. No

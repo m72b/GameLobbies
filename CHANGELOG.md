@@ -4,6 +4,13 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Settings → Appearance → Controller**: choose the button icons (automatic, Xbox, PlayStation or Nintendo) and **Swap select and back**, and **Test your controller**. The test shows each connected controller's name, layout and whether it is supported, lights up the action and its button as you press, shows the left stick and lists your last actions. Controllers only work in this test for now; the rest of GameLobbies does not respond to them yet. This is the first stage of the console view.
+- A **Try full screen** button in the test. Esc, the same button or the controller's Back leaves full screen, and so does leaving Settings. A full-screen window that is hidden in the tray comes back at its normal size.
+- New settings `controllerButtons` and `controllerSwapConfirm`. Older libraries and backups get "automatic" and off. Versions before this one refuse a backup that contains them.
+
 ## [2.13.0] — 2027-01-01
 
 ### Changed

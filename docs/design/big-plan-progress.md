@@ -21,6 +21,7 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 | Fixes from the review before pushing | Small | 2.11.1 | Done |
 | Messages, dialogs and tray menu made in Rust, translated | Medium | 2.12.0 | Done |
 | Backloggd: fewer visits, limits, Playing on both sides | Medium | 2.13.0 | Done |
+| Console view, stage 1: controller input and test, button icons, full screen | Medium | 2.14.0 | Done, waits for the test with real controllers |
 | Console view and controller (Part 4) | Large | 3.0.0 | Not started, see Skipped |
 | Backloggd groundwork (Part 2b) | - | none | Not started, see Skipped |
 
@@ -77,7 +78,8 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
   game closed. A refusal or a check stops all sending for hours. The goal is a light, honest client: nothing imitates a
   person or gets past a check.
 - **Use Backloggd's status** isn't built: today's reading can't tell a finished status for certain. It waits for the form.
-- **Console view:** on hold, for version 3.
+- **Console view:** started on its own branch, `feature/console-view`. Steps 2 and 3 are built, with a controller test in
+  Settings → Appearance for step 1. The view itself (steps 4 to 7) waits for that test and becomes 3.0.0.
 
 ## Independent reviews
 - **Backloggd limits (2.13.0):** one serious problem found and fixed: after the clock was moved back, sending waited until
@@ -143,7 +145,8 @@ To release a version, use its last commit:
 | 2.11.0 | `70d695e` |
 | 2.11.1 | `cbf1934` |
 | 2.12.0 | `18c1d14` |
-| 2.13.0 | the commit named "chore(release): 2.13.0" |
+| 2.13.0 | `bee3d31` |
+| 2.14.0 | the commit named "chore(release): 2.14.0" |
 
 `ea03ac2` changed only `package.json`, because my script stopped halfway. You asked for no rewritten history, so the
 rest of the bump is in the commit after it.

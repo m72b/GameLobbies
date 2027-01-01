@@ -14,6 +14,7 @@ import { ReviewSection } from './review-panel'
 import { LaunchersSection } from './launcher-settings'
 import { UpdatesSection } from './updates-section'
 import { AppearanceCard } from './appearance-card'
+import { ControllerCard } from './controller-card'
 import { ThemeRepository } from './theme-repository'
 import { CollectionsSettings, type Collections } from './collections'
 import { SaveBackupsSettings } from './save-backups-settings'
@@ -269,6 +270,7 @@ export function SettingsView({ settings, onSettings, collections, say, keys, acc
             <label className="setting-row"><span><b>{t('settings.gridDensity')}</b><small className="setting-help">{t('settings.gridDensityHelp')}</small></span><select value={settings.gridDensity} aria-label={t('settings.gridDensity')} onChange={event => void save({ gridDensity: event.target.value as GridDensity })}>{gridDensities.map(item => <option key={item} value={item}>{gridDensityLabels[item]}</option>)}</select></label>
           </div>
           <AppearanceCard settings={settings} onSettings={setSettings} say={say} />
+          <ControllerCard settings={settings} onSave={patch => void save(patch)} say={say} />
           <div className="settings-card" id="settings-cover-art">
           <div className="sgdb-card plain">
             <h3>{t('settings.coverArt')}</h3>

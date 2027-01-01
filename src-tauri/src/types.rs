@@ -279,6 +279,10 @@ pub struct Settings {
     pub backlog_auto_playing: bool,
     #[serde(default = "default_true")]
     pub watch_folders: bool,
+    #[serde(default = "default_controller_buttons")]
+    pub controller_buttons: String,
+    #[serde(default)]
+    pub controller_swap_confirm: bool,
 }
 
 pub const BACKGROUND_KINDS: &[&str] = &["theme", "solid", "gradient", "image"];
@@ -336,6 +340,7 @@ fn default_accent_color() -> String {
 }
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
+pub const CONTROLLER_BUTTON_CHOICES: &[&str] = &["auto", "xbox", "playstation", "nintendo"];
 pub const GRID_DENSITY_CHOICES: &[&str] = &["comfortable", "default", "compact"];
 
 pub const LANGUAGE_CHOICES: [&str; 5] = ["system", "en", "ar", "es", "fr"];
@@ -346,6 +351,10 @@ fn default_language() -> String {
 
 fn default_grid_density() -> String {
     "default".to_string()
+}
+
+fn default_controller_buttons() -> String {
+    "auto".to_string()
 }
 
 fn default_motion() -> String {
@@ -395,6 +404,8 @@ impl Default for Settings {
             logo: AppLogo::default(),
             backlog_auto_playing: true,
             watch_folders: true,
+            controller_buttons: default_controller_buttons(),
+            controller_swap_confirm: false,
         }
     }
 }

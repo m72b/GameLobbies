@@ -291,6 +291,7 @@ pub fn run() {
         .invoke_handler(main_window_only(tauri::generate_handler![
             commands::window_minimize,
             commands::window_toggle_maximize,
+            commands::window_set_fullscreen,
             commands::window_close,
             commands::window_is_maximized,
             commands::app_quit,

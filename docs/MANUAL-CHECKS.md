@@ -198,3 +198,24 @@ The tests cover the tables, the matching and that every message of the Rust code
 5. Share a play session as text and as Markdown: the labels (**Date**, **Duration**, **Platform**…) are in the language, the values are not changed.
 6. Damage a copy of the library on purpose, start GameLobbies and read the repair notice: the text is in the language and names the saved copy.
 7. Change the language to **English** again: everything is English with no leftovers.
+
+## Controller input (console view, step 1)
+
+The tests cover every button mapping, the dead zone, repeat, the wait after a start, View + Menu and odd readings. Only real controllers and a real window show the rest. Use **Settings → Appearance → Controller → Test your controller** with a throwaway `GAME_LOBBY_DATA_DIR`. Do each check with an Xbox controller, a PlayStation controller and a Switch Pro controller, each over USB and over Bluetooth.
+
+1. Plug in or connect the controller. It may appear only after you press a button once. It shows its real name, the right layout (Xbox, PlayStation or Nintendo) and **Supported**. If it does not show at all, write down the controller, the connection and what Windows calls it.
+2. Press every button one at a time: face buttons, both bumpers, both triggers (lightly and fully), View/Create/`−` and Menu/Options/`+`, the D-pad in all four directions, and the left stick in all four directions. Each lights up the right action and icon once. Note any that are wrong or missing. Check the button order against the table in the plan: on the Switch Pro, **A** (right) is **Select** and **B** (bottom) is **Back**.
+3. Press View and Menu together: **Open console view** lights up and **Options** does not appear in the last actions. Press Menu alone: **Options** appears when you let go.
+4. Push the stick slowly from the middle: nothing happens until it is about two thirds of the way, and it lets go at about the middle. Push it diagonally: one direction only, no flicker. Hold a direction: it repeats after a short pause and then faster.
+5. Turn on **Swap select and back**: the two actions trade buttons at once. Choose **Xbox**, **PlayStation** and **Nintendo** under **Button icons** on a controller of another kind: the icons and the select and back buttons follow the choice.
+6. Unplug the controller (USB) or switch it off (Bluetooth) while holding a button: the controller leaves the list, a message names it, and nothing stays lit. Connect it again, still holding the button: nothing counts until you let go.
+7. Connect two controllers at once: both are listed, each works on its own, and the icons follow the one you used last.
+8. Click another window while a button is held, then come back: the held button does not count until you let go. In Task Manager GameLobbies uses no more CPU with a controller connected and the window in the background than without one.
+9. Start a game from GameLobbies with the test page open, press buttons in the game, and close it with the controller: the press that closed the game does not light anything up until every button is let go.
+10. Minimize the window or send it to the tray, press buttons and bring it back: nothing from that time shows, and the test page still works.
+11. Put the PC to sleep and wake it with the controller: the controller works again (press a button if needed) and a press that woke the PC does not count.
+12. Pair two Joy-Cons and connect them as one controller: it is listed with the Nintendo layout and every button works. Connect a single Joy-Con on its side: note whether it is listed and which buttons work; it may not work in the first version.
+13. Connect a controller that has no standard layout (an old one): it is listed as **Not supported** and nothing lights up.
+14. Press **Try full screen** (mouse, then Tab and Enter): the window fills the screen it is on, including over the taskbar. Press Esc: it returns to the same size and place. Repeat with the same button and with the controller's Back, and with a maximized window (it comes back maximized). Esc does not also close Settings. With two screens, do it on each. Use the title bar's maximize button while full screen: the window leaves full screen.
+15. Go full screen, leave Settings with the mouse, and press the controller's Back: the window is not full screen any more. Go full screen with **Close to tray** on and close the window: it comes back from the tray at its normal size. Go full screen and minimize: restoring it shows the window working as before.
+16. Play a game full screen on top of GameLobbies: the test reacts to nothing while the game has the focus.

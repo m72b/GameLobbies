@@ -211,6 +211,9 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
 }
 
 fn hide(window: &Window) {
+    if window.is_fullscreen().unwrap_or(false) {
+        let _ = window.set_fullscreen(false);
+    }
     if let Err(e) = window.hide() {
         log::warn!("Could not hide the main window: {e}");
         return;

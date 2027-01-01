@@ -31,6 +31,7 @@ const api: LobbyAPI = {
   window: {
     minimize: () => call('window_minimize'),
     toggleMaximize: () => call('window_toggle_maximize'),
+    setFullscreen: on => call('window_set_fullscreen', { on }),
     close: () => call('window_close'),
     isMaximized: () => call('window_is_maximized')
   },

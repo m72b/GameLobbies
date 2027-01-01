@@ -6,6 +6,7 @@
 pub const COMMANDS: &[&str] = &[
     "window_minimize",
     "window_toggle_maximize",
+    "window_set_fullscreen",
     "window_close",
     "window_is_maximized",
     "app_quit",
