@@ -31,7 +31,7 @@ function TimeToBeat({ time, title }: { time: IgdbTimeToBeat; title: string }) {
   return <div className="gp-ttb">
     <div className="gp-ttb-head"><h3>{t('game.timeToBeat')}</h3>{time.count ? <small>{t('game.submissions', { count: time.count })}</small> : null}</div>
     <div className="gp-ttb-tiles">
-      {tiles.map(([label, value]) => <div key={label} className={'gp-ttb-tile' + (value ? '' : ' is-missing')}><span>{label}</span><b>{value ?? '–'}</b></div>)}
+      {tiles.map(([label, value]) => <div key={label} className={'gp-ttb-tile' + (value ? '' : ' is-missing')}><span>{label}</span><b><bdi dir="ltr">{value ?? '–'}</bdi></b></div>)}
     </div>
     <a className="external-link gp-ttb-link" href={hltbSearch(title)}>{t('game.searchHltb')}</a>
   </div>
@@ -95,7 +95,6 @@ export function IgdbAbout({ view, wiki, title, onSearch, onWikiSearch }: { view:
   const [more, setMore] = useState(false)
   const metadata = view.metadata
   const wikiData = wiki.enabled ? wiki.metadata : undefined
-  const hasImages = (view.images ?? []).length > 0
   useEffect(() => { setMore(false) }, [metadata?.igdbId])
   const ambiguous = wiki.enabled && wiki.status === 'ambiguous' && !wiki.pending
   if (!metadata && !wikiData) {
@@ -126,14 +125,21 @@ export function IgdbAbout({ view, wiki, title, onSearch, onWikiSearch }: { view:
       {facts.map(([label, value]) => value ? <div key={label}><span>{label}</span><b>{value}</b></div> : null)}
     </div>}
     {view.timeToBeat && <TimeToBeat time={view.timeToBeat} title={metadata?.name || title} />}
-    <div className="gp-igdb-links">
+  </section>
+}
+
+export function IgdbLinks({ view, wiki, onSearch, onWikiSearch }: { view: IgdbMetadataView; wiki: WikiView; onSearch(): void; onWikiSearch(): void }) {
+  const metadata = view.metadata
+  const wikiData = wiki.enabled ? wiki.metadata : undefined
+  if (!metadata && !wikiData) return null
+  const about = mergeAbout(metadata, wikiData)
+  return <footer className="gp-igdb-links">
       {metadata?.url && <a className="external-link" href={metadata.url}>{t('game.viewIgdb')}</a>}
       {(metadata || view.configured) && <button className="link-button" onClick={onSearch} title={view.source === 'user' ? t('game.youChoseIgdb') : t('game.matchedAuto')}>{metadata ? t('game.wrongGame') : t('game.searchIgdb')}</button>}
       {wiki.enabled && <button className="link-button" onClick={onWikiSearch} title={wiki.source === 'user' ? t('game.youChoseWiki') : t('game.matchedAuto')}>{wikiData ? t('game.wrongItem') : t('game.findOnWikidata')}</button>}
-      {about.usesIgdb && <IgdbAttribution images={hasImages} />}
+      {about.usesIgdb && <IgdbAttribution images={(view.images ?? []).length > 0} />}
       {about.usesWikidata && <WikidataAttribution url={wiki.itemUrl} />}
-    </div>
-  </section>
+  </footer>
 }
 
 function ratingText(rating: IgdbRating, noun: 'reviews' | 'ratings') {

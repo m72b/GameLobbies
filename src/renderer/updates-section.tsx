@@ -112,7 +112,7 @@ export function UpdatesSection({ autoCheck, onAutoCheckChange }: { autoCheck: bo
       <p>{t('settings.aboutLicense')}</p>
       <p>{t('settings.aboutCredits')}</p>
     </div>
-    <div className="settings-card">
+    <div className="settings-card updates-card">
       <div className="card-heading">
         <div><h3>{t('settings.updates')}</h3><p>{t('settings.updatesHelp')}</p></div>
         <button type="button" className="secondary-button" disabled={busy} onClick={() => void check()}>

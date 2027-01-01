@@ -606,6 +606,72 @@ async fn the_pass_caches_remote_covers_and_keeps_failures_remote() {
     assert_eq!(covers_of(&db, "none").0, Some(cover));
 }
 
+#[tokio::test]
+async fn a_cover_that_is_gone_is_asked_for_once_a_month() {
+    let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = requests.clone();
+    let base = serve(Arc::new(move |_, _| {
+        seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some(response(
+            "404 Not Found",
+            &[("Content-Length", "0".into())],
+            b"",
+        ))
+    }))
+    .await;
+    let url = format!("{base}/gone.png");
+    let db = Db::memory().unwrap();
+    game(&db, "a", Some(&url), Some(&url));
+    let dir = TempDir::new();
+    let client = client(Duration::from_secs(5));
+    let count = || requests.load(std::sync::atomic::Ordering::SeqCst);
+
+    let first = run_pass(&db, &dir.0, &client, local, &|_| false, &mut || {})
+        .await
+        .unwrap();
+    assert_eq!(first.gone, std::slice::from_ref(&url));
+    assert!(first.failed.is_empty(), "no quick retries");
+    assert_eq!(count(), 1);
+    let second = run_pass(&db, &dir.0, &client, local, &|_| false, &mut || {})
+        .await
+        .unwrap();
+    assert_eq!(second, PassOutcome::default());
+    assert_eq!(count(), 1, "remembered in the library, not in memory");
+
+    for failed_at in [crate::types::now_ms() - GONE_RETRY_MS - 1, i64::MAX] {
+        let before = count();
+        db.lock()
+            .execute("UPDATE cover_failures SET failedAt=?", [failed_at])
+            .unwrap();
+        run_pass(&db, &dir.0, &client, local, &|_| false, &mut || {})
+            .await
+            .unwrap();
+        assert_eq!(count(), before + 1);
+    }
+    assert_eq!(covers_of(&db, "a"), (Some(url.clone()), Some(url)));
+}
+
+#[test]
+fn only_lasting_errors_stop_the_retries() {
+    for error in [
+        FetchError::Http(404),
+        FetchError::Http(410),
+        FetchError::TooLarge,
+    ] {
+        assert!(error.is_permanent(), "{error}");
+    }
+    for error in [
+        FetchError::Http(403),
+        FetchError::Http(429),
+        FetchError::Http(500),
+        FetchError::NotImage,
+        FetchError::Network("offline".into()),
+        FetchError::Io("full".into()),
+    ] {
+        assert!(!error.is_permanent(), "{error}");
+    }
+}
+
 #[test]
 fn chosen_covers_are_adopted_only_while_their_file_exists() {
     let dir = TempDir::new();

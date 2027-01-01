@@ -99,10 +99,11 @@ export function CollectionsDialog({ game, collections, onClose, say }: { game: G
 export function GameCollections({ game, collections, onEdit }: { game: Game; collections: Collection[]; onEdit(): void }) {
   const mine = collectionsOfGame(collections, game.id)
   return <div className="gp-side-block"><div className="detail-label">{t('app.collections')}</div>
-    {mine.length > 0
-      ? <div className="chip-group compact coll-labels" aria-label={t('app.collectionsOfGame')}>{mine.map(item => <span className="chip static coll-label" key={item.id} title={item.name}>{item.name}</span>)}</div>
-      : <div className="muted-text">{t('app.notInCollection')}</div>}
-    <button className="secondary-button gp-folder" onClick={onEdit}><Pencil size={16} /> {mine.length > 0 ? t('common.edit') : t('app.addToCollectionMenu')}</button>
+    {mine.length === 0 && <div className="muted-text">{t('app.notInCollection')}</div>}
+    <div className="coll-game-row">
+      {mine.length > 0 && <div className="coll-labels" role="group" aria-label={t('app.collectionsOfGame')}>{mine.map(item => <span className="chip static coll-label" key={item.id} title={item.name}>{item.name}</span>)}</div>}
+      <button type="button" className="secondary-button" onClick={onEdit}><Pencil size={14} /> {mine.length > 0 ? t('common.edit') : t('app.addToCollectionMenu')}</button>
+    </div>
   </div>
 }
 

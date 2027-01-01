@@ -17,7 +17,10 @@
 .settings-card .coll-create input:focus,.coll-modal .coll-create input:focus{border-color:color-mix(in srgb,var(--accent) 70%,transparent)}
 .coll-create .secondary-button,.coll-edit .primary-button,.coll-edit .secondary-button{margin:0;flex:none}
 .coll-modal .form-error{margin:8px 0 0}
-.coll-labels{margin:8px 0 12px}
+.coll-game-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.coll-labels{display:contents}
+.coll-game-row .chip.static,.coll-game-row .secondary-button{display:inline-block;height:28px;line-height:26px;margin:0;padding:0 12px;font-size:13px}
+.coll-game-row .secondary-button{display:inline-flex;align-items:center;gap:6px;line-height:1}
 .coll-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);background:var(--surface-2)}
 .coll-manage-row{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
 .coll-manage-main{flex:1;min-width:0}

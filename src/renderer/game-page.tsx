@@ -13,7 +13,7 @@ import { coverLayerStyle, coverStyle } from './cover'
 import { CoverLayer, useCover } from './poster'
 import { FadeImg } from './loading-image'
 import { zoomIn, type ZoomOrigin } from './zoom'
-import { GenreBlock, IgdbAbout, IgdbPicker, IgdbRatings, useIgdb } from './igdb-details'
+import { GenreBlock, IgdbAbout, IgdbLinks, IgdbPicker, IgdbRatings, useIgdb } from './igdb-details'
 import { ImageCredit, WikiPicker, useWikimedia } from './wiki-details'
 import { creditFor } from '../shared/about'
 import { argsSupport, argsText, defaultRoute as defaultRouteOf, isEmulatorRoute, routeLabel, routeTitle, withRouteName } from '../shared/routes'
@@ -390,5 +390,6 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         </Fold>
       </aside>
     </div>
+    <IgdbLinks view={igdb} wiki={wiki} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
   </div>
 }

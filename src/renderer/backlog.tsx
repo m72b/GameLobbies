@@ -112,7 +112,7 @@ function FinishDialog({ gameId, title, onClose, onSaved }: { gameId: string; tit
         </label>
         {hours === 'own' && <label>{t('game.hoursTotal')}<input inputMode="decimal" value={own} placeholder={t('game.hoursExample')} aria-invalid={badHours} onChange={event => { setOwn(event.target.value); setError('') }} /></label>}
         {!!result && <p className="muted-text bk-result">{completed ? <T id="game.resultFinish" values={{ time: formatTotal(result), detail: resultDetail }} tags={{ b: text => <b>{text}</b> }} /> : <T id="game.resultPlayed" values={{ time: formatTotal(result), detail: resultDetail }} tags={{ b: text => <b>{text}</b> }} />}</p>}
-        {hours !== 'own' && options.length > 2 && <label className="toggle-row"><span>{t('game.useForAll')}</span><input type="checkbox" checked={forAll} onChange={event => setForAll(event.target.checked)} /></label>}
+        {hours !== 'own' && options.length > 2 && <label className="toggle-row"><span>{t('game.useForAll', { source: options.find(item => item.id === hours)?.name ?? '' })}<small>{t('game.useForAllHelp')}</small></span><input type="checkbox" checked={forAll} onChange={event => setForAll(event.target.checked)} /></label>}
         {completed && <label className="toggle-row"><span>{t('game.fullComplete')}</span><input type="checkbox" checked={full} onChange={event => setFull(event.target.checked)} /></label>}
         <label>{t('game.noteOptional')}<textarea value={note} rows={2} maxLength={MAX_COMPLETION_NOTE} onChange={event => setNote(event.target.value)} /></label>
         <p className="muted-text">{t('game.savedOnlyHere')}</p>

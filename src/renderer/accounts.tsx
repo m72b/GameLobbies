@@ -129,7 +129,6 @@ export function AccountsSection({ accounts, backloggd, onRunSetup }: { accounts:
     <div className="settings-card">
       <div className="card-heading"><div><h3>{t('accounts.title')}</h3><p>{t('accounts.intro')}</p></div></div>
       {accounts.statuses.map(status => <AccountRow key={status.store} status={status} accounts={accounts} />)}
-      <SignInNote />
     </div>
     <BackloggdCard backloggd={backloggd} />
     <div className="settings-card">
@@ -137,5 +136,6 @@ export function AccountsSection({ accounts, backloggd, onRunSetup }: { accounts:
       <p className="muted-text">{t('accounts.setupHelp')}</p>
       <div className="settings-actions"><button type="button" className="secondary-button" onClick={onRunSetup}>{t('accounts.runSetup')}</button></div>
     </div>
+    <SignInNote />
   </>
 }

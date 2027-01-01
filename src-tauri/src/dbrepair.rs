@@ -156,6 +156,7 @@ impl RepairReport {
 
 const CACHE_TABLES: &[&str] = &[
     "cover_cache",
+    "cover_failures",
     "game_metadata",
     "wikimedia_match",
     "achievement_cache",

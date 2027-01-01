@@ -4,6 +4,19 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Changed
+- **Collections** on the game page: the names and the **Edit** button now have the same size and even spacing.
+- The explanation of how sign-ins work moved to the bottom of **Settings → Accounts**.
+- **View on IGDB**, **Wrong game?**, **Wrong item?** and the data credits moved to the bottom of the game page.
+- The finish panel says more clearly what its hours option does: it picks the same source in advance for every game and changes no saved hours.
+- **Check for updates** and the switch below it are spaced evenly.
+
+### Fixed
+- Covers that no longer exist or are too large were asked for again several times after every start. GameLobbies now waits a month before it tries them again.
+- In Arabic, half hours in **Time to beat** were shown in the wrong order.
+
 ## [2.8.0] — 2027-01-01
 
 ### Added
