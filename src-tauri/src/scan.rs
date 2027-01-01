@@ -115,10 +115,11 @@ pub async fn scan_local(
     let _guard = if wait {
         state.local_scan_lock.lock().await
     } else {
-        state
-            .local_scan_lock
-            .try_lock()
-            .map_err(|_| "A library folder scan is already running.".to_string())?
+        match state.local_scan_lock.try_lock() {
+            Ok(guard) => guard,
+            Err(_) if crate::rom_watch::is_scanning(app) => state.local_scan_lock.lock().await,
+            Err(_) => return Err("A library folder scan is already running.".to_string()),
+        }
     };
     let roots = roots::list(&state.db.lock()).map_err(|e| format!("{e:#}"))?;
     let selected: Vec<roots::LibraryRoot> = match &scope {
@@ -164,7 +165,100 @@ pub async fn scan_local(
     let _ = app.emit("review:changed", ());
     let _ = app.emit("library-scan:finished", &summary);
     crate::achievements::retro_commands::after_library_change(app);
+    crate::rom_watch::sync(app);
     Ok(summary)
+}
+
+/// The scan a watched folder gets after a change: one root, quick limits, no progress events and
+/// no scan summary in Settings. It waits for other folder scans and never runs during a game.
+pub async fn scan_local_watch(
+    app: &AppHandle,
+    root_id: &str,
+    plan: crate::rom_watch::ScanPlan,
+    removals: std::sync::Arc<std::sync::atomic::AtomicU64>,
+) -> crate::rom_watch::ScanEnd {
+    use crate::rom_watch::{self, ScanEnd};
+    use std::sync::atomic::Ordering;
+    let state = app.state::<AppState>();
+    let _mark = rom_watch::ScanMark::new(app);
+    let _guard = state.local_scan_lock.lock().await;
+    let root = {
+        let conn = state.db.lock();
+        let on = db::get_settings(&conn).map(|s| s.watch_folders);
+        (on, roots::get(&conn, root_id))
+    };
+    let root = match root {
+        (Ok(true), Ok(Some(root))) if root.enabled && root.kind == "games" => root,
+        (Ok(_), Ok(_)) => return ScanEnd::Discarded,
+        _ => return ScanEnd::Failed,
+    };
+    if !state.tracker.sessions().is_empty() {
+        return ScanEnd::Deferred;
+    }
+    let worker = app.clone();
+    let path = root.path.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let state = worker.state::<AppState>();
+        let known = local::installed_file_keys(&state.db.lock())?;
+        let start = removals.load(Ordering::SeqCst);
+        let current = || removals.load(Ordering::SeqCst) == start;
+        let sample = rom_watch::sample_file;
+        let holder =
+            rom_watch::Holder::new(&known, &plan, &sample, rom_watch::Timing::DEFAULT.stable);
+        let guard = roots::RootGuard::from_environment(&state.data_dir);
+        let watch = local::WatchScan {
+            hold: &holder,
+            current: &current,
+            settle: Duration::from_millis(150),
+        };
+        let summary = local::scan_root_watched(&state.db, &root, &guard, &watch)?;
+        Ok::<_, anyhow::Error>((summary, holder.discovered()))
+    })
+    .await;
+    let (summary, discovered) = match result {
+        Ok(Ok(found)) => found,
+        Ok(Err(e)) => {
+            log::warn!("Folder watch could not scan {path}: {e:#}");
+            return ScanEnd::Failed;
+        }
+        Err(e) => {
+            log::warn!("Folder watch could not scan {path}: {e}");
+            return ScanEnd::Failed;
+        }
+    };
+    if summary.roots.iter().any(|r| r.discarded) {
+        log::info!("Folder watch: {path} changed during the scan; it is scanned again later.");
+        return ScanEnd::Discarded;
+    }
+    if let Some(failed) = summary.roots.iter().find(|r| !r.ok) {
+        log::warn!(
+            "Folder watch could not scan {path}: {}",
+            failed.error.as_deref().unwrap_or("unknown error")
+        );
+        return ScanEnd::Failed;
+    }
+    let g = &summary.games;
+    let added = g.added + g.routes_added;
+    if added + g.updated + g.removed_or_uninstalled == 0 {
+        return ScanEnd::Applied { discovered };
+    }
+    log::info!(
+        "Folder watch scanned {path}: {added} added, {} updated, {} marked missing, {} left out for now.",
+        g.updated,
+        g.removed_or_uninstalled,
+        discovered.len()
+    );
+    state.tracker.library_changed();
+    let _ = app.emit("library:changed", ());
+    let _ = app.emit("review:changed", ());
+    crate::health_commands::after_library_change(app);
+    crate::achievements::retro_commands::after_library_change(app);
+    if added > 0 {
+        crate::steamgriddb::spawn_auto_fetch(app);
+        crate::wikimedia::spawn_auto(app, Duration::from_secs(5));
+        crate::covercache::spawn_pass(app, Duration::ZERO);
+    }
+    ScanEnd::Applied { discovered }
 }
 
 async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
@@ -253,18 +347,19 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
         );
     }
 
-    let imported = c.discovered.len();
     let mut errors = c.errors.clone();
     let app_for_db = app.clone();
-    blocking(move || {
+    let imported = blocking(move || {
         let state = app_for_db.state::<AppState>();
         let mut conn = state.db.lock();
-        db::upsert_imported_games(&mut conn, &c.discovered)?;
+        let discovered =
+            crate::blocked::without_blocked(&c.discovered, &crate::blocked::Blocks::load(&conn)?);
+        db::upsert_imported_games(&mut conn, &discovered)?;
         for (id, games) in &c.installed {
             db::reconcile_installed_source(&mut conn, id, games)?;
         }
         db::put_store_detection(&conn, &c.detected)?;
-        Ok(())
+        Ok(discovered.len())
     })
     .await?;
     match crate::steam_owned::run_for_scan(app).await {

@@ -1,0 +1,5 @@
+.pad-icon{flex:none;vertical-align:middle;color:var(--text-2)}
+.pad-icon.lit{color:var(--accent)}
+.pad-icon .pad-body{fill:none}
+.pad-icon.lit .pad-body{fill:currentColor;fill-opacity:.22}
+.pad-pair{display:inline-flex;gap:4px;align-items:center}

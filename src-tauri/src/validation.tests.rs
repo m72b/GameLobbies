@@ -475,6 +475,23 @@ fn settings_and_emulator_enforce_bounds_and_known_fields() {
 }
 
 #[test]
+fn the_language_is_a_known_one_and_old_settings_follow_windows() {
+    for ok in crate::types::LANGUAGE_CHOICES {
+        assert_eq!(
+            settings_patch(&json!({ "language": ok })).unwrap()["language"],
+            ok
+        );
+    }
+    for bad in [json!("de"), json!(""), json!(1), json!(["en"])] {
+        assert!(settings_patch(&json!({ "language": bad })).is_err());
+    }
+    let mut old = serde_json::to_value(crate::types::Settings::default()).unwrap();
+    old.as_object_mut().unwrap().remove("language");
+    let old: crate::types::Settings = serde_json::from_value(old).unwrap();
+    assert_eq!(old.language, "system");
+}
+
+#[test]
 fn grid_density_is_one_of_three_names_and_old_settings_get_default() {
     for ok in ["comfortable", "default", "compact"] {
         assert_eq!(
@@ -635,4 +652,171 @@ fn backup_page_custom_entries_are_validated() {
         .unwrap()
         .game_page_custom
         .is_none());
+}
+
+#[test]
+fn accent_and_background_settings_are_checked() {
+    let good = json!({ "kind": "gradient", "color": "#102030", "color2": "#ABCDEF", "angle": 0, "image": "", "dim": 65 });
+    for patch in [
+        json!({ "accentColor": "theme" }),
+        json!({ "accentColor": "#ff00AA" }),
+        json!({ "background": good }),
+        json!({ "background": { "kind": "image", "color": "#102030", "color2": "#102030", "angle": 359,
+            "image": "wallpaper-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.jpg", "dim": 95 } }),
+    ] {
+        settings_patch(&patch).unwrap();
+    }
+    for accent in [
+        json!("red"),
+        json!("#fff"),
+        json!("#12345g"),
+        json!("#123456\n"),
+        json!("url(x)"),
+        json!(7),
+    ] {
+        assert!(settings_patch(&json!({ "accentColor": accent })).is_err());
+    }
+    for (key, bad) in [
+        ("kind", json!("video")),
+        ("color", json!("blue")),
+        ("color2", json!("#12345678")),
+        ("angle", json!(360)),
+        ("angle", json!(-1)),
+        ("dim", json!(64)),
+        ("dim", json!(96)),
+        ("image", json!("..\\library.sqlite")),
+        ("image", json!("https://example.com/a.jpg")),
+        ("extra", json!(1)),
+    ] {
+        let mut value = good.clone();
+        value[key] = bad;
+        assert!(
+            settings_patch(&json!({ "background": value })).is_err(),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn logo_settings_are_checked() {
+    let good = json!({ "kind": "gradient", "color": "#102030", "color2": "#ABCDEF", "angle": 0, "image": "" });
+    for patch in [
+        json!({ "logo": good }),
+        json!({ "logo": { "kind": "original", "color": "#34d17a", "color2": "#16a34a", "angle": 359, "image": "" } }),
+        json!({ "logo": { "kind": "image", "color": "#34d17a", "color2": "#16a34a", "angle": 90,
+            "image": "logo-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.png" } }),
+    ] {
+        settings_patch(&patch).unwrap();
+    }
+    for (key, bad) in [
+        ("kind", json!("theme")),
+        ("kind", json!("video")),
+        ("color", json!("blue")),
+        ("color", json!("#12345")),
+        ("color2", json!("#12345678")),
+        ("angle", json!(360)),
+        ("angle", json!(-1)),
+        ("image", json!("..\\library.sqlite")),
+        ("image", json!("https://example.com/a.jpg")),
+        (
+            "image",
+            json!("wallpaper-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.jpg"),
+        ),
+        ("extra", json!(1)),
+    ] {
+        let mut value = good.clone();
+        value[key] = bad;
+        assert!(settings_patch(&json!({ "logo": value })).is_err(), "{key}");
+    }
+    let mut value = good.clone();
+    value.as_object_mut().unwrap().remove("angle");
+    assert!(settings_patch(&json!({ "logo": value })).is_err());
+    let mut wrong = json!({ "background": { "kind": "theme", "color": "#102030", "color2": "#102030", "angle": 0, "dim": 85 } });
+    wrong["background"]["image"] = json!("logo-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.png");
+    assert!(settings_patch(&wrong).is_err());
+}
+
+#[test]
+fn settings_saved_before_accents_existed_still_load() {
+    let mut old = serde_json::to_value(Settings::default()).unwrap();
+    let map = old.as_object_mut().unwrap();
+    map.remove("accentColor");
+    map.remove("background");
+    map.remove("logo");
+    let loaded = settings(&old).unwrap();
+    assert_eq!(loaded.accent_color, "theme");
+    assert_eq!(loaded.background, AppBackground::default());
+    assert_eq!(loaded.logo, AppLogo::default());
+    assert_eq!(loaded.logo.kind, "accent");
+    assert_eq!(
+        (
+            loaded.logo.color.as_str(),
+            loaded.logo.color2.as_str(),
+            loaded.logo.angle
+        ),
+        ("#34d17a", "#16a34a", 90)
+    );
+}
+
+#[test]
+fn controller_settings_are_checked_and_old_settings_get_defaults() {
+    for ok in ["auto", "xbox", "playstation", "nintendo"] {
+        assert_eq!(
+            settings_patch(&json!({ "controllerButtons": ok })).unwrap()["controllerButtons"],
+            ok
+        );
+    }
+    for bad in [
+        json!("Xbox"),
+        json!(""),
+        json!("switch"),
+        json!("AUTO"),
+        json!(1),
+        json!(true),
+        json!(["xbox"]),
+    ] {
+        assert!(
+            settings_patch(&json!({ "controllerButtons": bad })).is_err(),
+            "{bad}"
+        );
+    }
+    for ok in [true, false] {
+        assert_eq!(
+            settings_patch(&json!({ "controllerSwapConfirm": ok })).unwrap()
+                ["controllerSwapConfirm"],
+            ok
+        );
+    }
+    for bad in [json!("true"), json!(1), json!([])] {
+        assert!(
+            settings_patch(&json!({ "controllerSwapConfirm": bad })).is_err(),
+            "{bad}"
+        );
+    }
+    let defaults = crate::types::Settings::default();
+    assert_eq!(defaults.controller_buttons, "auto");
+    assert!(!defaults.controller_swap_confirm);
+
+    let mut old = serde_json::to_value(&defaults).unwrap();
+    let map = old.as_object_mut().unwrap();
+    map.remove("controllerButtons");
+    map.remove("controllerSwapConfirm");
+    let loaded = settings(&old).unwrap();
+    assert_eq!(loaded.controller_buttons, "auto");
+    assert!(!loaded.controller_swap_confirm);
+
+    let mut bad = serde_json::to_value(&defaults).unwrap();
+    bad["controllerButtons"] = json!("gamecube");
+    assert!(settings(&bad).is_err());
+    assert!(backup(&json!({ "games": [], "settings": bad })).is_err());
+
+    let mut saved = serde_json::to_value(&defaults).unwrap();
+    saved["controllerButtons"] = json!("nintendo");
+    saved["controllerSwapConfirm"] = json!(true);
+    let restored = backup(&json!({ "games": [], "settings": saved }))
+        .unwrap()
+        .settings
+        .unwrap();
+    assert_eq!(restored.controller_buttons, "nintendo");
+    assert!(restored.controller_swap_confirm);
 }

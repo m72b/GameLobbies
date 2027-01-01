@@ -1,8 +1,145 @@
 # Changelog
 
-All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). From 2.4.1 on, the size of a change decides its version: a **small** change (a fix, a rename or one small addition) raises the last number, a **medium** one (a new feature with its own settings, data or screens) the middle number, and a **large** one (a change to the whole app or a whole new way to use it) the first number.
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
+
+## [2.15.0] — 2027-01-01
+
+### Added
+- **Log to Backloggd**, next to **Add past sessions…** on the game page: fills in this one game's log on Backloggd. The list shows each field with your value, what Backloggd has now and what will happen. Empty fields start ticked. Anything that replaces another value, and always the review, starts unticked. Rating, dates, hours and platform can be changed for the send. Your usual ticks are remembered, except for the review.
+- **Add to Backloggd** in the finish panel, off at first. Nothing visits Backloggd until you tick it; then it shows the same list with the status ticked. Saving in GameLobbies never waits for Backloggd.
+- **Your review** shows whether it is on Backloggd, what was last seen there and when, and has **Save and send**, **Refresh** and **Open on Backloggd**. When the two texts differ, both are shown and you choose which to keep.
+- **Use Backloggd's status** on the game page, when reading a game's log showed a different status that GameLobbies also has. It never changes by itself.
+- Each send lists its result for every field, on the game page and under **Settings → Accounts**. A send that reached Backloggd only in part is shown as **Partly done**, never as sent.
+- Backloggd: how filling in works for a game's full log (status, rating, started and finished dates, platform, mastered, time played, time to finish and review), but only the fields you tick and send yourself. Opening the window reads the game's log once; every send is a visit of its own under the same limits, and the game's waiting days go in the next visit, never with the fields. After a send changed the log, that game waits at least a minute. Nothing is filled in when the game has more than one log on Backloggd. A field that changed on Backloggd after the window opened, or that Backloggd shows in a way GameLobbies can't read for certain, is left alone and named. Backloggd keeps the rating, status and toggles as soon as they are clicked, so typed fields go first, then those, the status last, and Save only when everything reads back right; nothing is ever clicked to undo. The page is then reloaded up to three times (about 5, 15 and 30 seconds later), and only fields seen there count as sent. **Nothing was sent** is said only when nothing on the form was changed. Once something was changed, a send that stops, fails or is interrupted needs a look and is never repeated by itself. A ticked status may replace Playing, Backlog or no status even when the window couldn't read it; a finished status only if the window showed it. A new send of a game is added to one still waiting, the new values winning. A date is typed only in a format the game's page confirms. Removing a game forgets its sends, and a finished send keeps no review text.
+- Time played is left to Backloggd when it counts your journal days. Hours are never added up. Platform is filled in only for Windows PC, when every way to start the game is a PC store.
+- Sends of fields appear in the activity list as waiting, sending, sent, failed, needs a look or needs you. A waiting send can be cancelled. Disconnecting, or connecting another account, drops the sends that still wait. They are kept on this PC only and are never part of a backup.
+- **Your review** can keep a spoiler mark. It is part of library backups; a backup without any spoiler mark stays as before. Versions before 2.15.0 can't read a backup that holds a spoiler mark.
+- The review text last read from or sent to Backloggd is kept on this PC, never in a backup.
+
+## [2.14.0] — 2027-01-01
+
+### Added
+- **Settings → Appearance → Controller**: choose the button icons (automatic, Xbox, PlayStation or Nintendo) and **Swap select and back**, and **Test your controller**. The test shows each connected controller's name, layout and whether it is supported, lights up the action and its button as you press, shows the left stick and lists your last actions. Controllers only work in this test for now; the rest of GameLobbies does not respond to them yet. This is the first stage of the console view.
+- A **Try full screen** button in the test. Esc, the same button or the controller's Back leaves full screen, and so does leaving Settings. A full-screen window that is hidden in the tray comes back at its normal size.
+- New settings `controllerButtons` and `controllerSwapConfirm`. Older libraries and backups get "automatic" and off. Versions before this one refuse a backup that contains them.
+
+## [2.13.0] — 2027-01-01
+
+### Changed
+- Backloggd logging visits the site much less. Visits are at least 3 minutes apart, with at most 6 in any hour and 24 in any day, counted in the library so a restart or a clock change doesn't reset them. When a limit is reached, **Settings → Accounts** shows **Waiting until …** and the waiting days go by themselves later. A visit still opens only Backloggd's home page and the game's page and saves up to 20 waiting days of the game at once.
+- A session is sent 15 minutes after the game was closed (was 90 seconds), so playing again right away goes into the same entry and the same visit.
+- If Backloggd answers with too many visits (429) or a refusal (403), or shows a check or an unexpected page, all sending stops for 2 hours (or as long as Backloggd asks) or 6 hours, doubling with each further stop up to 7 days. The hidden window is closed after every visit and is no longer opened again by itself to wait for a check or a sign-in.
+- **Add past sessions…** says roughly how long sending the picked days takes.
+
+### Added
+- When GameLobbies sets a game to **Playing** on Backloggd, the game also shows **Playing** in GameLobbies if it had no status or was in the backlog (and **Move backlog games to Playing** is on). Other statuses are never changed. For linked games the kept game gets it; a removed game is left out.
+
+## [2.12.0] — 2027-01-01
+
+### Changed
+- Messages that GameLobbies makes itself now appear in your language (Arabic, Spanish and French): errors, the status of scans, account sign-ins and syncs, save backups and restores, Backloggd, achievements, IGDB, SteamGridDB and Wikimedia, updates and themes. A message without a translation is shown in English, never as something else.
+- The Windows dialogs of GameLobbies (the questions before it saves an emulator, a launcher, launch options or a shortcut, the file pickers, the repair notice at start-up), the tray menu and the text you share from a play session follow the language too. The tray menu changes at once when you change the language. Questions that ask you to trust a program always show its full path and arguments, exactly as before.
+- The log, the diagnostics report, saved data, backups and anything sent to a website stay in English, so they can be compared and reported. Only what you see is translated.
+
+## [2.11.1] — 2027-01-01
+
+### Fixed
+- Linking or unlinking games while a game's page is open now updates its HowLongToBeat times, notes, memories, score, review and controller details at once. Before, the page kept showing the old ones, and editing them could overwrite the other game's. What you are typing is never replaced.
+- The texts about removed and blocked games now say that a PlayStation game comes back with **Sync now**, as scans don't contact PlayStation.
+
+## [2.11.0] — 2027-01-01
+
+### Added
+- **Enter times** under **Time to beat** on the game page: type the HowLongToBeat times for **Main story**, **Main + extras** and **Completionist** in hours (46, 46.5, 46½, 46h 30m, 30m, also with Arabic digits). They replace IGDB's times, marked **HowLongToBeat, entered by you**, and are never mixed with them; **Edit** changes them and **Remove** brings IGDB's back. GameLobbies still never contacts HowLongToBeat itself.
+- Your times are kept only on this PC and in library backups, and follow linked games like notes: the kept game's times win and the other game's come back when you unlink them. Older libraries and backups load as before.
+
+### Changed
+- **Time to beat** now has its own place right after **About**, and shows (with **Search on HowLongToBeat** and **Enter times**) even when IGDB has no times or the game has no IGDB or Wikidata match.
+
+### Fixed
+- In the smallest window, some Spanish and French page titles were cut off.
+
+## [2.10.0] — 2027-01-01
+
+### Added
+- **Logo** in **Settings → Appearance → Colors and background**: the **GameLobbies** name in the side menu and the **GL** mark (collapsed menu and first-time setup) can follow your accent (**Match accent**, the default, and identical to before with the normal green), stay **Original green**, or use a **Solid** color, a **Gradient** (two colors and a direction) or a **Picture**. A color that is hard to see is shown lighter or darker, and the card says so. A picture is imported like a wallpaper: a fresh copy without hidden details, at most 1024 x 1024, and the old copy is removed when it is replaced. **Reset** returns the logo to **Match accent**. The app icon, tray icon and installer stay green.
+- Libraries and backups from older versions load with the logo on **Match accent**. A backup remembers the choice but not the picture.
+
+## [2.9.0] — 2027-01-01
+
+### Added
+- **Remove and block**: removing a game that came from a store or an account asks **Remove**, **Remove and block** or **Cancel**. A blocked game isn't added again by any sync or scan. It is remembered by the store's own id (PlayStation and Battle.net games also by their name within that store, as their ids can differ), and for a linked game every store entry is blocked. Games from your own folders keep their **Ignored** list.
+- **Blocked games** in **Settings → Accounts** lists what you blocked, with **Allow again** for each. An allowed game comes back at the next sync or scan.
+- Library backups include the blocked games. After a restore, a game that is in the library is no longer blocked.
+
+### Changed
+- **PlayStation syncs only by hand**: library scans no longer ask PlayStation. It syncs once right after signing in or turning it back on, and then only with **Sync now**. The account row says so.
+- The question before removing a game is now a GameLobbies window instead of a Windows message box.
+
+## [2.8.1] — 2027-01-01
+
+### Changed
+- **Collections** on the game page: the names and the **Edit** button now have the same size and even spacing.
+- The explanation of how sign-ins work moved to the bottom of **Settings → Accounts**.
+- **View on IGDB**, **Wrong game?**, **Wrong item?** and the data credits moved to the bottom of the game page.
+- The finish panel says more clearly what its hours option does: it picks the same source in advance for every game and changes no saved hours.
+- **Check for updates** and the switch below it are spaced evenly.
+
+### Fixed
+- Covers that no longer exist or are too large were asked for again several times after every start. GameLobbies now waits a month before it tries them again.
+- In Arabic, half hours in **Time to beat** were shown in the wrong order.
+
+## [2.8.0] — 2027-01-01
+
+### Added
+- GameLobbies now also speaks **العربية**, **Español** and **Français**. Choose one in **Settings → Appearance → Language** or in the first-time setup; it changes at once. **Follow Windows** is the default, so on a Windows in one of these languages GameLobbies starts in it. They are marked **Beta** until a native speaker has read them.
+- In Arabic the whole app reads from right to left, including the arrow keys and moving cards. File paths and launch options keep their own order.
+- Dates and numbers follow the chosen language.
+
+### Known limits
+- Messages made by the background part of GameLobbies stay in English for now: most error messages, scan results and warnings, Windows dialogs and the tray menu.
+
+## [2.7.0] — 2027-01-01
+
+### Added
+- **Watch game folders for changes** in **Settings → Library folders**: a game you copy into a game folder is added once the copy is done, and a game you delete is removed a minute later. It is on by default and can be turned off with one switch.
+- Each game folder shows whether it is **Watching**, **Waiting for a copy to finish**, **Waiting until your game ends** or **Not watched**, with the reason.
+- A file that is still being copied or downloaded is never added, and nothing is marked missing when a drive is unplugged, a folder is moved or renamed, or Windows loses track of changes. Nothing is scanned while you play.
+- Folders on USB and other removable drives are not watched all the time, so Windows can still eject the drive. They are checked when GameLobbies starts and when the drive is connected. Network drives are not watched.
+
+## [2.6.1] — 2027-01-01
+
+### Added
+- **Your review** on the game page, under **Achievements**: write what you thought of a game. It saves as you type, can start from your notes with **Copy from my notes**, and is kept only on this PC and in library backups.
+
+### Fixed
+- Notes: text typed just before switching to another game can no longer be saved to that other game, a failed save is tried again when you leave the field or the page, and saves always finish in the order you typed.
+
+## [2.6.0] — 2027-01-01
+
+### Added
+- **Status** for each game: **Backlog** or **Playing** with one click, and **Completed**, **Shelved** or **Abandoned** by ticking **Finished**. It is on the game page and in the right-click menu (**Status…**), and the side menu lists each status that has games.
+- **Finish history**: every time you finish a game is kept with its date, hours, a note and a **100%** mark. You can edit and delete entries, and **Start a replay** begins a new round without losing the old one.
+- When you tick **Finished** you choose which hours count: as on the game page, GameLobbies, Steam, GOG, both stores together, or your own number. Hours played after the chosen session are left out.
+- **Statistics → Completion** shows the games you completed per year, and finished games appear in **Memories**.
+- A backlog game becomes **Playing** when you play it. Turn this off under **Settings → Playtime and stats**.
+- Statuses and the finish history are part of library backups, and linking games keeps both histories.
+
+## [2.5.0] — 2027-01-01
+
+### Added
+- **Colors and background** in **Settings → Appearance**: pick your own accent color (eight ready-made ones or any other) and a solid, gradient or wallpaper background. Your choices stay when you change the theme, and **Reset** goes back to the theme's own look. Colors that would be hard to read are adjusted, and the card says so.
+- A **wallpaper** is copied into GameLobbies' own folder and made smaller when it is larger than 4K. The original file is only read, and details stored in the picture, such as where a photo was taken, are not copied.
+
+### Changed
+- "OK" marks and high scores stay green when you choose another accent color.
+
+## [2.4.1] — 2027-01-01
+
+### Changed
+- The theme loader in **Settings → Appearance** is now called **LobbiesUI** instead of MyUI. Themes work as before.
 
 ## [2.4.0] — 2027-01-01
 

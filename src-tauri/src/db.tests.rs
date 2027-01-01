@@ -982,8 +982,12 @@ fn page_custom_round_trips_through_backups_and_old_backups_still_restore() {
         play_sessions: None,
         game_links: None,
         collections: None,
+        backlog: None,
+        reviews: None,
+        beat_times: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
         launchers: None,
     };
     let text = serde_json::to_string(&backup).unwrap();
@@ -1113,8 +1117,12 @@ fn old_emulator_tables_and_backups_still_work() {
         play_sessions: None,
         game_links: None,
         collections: None,
+        backlog: None,
+        reviews: None,
+        beat_times: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
         launchers: None,
     })
     .unwrap();

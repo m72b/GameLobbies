@@ -20,6 +20,8 @@ pub enum Op {
     Watch,
     Dialog,
     Clear,
+    Leave,
+    Fields,
     Structure,
 }
 
@@ -34,10 +36,49 @@ impl Op {
             Self::Watch => "watch",
             Self::Dialog => "dialog",
             Self::Clear => "clear",
+            Self::Leave => "leave",
+            Self::Fields => "fields",
             Self::Structure => "structure",
         }
     }
 }
+
+/// The only names a click may go to. `page.js` finds each by its own exact selectors.
+pub const TARGETS: [&str; 19] = [
+    "consentDecline",
+    "logButton",
+    "journalTab",
+    "jumpToday",
+    "monthPrev",
+    "day",
+    "startLabel",
+    "update",
+    "save",
+    "playing",
+    "statusSelector",
+    "playType",
+    "toggle",
+    "rating",
+    "platformToggle",
+    "platformOption",
+    "mastered",
+    "tracking",
+    "spoilers",
+];
+
+/// The fields `Op::Clear` and `Op::Leave` may type into, besides the day dialog's hours and minutes.
+pub const TYPED: [&str; 7] = [
+    "startedOn",
+    "finishedOn",
+    "playedHours",
+    "playedMinutes",
+    "finishedHours",
+    "finishedMinutes",
+    "review",
+];
+
+/// The fields answer can hold a review, so it may be larger than the others.
+pub const MAX_FIELDS_BYTES: usize = 256 * 1024;
 
 pub fn build(op: Op, arg: &serde_json::Value) -> String {
     let op = serde_json::to_string(op.name()).expect("a string encodes");
@@ -52,7 +93,11 @@ pub enum ScriptError {
 }
 
 pub fn parse<T: DeserializeOwned>(json: &str) -> Result<T, ScriptError> {
-    if json.len() > MAX_RESULT_BYTES {
+    parse_sized(json, MAX_RESULT_BYTES)
+}
+
+fn parse_sized<T: DeserializeOwned>(json: &str, max: usize) -> Result<T, ScriptError> {
+    if json.len() > max {
         return Err(ScriptError::Invalid("too large"));
     }
     let value: serde_json::Value =
@@ -157,6 +202,7 @@ pub fn rect_reason(json: &str) -> Result<Option<String>, ScriptError> {
     }
     let why = match r.why.as_deref() {
         Some("missing") => "missing",
+        Some("forbidden") => "a control GameLobbies never clicks",
         Some("hidden") => "hidden",
         Some("outside") => "outside the window",
         Some("covered") => "covered",
@@ -454,6 +500,175 @@ pub fn structure(json: &str) -> Result<Vec<String>, ScriptError> {
         lines.push(line);
     }
     Ok(lines)
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct FieldRead<T> {
+    pub value: T,
+    pub locked: bool,
+    /// The page's text was longer than it reads, so alue is only its start.
+    #[serde(default)]
+    pub cut: bool,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct BoxRead {
+    pub on: bool,
+    pub locked: bool,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct LogsRead {
+    pub count: u32,
+    pub ids: Vec<String>,
+    pub current: String,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct StatusParts {
+    pub played: bool,
+    pub playing: bool,
+    pub backlog: bool,
+    pub wishlist: bool,
+    pub word: String,
+    /// The hidden `#status` field, which should follow the label's word.
+    #[serde(default)]
+    pub input: String,
+    pub selector: bool,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformRead {
+    pub options: Vec<u32>,
+    pub selected: Vec<u32>,
+    pub other: bool,
+    pub multiple: bool,
+    pub locked: bool,
+    pub menu: bool,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TrackingRead {
+    pub open: bool,
+}
+
+/// The log editor's fields as the page shows them. A field that is `None` has no single usable
+/// control on the page.
+#[derive(Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PageFields {
+    pub open: bool,
+    pub main: bool,
+    #[serde(default)]
+    pub logs: Option<LogsRead>,
+    #[serde(default)]
+    pub status: Option<StatusParts>,
+    #[serde(default)]
+    pub status_menu: bool,
+    /// The start date picker's own description of its format (`data-date-format` or placeholder).
+    #[serde(default)]
+    pub date_hint: String,
+    #[serde(default)]
+    pub rating: Option<FieldRead<u8>>,
+    #[serde(default)]
+    pub started_on: Option<FieldRead<String>>,
+    #[serde(default)]
+    pub finished_on: Option<FieldRead<String>>,
+    #[serde(default)]
+    pub platform: Option<PlatformRead>,
+    #[serde(default)]
+    pub mastered: Option<BoxRead>,
+    #[serde(default)]
+    pub tracking: Option<TrackingRead>,
+    #[serde(default)]
+    pub played_hours: Option<FieldRead<String>>,
+    #[serde(default)]
+    pub played_minutes: Option<FieldRead<String>>,
+    #[serde(default)]
+    pub finished_hours: Option<FieldRead<String>>,
+    #[serde(default)]
+    pub finished_minutes: Option<FieldRead<String>>,
+    #[serde(default)]
+    pub sync_sessions: Option<BoxRead>,
+    #[serde(default)]
+    pub review: Option<FieldRead<String>>,
+    #[serde(default)]
+    pub spoilers: Option<BoxRead>,
+}
+
+fn digits(raw: &str, max: usize) -> bool {
+    raw.len() <= max && raw.bytes().all(|c| c.is_ascii_digit())
+}
+
+pub fn fields(json: &str) -> Result<PageFields, ScriptError> {
+    let mut f: PageFields = parse_sized(json, MAX_FIELDS_BYTES)?;
+    if !f.open || !f.main {
+        return Ok(PageFields {
+            open: f.open,
+            ..Default::default()
+        });
+    }
+    if let Some(logs) = &f.logs {
+        if logs.ids.len() > 20
+            || logs.count > 500
+            || !logs.ids.iter().all(|id| digits(id, 12))
+            || !digits(&logs.current, 12)
+        {
+            return Err(ScriptError::Invalid("not a list of logs"));
+        }
+    }
+    if let Some(s) = &f.status {
+        if !s.word.is_empty() && plan::Status::of_word(&s.word).is_none() {
+            return Err(ScriptError::Invalid("not a status word"));
+        }
+        short(&s.input, 21 * 4)?;
+    }
+    if f.rating.as_ref().is_some_and(|r| r.value > 10) {
+        return Err(ScriptError::Invalid("not a rating"));
+    }
+    short(&f.date_hint, 21 * 4)?;
+    for date in [&f.started_on, &f.finished_on].into_iter().flatten() {
+        short(&date.value, 41 * 4)?;
+    }
+    for time in [
+        &f.played_hours,
+        &f.played_minutes,
+        &f.finished_hours,
+        &f.finished_minutes,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        short(&time.value, 11 * 4)?;
+    }
+    if let Some(p) = &f.platform {
+        if p.options.len() > 400
+            || p.selected.len() > 5
+            || p.options
+                .iter()
+                .chain(&p.selected)
+                .any(|id| *id == 0 || *id > 9_999_999)
+        {
+            return Err(ScriptError::Invalid("not a list of platforms"));
+        }
+    }
+    if let Some(review) = &mut f.review {
+        if review.value.chars().count() > crate::reviews::MAX_REVIEW_CHARS {
+            return Err(ScriptError::Invalid("a text is too long"));
+        }
+        review.value = review
+            .value
+            .chars()
+            .filter(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+            .collect();
+    }
+    Ok(f)
 }
 
 fn yes(value: bool) -> &'static str {

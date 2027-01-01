@@ -608,7 +608,7 @@ pub async fn screenshots_add(
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("Images", EXTENSIONS)
+        .add_filter(crate::messages::word("Images"), EXTENSIONS)
         .pick_files(move |paths| {
             let _ = tx.send(paths);
         });

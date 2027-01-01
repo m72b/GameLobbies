@@ -342,14 +342,17 @@ fn uninstall_info(game: &Game) -> Option<UninstallInfo> {
 pub fn handoff_prompt(title: &str, h: &Handoff) -> String {
     let title = crate::validation::display_text(title, 80);
     let what = match h.kind {
-        "uninstall" => format!("Open {}'s uninstall dialog for {title}?", h.launcher),
-        "library" => format!(
-            "Open {} so you can uninstall {title} from its library?",
-            h.launcher
+        "uninstall" => crate::messages::tr(
+            "Open {1}'s uninstall dialog for {2}?",
+            &[h.launcher, &title],
         ),
-        _ => format!("Open {} so you can uninstall {title}?", h.launcher),
+        "library" => crate::messages::tr(
+            "Open {1} so you can uninstall {2} from its library?",
+            &[h.launcher, &title],
+        ),
+        _ => crate::messages::tr("Open {1} so you can uninstall {2}?", &[h.launcher, &title]),
     };
-    format!("{what} GameLobbies does not delete anything itself.")
+    crate::messages::tr("{1} GameLobbies does not delete anything itself.", &[&what])
 }
 
 #[tauri::command]

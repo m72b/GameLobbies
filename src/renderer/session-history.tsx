@@ -9,6 +9,8 @@ import { backloggdSearchUrl, durationSeconds, editProblem, formatRange, fromLoca
 import type { RunningGame, Screenshot } from '../shared/types'
 import { addedTooltip, mergeActivity } from '../shared/store-time'
 import { SteamAddedText, SteamTag } from './steam-added'
+import { t } from '../shared/i18n'
+import { T } from './language'
 
 const PAGE_SIZE = 50
 const errorText = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback
@@ -34,7 +36,7 @@ export function SessionHistory({ gameId, title, running, onClose }: { gameId?: s
       setNext(page.next)
       if (!cursor) setStoreEntries(page.storeEntries ?? [])
     } catch (e) {
-      setError(errorText(e, 'Could not load the play history.'))
+      setError(errorText(e, t('stats.historyLoadFailed')))
     } finally {
       setLoading(false)
     }
@@ -48,37 +50,37 @@ export function SessionHistory({ gameId, title, running, onClose }: { gameId?: s
 
   const replace = (entry: SessionEntry) => setSessions(current => current.map(item => item.id === entry.id ? entry : item).sort((a, b) => b.startedAt - a.startedAt || b.id - a.id))
   const remove = async (session: SessionEntry) => {
-    const what = (gameId ? '' : session.gameTitle + ', ') + formatDate(session.startedAt) + ' ' + formatTime(session.startedAt) + ' (' + formatSession(session.seconds) + ')'
-    if (!window.confirm('Delete this play session?\n\n' + what + '\n\nIts time is taken off the game\'s playtime. This can\'t be undone.')) return
+    const what = (gameId ? '' : session.gameTitle + ', ') + t('stats.sessionWhen', { date: formatDate(session.startedAt), time: formatTime(session.startedAt), duration: formatSession(session.seconds) })
+    if (!window.confirm(t('stats.deleteSessionConfirm', { what }))) return
     try {
       await sessionsApi.remove(session.id)
       setSessions(current => current.filter(item => item.id !== session.id))
       if (open?.id === session.id) setOpen(null)
     } catch (e) {
-      setError(errorText(e, 'Could not delete the session.'))
+      setError(errorText(e, t('stats.deleteFailed')))
     }
   }
   const toggle = (id: number, mode: Mode) => setOpen(current => current?.id === id && current.mode === mode ? null : { id, mode })
 
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="modal sh-modal" role="dialog" aria-label="Play history">
+    <div className="modal sh-modal" role="dialog" aria-label={t('stats.playHistory')}>
       <div className="modal-head">
-        <h2><History size={16} /> Play history{title ? ' · ' + title : ' · all games'}</h2>
+        <h2><History size={16} /> {t('stats.playHistory')}{title ? ' · ' + title : ' · ' + t('stats.allGamesLower')}</h2>
         <div className="sh-head-actions">
-          <button type="button" title="Reload" aria-label="Reload" onClick={() => void load(null)} disabled={loading}><RefreshCw size={16} className={loading ? 'spin' : ''} /></button>
-          <button type="button" aria-label="Close" onClick={onClose}><X size={16} /></button>
+          <button type="button" title={t('stats.reload')} aria-label={t('stats.reload')} onClick={() => void load(null)} disabled={loading}><RefreshCw size={16} className={loading ? 'spin' : ''} /></button>
+          <button type="button" aria-label={t('common.close')} onClick={onClose}><X size={16} /></button>
         </div>
       </div>
       <details className="sh-about">
-        <summary>About play history</summary>
-        <p>Sessions are recorded while GameLobbies is running: a game launched from GameLobbies, or (with detection on) one whose process is seen with a game window. Sessions that start and end while GameLobbies is closed aren't recorded. Games without a visible window or whose process isn't recognized can't be detected.</p>
-        <p>If GameLobbies closes unexpectedly (a crash or the PC shutting down), the session is ended at the last time the game was seen running and marked <b>Interrupted</b>. Corrected sessions are marked <b>Edited</b>; editing or deleting a session changes the game's playtime by the same amount.</p>
-        <p>An <b>Added from Steam</b> (or <b>Added from GOG</b>) entry is not a session: it is the part of the store's playtime for the game that GameLobbies did not track (the store's total minus what GameLobbies recorded), dated at the last sync. It can't be edited, deleted or shared, and it isn't counted as a session.</p>
-        <p>History, notes and screenshot links are stored only on this PC, in the library database in GameLobbies's app data folder, and are included in library backups (Export library). Nothing is sent anywhere unless you copy, save or open a link.</p>
+        <summary>{t('stats.aboutHistory')}</summary>
+        <p>{t('stats.about1')}</p>
+        <p><T id="stats.about2" tags={{ b: text => <b>{text}</b> }} /></p>
+        <p><T id="stats.about3" tags={{ b: text => <b>{text}</b> }} /></p>
+        <p>{t('stats.about4')}</p>
       </details>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="sh-list">
-        {!loading && sessions.length === 0 && storeEntries.length === 0 && !error && <div className="empty-inline">No play sessions recorded yet</div>}
+        {!loading && sessions.length === 0 && storeEntries.length === 0 && !error && <div className="empty-inline">{t('stats.noSessionsYet')}</div>}
         {mergeActivity(sessions, storeEntries).map(row => {
           if (row.kind === 'steam') return <div key={'steam-' + row.entry.gameId} className="sh-row sh-steam-row" title={addedTooltip(row.entry)}>
             <div className="sh-main">
@@ -101,16 +103,16 @@ export function SessionHistory({ gameId, title, running, onClose }: { gameId?: s
               </div>
               <div className="sh-tags">
                 <span className="gp-tag">{sourceLabel(session.source)}</span>
-                {live && <span className="gp-tag sh-running">{isRunning ? 'Running' : 'In progress'}</span>}
-                {session.interrupted && <span className="gp-tag sh-warn" title="GameLobbies closed unexpectedly; the end is the last time the game was seen running.">Interrupted</span>}
-                {session.edited && <span className="gp-tag" title="Start or end corrected by hand">Edited</span>}
+                {live && <span className="gp-tag sh-running">{isRunning ? t('game.running') : t('stats.inProgress')}</span>}
+                {session.interrupted && <span className="gp-tag sh-warn" title={t('stats.interruptedTitle')}>{t('game.interrupted')}</span>}
+                {session.edited && <span className="gp-tag" title={t('stats.editedTitle')}>{t('game.edited')}</span>}
               </div>
               <span className="gp-dur">{isRunning ? <><span className="gp-live-dot" /> {formatClock(elapsedSeconds(session.startedAt, now))}</> : formatSession(session.seconds)}</span>
               <div className="sh-actions">
-                <button type="button" title={live ? 'Running sessions can be edited after they end' : 'Correct start and end'} aria-label="Edit times" disabled={live} aria-pressed={mode === 'edit'} onClick={() => toggle(session.id, 'edit')}><Pencil size={16} /></button>
-                <button type="button" title="Note and screenshots" aria-label="Journal" aria-pressed={mode === 'journal'} onClick={() => toggle(session.id, 'journal')}><BookOpen size={16} /></button>
-                <button type="button" title="Share session" aria-label="Share session" aria-pressed={mode === 'share'} onClick={() => toggle(session.id, 'share')}><Share2 size={16} /></button>
-                <button type="button" className="danger" title={live ? 'Running sessions can be deleted after they end' : 'Delete session'} aria-label="Delete session" disabled={live} onClick={() => void remove(session)}><Trash2 size={16} /></button>
+                <button type="button" title={live ? t('stats.editAfterEnd') : t('stats.correctTimes')} aria-label={t('stats.editTimes')} disabled={live} aria-pressed={mode === 'edit'} onClick={() => toggle(session.id, 'edit')}><Pencil size={16} /></button>
+                <button type="button" title={t('stats.noteAndShots')} aria-label={t('stats.journal')} aria-pressed={mode === 'journal'} onClick={() => toggle(session.id, 'journal')}><BookOpen size={16} /></button>
+                <button type="button" title={t('stats.shareSession')} aria-label={t('stats.shareSession')} aria-pressed={mode === 'share'} onClick={() => toggle(session.id, 'share')}><Share2 size={16} /></button>
+                <button type="button" className="danger" title={live ? t('stats.deleteAfterEnd') : t('stats.deleteSession')} aria-label={t('stats.deleteSession')} disabled={live} onClick={() => void remove(session)}><Trash2 size={16} /></button>
               </div>
             </div>
             {(session.note || session.screenshots.length > 0) && mode !== 'journal' && <div className="sh-journal-view">
@@ -124,8 +126,8 @@ export function SessionHistory({ gameId, title, running, onClose }: { gameId?: s
         })}
       </div>
       <div className="modal-actions">
-        {next && <button type="button" className="secondary-button" disabled={loading} onClick={() => void load(next)}>{loading ? 'Loading…' : 'Load more'}</button>}
-        <button type="button" className="secondary-button" onClick={onClose}>Close</button>
+        {next && <button type="button" className="secondary-button" disabled={loading} onClick={() => void load(next)}>{loading ? t('common.loading') : t('game.loadMore')}</button>}
+        <button type="button" className="secondary-button" onClick={onClose}>{t('common.close')}</button>
       </div>
     </div>
   </div>
@@ -144,19 +146,19 @@ function EditTimes({ session, onSaved, onCancel }: { session: SessionEntry; onSa
   const save = async () => {
     if (problem || startMs === null || endMs === null) return setError(problem ?? '')
     setBusy(true); setError('')
-    try { onSaved(await sessionsApi.update(session.id, startMs, endMs)) } catch (e) { setError(errorText(e, 'Could not save the session.')) } finally { setBusy(false) }
+    try { onSaved(await sessionsApi.update(session.id, startMs, endMs)) } catch (e) { setError(errorText(e, t('stats.saveSessionFailed'))) } finally { setBusy(false) }
   }
   return <form className="sh-panel" onSubmit={event => { event.preventDefault(); void save() }}>
     <div className="sh-fields">
-      <label>Start<input type="datetime-local" value={start} max={toLocalInput(Date.now())} onChange={event => setStart(event.target.value)} /></label>
-      <label>End<input type="datetime-local" value={end} max={toLocalInput(Date.now())} onChange={event => setEnd(event.target.value)} /></label>
-      <div className="sh-new-dur"><span>Duration</span><b>{startMs !== null && endMs !== null && endMs > startMs ? formatSession(durationSeconds(startMs, endMs)) : '–'}</b></div>
+      <label>{t('stats.start')}<input type="datetime-local" value={start} max={toLocalInput(Date.now())} onChange={event => setStart(event.target.value)} /></label>
+      <label>{t('stats.end')}<input type="datetime-local" value={end} max={toLocalInput(Date.now())} onChange={event => setEnd(event.target.value)} /></label>
+      <div className="sh-new-dur"><span>{t('stats.duration')}</span><b>{startMs !== null && endMs !== null && endMs > startMs ? formatSession(durationSeconds(startMs, endMs)) : '–'}</b></div>
     </div>
-    <p className="sh-hint">The duration becomes the time between start and end, and the game's playtime changes by the difference. Times can't overlap another session of this game or be in the future.</p>
+    <p className="sh-hint">{t('stats.editHint')}</p>
     {(error || (problem && (start !== originalStart || end !== originalEnd))) && <div className="form-error" role="alert">{error || problem}</div>}
     <div className="sh-panel-actions">
-      <button type="button" className="secondary-button" onClick={onCancel}>Cancel</button>
-      <button className="primary-button" disabled={busy || !!problem || (start === originalStart && end === originalEnd)}>Save times</button>
+      <button type="button" className="secondary-button" onClick={onCancel}>{t('common.cancel')}</button>
+      <button className="primary-button" disabled={busy || !!problem || (start === originalStart && end === originalEnd)}>{t('stats.saveTimes')}</button>
     </div>
   </form>
 }
@@ -176,23 +178,23 @@ function Journal({ session, onSaved, onCancel }: { session: SessionEntry; onSave
   const pick = (id: string) => setChosen(current => current.includes(id) ? current.filter(item => item !== id) : current.length >= MAX_SESSION_SCREENSHOTS ? current : [...current, id])
   const save = async () => {
     setBusy(true); setError('')
-    try { onSaved(await sessionsApi.setJournal(session.id, note, chosen)) } catch (e) { setError(errorText(e, 'Could not save the note.')) } finally { setBusy(false) }
+    try { onSaved(await sessionsApi.setJournal(session.id, note, chosen)) } catch (e) { setError(errorText(e, t('stats.saveNoteFailed'))) } finally { setBusy(false) }
   }
   return <form className="sh-panel" onSubmit={event => { event.preventDefault(); void save() }}>
-    <label className="sh-note">Note
-      <textarea value={note} rows={4} placeholder="What happened this session?" onChange={event => setNote(event.target.value)} />
+    <label className="sh-note">{t('game.note')}
+      <textarea value={note} rows={4} placeholder={t('stats.sessionNotePlaceholder')} onChange={event => setNote(event.target.value)} />
       <small className={length > MAX_NOTE_CHARS ? 'sh-over' : ''}>{length} / {MAX_NOTE_CHARS}</small>
     </label>
-    <div className="detail-label">Screenshots ({chosen.length}/{MAX_SESSION_SCREENSHOTS})</div>
-    {shots === null ? <div className="muted-text">Loading screenshots…</div>
-      : shots.length === 0 ? <div className="muted-text">This game has no screenshots yet. Add them on the game page, then attach them here.</div>
-        : <div className="sh-shot-picker">{shots.map(shot => <button type="button" key={shot.id} className={'sh-shot' + (chosen.includes(shot.id) ? ' chosen' : '')} aria-pressed={chosen.includes(shot.id)} title={shot.missing ? 'File missing' : undefined} onClick={() => pick(shot.id)}>
+    <div className="detail-label">{t('stats.screenshotsCount', { chosen: String(chosen.length), max: String(MAX_SESSION_SCREENSHOTS) })}</div>
+    {shots === null ? <div className="muted-text">{t('stats.loadingShots')}</div>
+      : shots.length === 0 ? <div className="muted-text">{t('stats.noShotsYet')}</div>
+        : <div className="sh-shot-picker">{shots.map(shot => <button type="button" key={shot.id} className={'sh-shot' + (chosen.includes(shot.id) ? ' chosen' : '')} aria-pressed={chosen.includes(shot.id)} title={shot.missing ? t('stats.fileMissing') : undefined} onClick={() => pick(shot.id)}>
           {!shot.missing && <img src={coverUrl(shot.src)} alt="" loading="lazy" />}
         </button>)}</div>}
     {error && <div className="form-error" role="alert">{error}</div>}
     <div className="sh-panel-actions">
-      <button type="button" className="secondary-button" onClick={onCancel}>Cancel</button>
-      <button className="primary-button" disabled={busy || length > MAX_NOTE_CHARS}>Save journal</button>
+      <button type="button" className="secondary-button" onClick={onCancel}>{t('common.cancel')}</button>
+      <button className="primary-button" disabled={busy || length > MAX_NOTE_CHARS}>{t('stats.saveJournal')}</button>
     </div>
   </form>
 }
@@ -205,29 +207,29 @@ function Share({ session }: { session: SessionEntry }) {
   useEffect(() => {
     let live = true
     setText('')
-    sessionsApi.shareText(session.id, offset, format).then(value => { if (live) setText(value) }).catch(e => { if (live) setStatus(errorText(e, 'Could not build the summary.')) })
+    sessionsApi.shareText(session.id, offset, format).then(value => { if (live) setText(value) }).catch(e => { if (live) setStatus(errorText(e, t('stats.summaryFailed'))) })
     return () => { live = false }
   }, [session.id, session.note, session.startedAt, session.endedAt, offset, format])
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setStatus('Copied to the clipboard.') } catch { setStatus('Could not copy. Select the text and copy it instead.') }
+    try { await navigator.clipboard.writeText(text); setStatus(t('stats.copiedClipboard')) } catch { setStatus(t('stats.copyFailed')) }
   }
   const save = async () => {
     try {
       const path = await sessionsApi.export(session.id, offset, format)
-      setStatus(path ? 'Saved to ' + path : '')
-    } catch (e) { setStatus(errorText(e, 'Could not save the file.')) }
+      setStatus(path ? t('stats.savedTo', { path }) : '')
+    } catch (e) { setStatus(errorText(e, t('stats.saveFileFailed'))) }
   }
   return <div className="sh-panel">
     <div className="sh-share-head">
-      <div className="segmented" role="group" aria-label="Summary format">
-        <button type="button" className={format === 'txt' ? 'active' : ''} aria-pressed={format === 'txt'} onClick={() => setFormat('txt')}>Text</button>
-        <button type="button" className={format === 'md' ? 'active' : ''} aria-pressed={format === 'md'} onClick={() => setFormat('md')}>Markdown</button>
+      <div className="segmented" role="group" aria-label={t('stats.summaryFormat')}>
+        <button type="button" className={format === 'txt' ? 'active' : ''} aria-pressed={format === 'txt'} onClick={() => setFormat('txt')}>{t('stats.formatText')}</button>
+        <button type="button" className={format === 'md' ? 'active' : ''} aria-pressed={format === 'md'} onClick={() => setFormat('md')}>{t('stats.formatMarkdown')}</button>
       </div>
-      <button type="button" className="secondary-button" disabled={!text} onClick={() => void copy()}><Copy size={16} /> Copy</button>
-      <button type="button" className="secondary-button" disabled={!text} onClick={() => void save()}><Download size={16} /> Save as .{format}…</button>
-      <a className="external-link sh-link" href={backloggdSearchUrl(session.gameTitle)} title="Opens a Backloggd search for this game in your browser">Open on Backloggd <ExternalLink size={16} /></a>
+      <button type="button" className="secondary-button" disabled={!text} onClick={() => void copy()}><Copy size={16} /> {t('game.copy')}</button>
+      <button type="button" className="secondary-button" disabled={!text} onClick={() => void save()}><Download size={16} /> {t('stats.saveAs', { format })}</button>
+      <a className="external-link sh-link" href={backloggdSearchUrl(session.gameTitle)} title={t('stats.backloggdTitle')}>{t('stats.openBackloggd')} <ExternalLink size={16} /></a>
     </div>
-    <textarea className="sh-preview" readOnly value={text} rows={Math.min(14, Math.max(6, text.split('\n').length + 1))} aria-label="Summary preview" />
+    <textarea className="sh-preview" readOnly value={text} rows={Math.min(14, Math.max(6, text.split('\n').length + 1))} aria-label={t('stats.summaryPreview')} />
     {status && <div className="sh-hint" role="status">{status}</div>}
   </div>
 }

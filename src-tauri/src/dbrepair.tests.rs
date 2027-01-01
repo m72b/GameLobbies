@@ -242,6 +242,31 @@ fn repair_merges_screenshot_rows_from_a_known_good_backup() {
 }
 
 #[test]
+fn a_finish_entry_survives_the_loss_of_its_session() {
+    let dir = TempDir::new();
+    let file = library(&dir.0);
+    {
+        let conn = rusqlite::Connection::open(&file).unwrap();
+        conn.pragma_update(None, "foreign_keys", "OFF").unwrap();
+        conn.execute(
+            "INSERT INTO game_completions(gameId,outcome,date,sessionId,createdAt) VALUES('custom:1','completed','2026-11-03',77,5)",
+            [],
+        )
+        .unwrap();
+    }
+    let dest = dir.0.join("repaired.sqlite");
+    let report = repair_library(&file, &dest, &RepairOptions::default()).unwrap();
+    assert!(report.healthy());
+    let conn = rusqlite::Connection::open(&dest).unwrap();
+    let kept: (String, Option<i64>) = conn
+        .query_row("SELECT date,sessionId FROM game_completions", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(kept, ("2026-11-03".into(), None));
+}
+
+#[test]
 fn caches_can_be_dropped() {
     let dir = TempDir::new();
     let file = library(&dir.0);

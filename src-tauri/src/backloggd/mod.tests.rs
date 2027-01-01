@@ -1,5 +1,6 @@
 use super::job::{self, DriveError, Host, JobInput, Outcome};
 use super::plan::*;
+use super::plan::{verdict, visit_ends, Verdict};
 use super::script::{self, Op, Point};
 use super::store;
 use super::*;
@@ -103,8 +104,9 @@ fn owed_minutes_carry_remainders_exactly() {
 
 #[test]
 fn pauses_and_states_are_bounded() {
-    assert_eq!(job_gap_ms(0), 30_000);
-    assert_eq!(job_gap_ms(50), 30 * 60_000);
+    assert_eq!(job_gap_ms(0), 3 * 60_000);
+    assert_eq!(job_gap_ms(1), 6 * 60_000);
+    assert_eq!(job_gap_ms(50), 6 * H);
     assert_eq!(entry_backoff_ms(1), 5 * 60_000);
     assert!(entry_backoff_ms(100) <= 24 * H);
     assert!(settled(false, Some(JULY_1 - SETTLE_MS), JULY_1));
@@ -596,18 +598,272 @@ fn the_window_is_built_locked_down() {
     assert!(include_str!("mod.rs").contains("now - watch_started > NEEDS_YOU_HIDDEN_MS"));
 }
 
-const NAMES: [&str; 10] = [
-    "consentDecline",
-    "logButton",
-    "journalTab",
-    "jumpToday",
-    "monthPrev",
-    "day",
-    "startLabel",
-    "update",
-    "save",
-    "playing",
-];
+const NAMES: [&str; 19] = script::TARGETS;
+
+/// A log on the simulated site, as Backloggd's full log editor shows it. `None` is a control the
+/// page doesn't have.
+#[derive(Clone, Debug, Default)]
+struct Form {
+    logs: Vec<String>,
+    played: bool,
+    kind: &'static str,
+    playing: bool,
+    backlog: bool,
+    wishlist: bool,
+    no_selector: bool,
+    rating: Option<u8>,
+    started: Option<String>,
+    finished: Option<String>,
+    /// How the datepickers show a day after the field is left; `None` keeps what was typed.
+    shows: Option<fields::DateFormat>,
+    options: Vec<u32>,
+    selected: Vec<u32>,
+    mastered: bool,
+    tracking_open: bool,
+    played_h: String,
+    played_m: String,
+    fin_h: String,
+    fin_m: String,
+    sync: bool,
+    review: String,
+    spoilers: bool,
+    /// Fields (by key) shown as locked, and fields that ignore what is typed or clicked.
+    locked: Vec<&'static str>,
+    refuse: Vec<&'static str>,
+    menu: bool,
+    /// Looks before the status window opens after its button is clicked; `None` never opens it.
+    menu_delay: Option<u32>,
+    menu_pending: Option<u32>,
+    platform_menu: bool,
+    /// Backloggd fills in the finished day by itself when a finished status is chosen.
+    auto_finished: bool,
+    /// A field (by key) that Save drops.
+    partial: Option<&'static str>,
+    focused: Option<&'static str>,
+    /// Choosing a finished status switches Playing off by itself.
+    finish_clears_playing: bool,
+    /// What the start date picker says about its format.
+    hint: &'static str,
+    /// The hidden status field shows another word than the label.
+    status_input: Option<&'static str>,
+}
+
+/// The field (by key) a control or typed field belongs to.
+fn control_key(name: &str) -> &'static str {
+    match name {
+        "statusSelector" | "playType" | "toggle" => "status",
+        "platformToggle" | "platformOption" => "platform",
+        "rating" => "rating",
+        "mastered" => "mastered",
+        "spoilers" => "spoilers",
+        "tracking" => "",
+        other => typed_key(other),
+    }
+}
+
+impl Form {
+    /// Copies one field (by key) from the editor to the log Backloggd keeps.
+    fn keep(&mut self, from: &Form, key: &str) {
+        match key {
+            "status" => {
+                (
+                    self.played,
+                    self.kind,
+                    self.playing,
+                    self.backlog,
+                    self.wishlist,
+                ) = (
+                    from.played,
+                    from.kind,
+                    from.playing,
+                    from.backlog,
+                    from.wishlist,
+                )
+            }
+            "rating" => self.rating = from.rating,
+            "mastered" => self.mastered = from.mastered,
+            "spoilers" => self.spoilers = from.spoilers,
+            "platform" => self.selected = from.selected.clone(),
+            "startedOn" => self.started = from.started.clone(),
+            "finishedOn" => self.finished = from.finished.clone(),
+            "timePlayed" => {
+                (self.played_h, self.played_m) = (from.played_h.clone(), from.played_m.clone())
+            }
+            "timeToFinish" => (self.fin_h, self.fin_m) = (from.fin_h.clone(), from.fin_m.clone()),
+            "review" => self.review = from.review.clone(),
+            _ => {}
+        }
+    }
+}
+
+fn form() -> Form {
+    Form {
+        logs: vec!["77".into()],
+        playing: true,
+        rating: Some(0),
+        started: Some("Jul 3, 2026".into()),
+        finished: Some(String::new()),
+        shows: Some(fields::DateFormat::MonthDayYear),
+        options: vec![6, 48, 167],
+        menu_delay: Some(1),
+        ..Default::default()
+    }
+}
+
+fn typed_key(field: &str) -> &'static str {
+    match field {
+        "startedOn" => "startedOn",
+        "finishedOn" => "finishedOn",
+        "playedHours" | "playedMinutes" => "timePlayed",
+        "finishedHours" | "finishedMinutes" => "timeToFinish",
+        "review" => "review",
+        _ => "",
+    }
+}
+
+impl Form {
+    fn text(&mut self, field: &str) -> Option<&mut String> {
+        match field {
+            "startedOn" => self.started.as_mut(),
+            "finishedOn" => self.finished.as_mut(),
+            "playedHours" => Some(&mut self.played_h),
+            "playedMinutes" => Some(&mut self.played_m),
+            "finishedHours" => Some(&mut self.fin_h),
+            "finishedMinutes" => Some(&mut self.fin_m),
+            "review" => Some(&mut self.review),
+            _ => None,
+        }
+    }
+
+    fn locks(&self, key: &str) -> bool {
+        self.locked.contains(&key)
+    }
+
+    fn refuses(&self, key: &str) -> bool {
+        self.refuse.contains(&key)
+    }
+
+    fn answer(&mut self) -> Value {
+        if let Some(n) = self.menu_pending {
+            if n == 0 {
+                self.menu = true;
+                self.menu_pending = None;
+            } else {
+                self.menu_pending = Some(n - 1);
+            }
+        }
+        let text = |v: &Option<String>, key: &str| {
+            v.as_ref()
+                .map(|v| json!({ "value": v, "locked": self.locks(key) }))
+        };
+        let plain = |v: &str, key: &str| json!({ "value": v, "locked": self.locks(key) });
+        json!({
+            "open": true, "main": true,
+            "logs": { "count": self.logs.len(), "ids": self.logs, "current": self.logs.first().cloned().unwrap_or_default() },
+            "status": {
+                "played": self.played, "playing": self.playing, "backlog": self.backlog,
+                "wishlist": self.wishlist, "word": if self.played { self.kind } else { "played" },
+                "input": self.status_input.unwrap_or(if self.played { self.kind } else if self.playing { "playing" } else { "" }),
+                "selector": !self.no_selector
+            },
+            "dateHint": self.hint,
+            "statusMenu": self.menu,
+            "rating": self.rating.map(|v| json!({ "value": v, "locked": self.locks("rating") })),
+            "startedOn": text(&self.started, "startedOn"),
+            "finishedOn": text(&self.finished, "finishedOn"),
+            "platform": {
+                "options": self.options, "selected": self.selected, "other": false,
+                "multiple": true, "locked": self.locks("platform"), "menu": self.platform_menu
+            },
+            "mastered": { "on": self.mastered, "locked": self.locks("mastered") },
+            "tracking": { "open": self.tracking_open },
+            "playedHours": plain(&self.played_h, "timePlayed"),
+            "playedMinutes": plain(&self.played_m, "timePlayed"),
+            "finishedHours": plain(&self.fin_h, "timeToFinish"),
+            "finishedMinutes": plain(&self.fin_m, "timeToFinish"),
+            "syncSessions": { "on": self.sync, "locked": false },
+            "review": plain(&self.review, "review"),
+            "spoilers": { "on": self.spoilers, "locked": self.locks("review") }
+        })
+    }
+
+    fn present(&self, name: &str, arg: &Value) -> bool {
+        match name {
+            "statusSelector" => !self.no_selector,
+            "playType" => self.menu,
+            "toggle" => true,
+            "rating" => self.rating.is_some() && arg["n"].as_u64().is_some_and(|n| n <= 10),
+            "platformToggle" => true,
+            "platformOption" => {
+                self.platform_menu
+                    && arg["id"]
+                        .as_u64()
+                        .is_some_and(|id| self.options.contains(&(id as u32)))
+            }
+            "mastered" | "tracking" | "spoilers" => true,
+            _ => false,
+        }
+    }
+
+    fn click(&mut self, name: &str, arg: &Value, today: &str) {
+        let key = match name {
+            "statusSelector" | "playType" | "toggle" => "status",
+            "platformToggle" | "platformOption" => "platform",
+            "spoilers" => "review",
+            other => other,
+        };
+        if self.refuses(key) && name != "platformToggle" && name != "statusSelector" {
+            return;
+        }
+        match name {
+            "statusSelector" => self.menu_pending = self.menu_delay,
+            "playType" => {
+                let word = arg["word"].as_str().unwrap();
+                self.kind = Status::WORDS.iter().find(|(w, _)| *w == word).unwrap().0;
+                self.played = true;
+                self.menu = false;
+                if self.finish_clears_playing && word != "played" {
+                    self.playing = false;
+                }
+                if self.auto_finished && self.finished.as_deref() == Some("") {
+                    self.finished = self.shows.and_then(|f| f.write(today));
+                }
+            }
+            "toggle" => match arg["word"].as_str().unwrap() {
+                "playing" => self.playing = !self.playing,
+                "backlog" => self.backlog = !self.backlog,
+                _ => self.wishlist = !self.wishlist,
+            },
+            "rating" => self.rating = Some(arg["n"].as_u64().unwrap() as u8),
+            "platformToggle" => self.platform_menu = !self.platform_menu,
+            "platformOption" => {
+                let id = arg["id"].as_u64().unwrap() as u32;
+                if self.selected.contains(&id) {
+                    self.selected.retain(|p| *p != id);
+                } else if self.selected.is_empty() {
+                    self.selected.push(id);
+                }
+            }
+            "mastered" => self.mastered = !self.mastered,
+            "tracking" => self.tracking_open = true,
+            "spoilers" => self.spoilers = !self.spoilers,
+            _ => unreachable!(),
+        }
+    }
+
+    fn leave(&mut self, field: &str) {
+        self.focused = None;
+        let shows = self.shows;
+        if let (Some(format), Some(text)) = (shows, self.text(field)) {
+            if field == "startedOn" || field == "finishedOn" {
+                *text = match format.parse(text).or_else(|| fields::ISO.parse(text)) {
+                    Some(day) => format.write(&day).unwrap(),
+                    None => String::new(),
+                };
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 enum SaveMode {
@@ -618,6 +874,7 @@ enum SaveMode {
 }
 
 type Profile = BTreeMap<(String, String, String), i64>;
+type Change = fn(&mut Form);
 
 #[derive(Default)]
 struct Site {
@@ -667,6 +924,64 @@ struct Site {
     calls: u32,
     lag: bool,
     stale: Option<CalSnap>,
+    refuse: Option<(u32, Stop)>,
+    navigations: u32,
+    /// The log as Backloggd keeps it, and the editor's copy while it is open.
+    form: Option<Form>,
+    editing: Option<Form>,
+    last_arg: Value,
+    form_reads: u32,
+    /// After this many looks at the editor, something changes in it.
+    drift: Option<(u32, Change)>,
+    /// After this many looks at the editor, the session ends and the sign-in page shows.
+    sign_out_after: Option<u32>,
+    /// The page puts a control GameLobbies never clicks where Save should be.
+    swap_save: bool,
+    /// Fields (by key) Backloggd keeps the moment they change, without Save.
+    instant: Vec<&'static str>,
+    /// The simulated clock, moved by sleeps.
+    clock: u64,
+    /// For this long after a change, a reload still shows the log from before it.
+    stale_ms: u64,
+    stale_log: Option<(Form, u64)>,
+    /// After this many calls, the session ends and the sign-in page shows.
+    sign_out_at: Option<u32>,
+    /// Every change made to the editor, as (control, whether the send was stored as committing).
+    changes: Vec<(String, bool)>,
+    committed: bool,
+    /// How often the job said Playing was set, and the games that then changed here.
+    playing_remembered: u32,
+    playing_changed: Vec<String>,
+    /// An edition's page (by slug) that links to its base game's page.
+    bases: HashMap<String, String>,
+}
+
+impl Site {
+    /// The log Backloggd keeps changes: a reload shows the old one for a while.
+    fn kept_changes(&mut self, key: &str) {
+        let (Some(edited), Some(kept)) = (self.editing.clone(), self.form.as_mut()) else {
+            return;
+        };
+        if self.stale_log.is_none() {
+            self.stale_log = Some((kept.clone(), 0));
+        }
+        kept.keep(&edited, key);
+        if let Some((_, at)) = self.stale_log.as_mut() {
+            *at = self.clock;
+        }
+    }
+
+    fn changed(&mut self, what: &str) {
+        let committed = self.committed;
+        self.changes.push((what.to_string(), committed));
+        let key = control_key(what);
+        if self.instant.contains(&key) {
+            self.kept_changes(key);
+        }
+        if what == "playType" && self.instant.contains(&"finishedOn") {
+            self.kept_changes("finishedOn");
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -740,7 +1055,14 @@ impl Site {
                 })
             }
             Op::Game => {
-                json!({ "logButton": self.pages.contains(&slug_of_path(&self.path)), "baseLinks": [] })
+                let slug = slug_of_path(&self.path);
+                let bases: Vec<String> = self
+                    .bases
+                    .get(&slug)
+                    .map(|b| format!("/games/{b}/"))
+                    .into_iter()
+                    .collect();
+                json!({ "logButton": self.pages.contains(&slug), "baseLinks": bases })
             }
             Op::Editor => {
                 if self.editor_open && self.fill_after > 0 {
@@ -804,6 +1126,61 @@ impl Site {
                     "loads": self.loads
                 })
             }
+            Op::Fields => {
+                self.form_reads += 1;
+                if let Some(n) = self.sign_out_after {
+                    if self.form_reads > n {
+                        self.path = "/login/".into();
+                        self.editor_open = false;
+                        self.editing = None;
+                    }
+                }
+                if let (Some((n, change)), Some(f)) = (self.drift, self.editing.as_mut()) {
+                    if self.form_reads == n + 1 {
+                        change(f);
+                    }
+                }
+                match self.editing.as_mut().filter(|_| self.editor_open) {
+                    Some(f) => f.answer(),
+                    None => json!({ "open": self.editor_open, "main": false }),
+                }
+            }
+            Op::Leave => {
+                let field = arg["field"].as_str().unwrap_or("");
+                let ok = match self.editing.as_mut().filter(|_| self.editor_open) {
+                    Some(f) => {
+                        f.leave(field);
+                        true
+                    }
+                    None => false,
+                };
+                if ok {
+                    self.changed(field);
+                }
+                json!({ "ok": ok })
+            }
+            Op::Clear if script::TYPED.contains(&arg["field"].as_str().unwrap_or("")) => {
+                let field = script::TYPED
+                    .into_iter()
+                    .find(|f| *f == arg["field"])
+                    .unwrap();
+                let open = self.editor_open;
+                let ok = match self.editing.as_mut().filter(|_| open) {
+                    Some(f) if !f.locks(typed_key(field)) => match f.text(field) {
+                        Some(text) => {
+                            text.clear();
+                            f.focused = Some(field);
+                            true
+                        }
+                        None => false,
+                    },
+                    _ => false,
+                };
+                if ok {
+                    self.changed(field);
+                }
+                json!({ "ok": ok })
+            }
             Op::Clear => {
                 let field = if arg["field"] == "hours" {
                     "hours"
@@ -836,11 +1213,18 @@ impl Site {
                                 .is_some_and(|d| d.starts_with(&self.month))
                     }
                     "startLabel" | "update" => self.dialog_open,
-                    _ => false,
+                    other => self
+                        .editing
+                        .as_ref()
+                        .is_some_and(|f| self.editor_open && f.present(other, arg)),
                 };
                 if !present {
                     return json!({ "found": false, "why": "missing" });
                 }
+                if name == "save" && self.swap_save {
+                    return json!({ "found": false, "why": "forbidden" });
+                }
+                self.last_arg = arg.clone();
                 if let Some(reads) = self.covered_for.get_mut(name.as_str()) {
                     if *reads > 0 {
                         *reads -= 1;
@@ -885,6 +1269,15 @@ impl Site {
             "consentDecline" => self.consent = "none",
             "logButton" => {
                 self.editor_open = true;
+                let stale = self
+                    .stale_log
+                    .as_ref()
+                    .filter(|(_, at)| self.clock < at + self.stale_ms)
+                    .map(|(old, _)| old.clone());
+                if stale.is_none() {
+                    self.stale_log = None;
+                }
+                self.editing = stale.or_else(|| self.form.clone());
                 self.month = self
                     .entry_days_all()
                     .last()
@@ -927,17 +1320,50 @@ impl Site {
             }
             "save" => {
                 self.saved_clicked = true;
+                if self.form.is_some() {
+                    self.changes.push(("save".into(), self.committed));
+                }
                 if self.save_mode != SaveMode::Lost {
                     for (day, total) in std::mem::take(&mut self.draft) {
                         let key = self.key(&day);
                         self.profile.insert(key, total);
                     }
+                    if let (Some(edited), Some(kept)) = (self.editing.clone(), self.form.as_mut()) {
+                        let mut saved = edited;
+                        saved.menu = false;
+                        saved.platform_menu = false;
+                        saved.focused = None;
+                        match saved.partial {
+                            Some("rating") => saved.rating = kept.rating,
+                            Some("review") => saved.review = kept.review.clone(),
+                            Some("finishedOn") => saved.finished = kept.finished.clone(),
+                            Some(other) => panic!("no partial save of {other}"),
+                            None => {}
+                        }
+                        if self.stale_log.is_none() {
+                            self.stale_log = Some((kept.clone(), 0));
+                        }
+                        if let Some((_, at)) = self.stale_log.as_mut() {
+                            *at = self.clock;
+                        }
+                        *kept = saved;
+                    }
                 }
                 if self.save_mode == SaveMode::Works {
                     self.editor_open = false;
+                    self.editing = None;
                 }
             }
-            _ => unreachable!(),
+            other => {
+                let (today, arg) = (self.today.clone(), self.last_arg.clone());
+                let Some(editing) = self.editing.as_mut() else {
+                    return;
+                };
+                editing.click(other, &arg, &today);
+                if !matches!(other, "statusSelector" | "platformToggle" | "tracking") {
+                    self.changed(other);
+                }
+            }
         }
     }
 
@@ -955,6 +1381,12 @@ impl Site {
 
     fn tick(&mut self) -> Result<(), DriveError> {
         self.calls += 1;
+        if self.sign_out_at.is_some_and(|n| self.calls > n) {
+            self.path = "/login/".into();
+            self.editor_open = false;
+            self.editing = None;
+            self.journal = false;
+        }
         match self.fail_after {
             Some(n) if self.calls > n && self.fail_cancel => Err(DriveError::Cancelled),
             Some(n) if self.calls > n => Err(DriveError::Window("injected")),
@@ -993,6 +1425,17 @@ impl Host for Sim<'_> {
     async fn type_text(&self, text: String) -> Result<(), DriveError> {
         let mut s = self.site();
         s.tick()?;
+        if let Some(f) = s.editing.as_mut().filter(|f| f.focused.is_some()) {
+            let field = f.focused.unwrap();
+            if !f.refuses(typed_key(field)) {
+                f.text(field).unwrap().push_str(&text);
+            }
+            s.changed(field);
+            return Ok(());
+        }
+        if s.form.is_some() && !s.editor_open {
+            return Ok(());
+        }
         match s.focused {
             Some("hours") => s.hours.push_str(&text),
             Some(_) => s.minutes.push_str(&text),
@@ -1003,12 +1446,14 @@ impl Host for Sim<'_> {
     async fn navigate(&self, url: String) -> Result<(), DriveError> {
         let mut s = self.site();
         s.tick()?;
+        s.navigations += 1;
         let mut path = Url::parse(&url).unwrap().path().to_string();
         if let Some(to) = s.moved.get(&slug_of_path(&path)) {
             path = to.clone();
         }
         s.path = path;
         s.editor_open = false;
+        s.editing = None;
         s.journal = false;
         s.dialog_open = false;
         s.dialog_wait = 0;
@@ -1019,8 +1464,22 @@ impl Host for Sim<'_> {
     fn on_allowed_host(&self) -> bool {
         self.site().on_host
     }
-    async fn sleep(&self, _ms: u64) {
+    fn refused(&self) -> Option<Stop> {
+        let s = self.site();
+        s.refuse
+            .filter(|(after, _)| s.calls > *after)
+            .map(|(_, stop)| stop)
+    }
+    async fn sleep(&self, ms: u64) {
+        self.site().clock += ms;
         tokio::task::yield_now().await;
+    }
+    fn playing_set(&self) {
+        self.site().playing_remembered += 1;
+        if let Some(db) = self.db {
+            let changed = store::playing_set(&db.lock(), &self.plans).unwrap();
+            self.site().playing_changed.extend(changed);
+        }
     }
     fn still_owed(&self, day: &str) -> bool {
         match (self.db, self.plans.iter().find(|p| p.day == day)) {
@@ -1120,6 +1579,7 @@ async fn a_first_play_from_backlog_is_logged_as_playing_and_started() {
             target: 45,
             first: true,
             status_not_set: false,
+            playing_set: true,
             page: page_url("hades")
         }
     );
@@ -1214,6 +1674,41 @@ async fn a_new_game_is_set_to_playing_and_started() {
         "{outcome:?}"
     );
     assert!(!s.clicks.contains(&"playing".to_string()) && s.active == ["played"]);
+}
+
+#[tokio::test]
+async fn playing_is_remembered_the_moment_it_is_set_even_if_the_visit_fails_after() {
+    let new_game = || {
+        let mut s = site();
+        s.known = true;
+        s.active.clear();
+        s
+    };
+    let (_, whole, _) = run(new_game(), &input(10)).await;
+    assert_eq!(whole.playing_remembered, 1);
+    let (mut failed_after, mut unread) = (0, 0);
+    for n in 0..whole.calls {
+        let mut s = new_game();
+        s.fail_after = Some(n);
+        let (outcome, s, _) = run(s, &input(10)).await;
+        let set = s.active == ["playing"] && s.clicks.contains(&"playing".to_string());
+        assert!(
+            s.playing_remembered <= u32::from(set),
+            "after step {n}: {outcome:?}"
+        );
+        if set && s.playing_remembered == 0 {
+            // Only when the read right after the click failed: Playing is remembered once seen.
+            unread += 1;
+        }
+        if set && !matches!(outcome, Outcome::Saved { .. }) {
+            failed_after += 1;
+        }
+    }
+    assert!(
+        failed_after > 5,
+        "the visit failed after Playing at {failed_after} steps"
+    );
+    assert_eq!(unread, 1);
 }
 
 #[tokio::test]
@@ -2548,6 +3043,7 @@ fn outcome_name(o: &Outcome) -> &'static str {
         Outcome::Failed { .. } => "failed",
         Outcome::Unknown { .. } => "unknown",
         Outcome::Redirect { .. } => "redirect",
+        Outcome::Stopped(_) => "stopped",
         Outcome::Cancelled => "cancelled",
     }
 }
@@ -2975,7 +3471,7 @@ impl World {
     }
 
     async fn job(&mut self, mut rng: Option<&mut Rng>) -> bool {
-        self.now += 120_000;
+        self.now += SETTLE_MS + 30_000;
         if rng.is_some() {
             self.answer_checks(rng.as_deref_mut());
         }
@@ -3997,6 +4493,7 @@ fn a_batch_stores_every_day_it_can() {
         target: 10,
         first: false,
         status_not_set: false,
+        playing_set: false,
         page: page_url("hades"),
     };
     let results = vec![
@@ -4093,3 +4590,602 @@ fn the_same_add_right_after_the_first_is_harmless() {
         past(&conn, now).into_iter().map(|s| (s.id, s)).collect();
     assert!(add_result(0, &[id], &listed).is_err());
 }
+
+const M: i64 = 60_000;
+
+#[test]
+fn visits_are_spaced_and_limited_per_hour_and_day() {
+    let now = JULY_1 + 10 * D;
+    assert_eq!(next_visit(&[], now, 0, 0), (now, Wait::Gap));
+    assert_eq!(next_visit(&[now - M], now, 0, 0), (now + 2 * M, Wait::Gap));
+    assert_eq!(next_visit(&[now - M], now, 2, 0), (now + 11 * M, Wait::Gap));
+    let hour: Vec<i64> = (0..6).map(|i| now - 50 * M + i * 10 * M).collect();
+    assert_eq!(next_visit(&hour, now, 0, 0), (now + 10 * M, Wait::Hour));
+    let day: Vec<i64> = (0..24).map(|i| now - 30 * M - i * H).collect();
+    assert_eq!(next_visit(&day, now, 0, 0), (now + 30 * M, Wait::Day));
+    assert_eq!(next_visit(&[], now, 0, now + H), (now + H, Wait::Pause));
+    assert_eq!(next_visit(&[], now, 0, now - 1), (now, Wait::Gap));
+
+    let evening = JULY_1 + 20 * H;
+    let across: Vec<i64> = (0..24).map(|i| evening + i * 30 * M).collect();
+    let morning = JULY_1 + D + 8 * H;
+    assert_eq!(day_at_offset(morning, 0), "2026-07-02");
+    assert_eq!(
+        next_visit(&across, morning, 0, 0),
+        (evening + D, Wait::Day),
+        "a new calendar day does not reset the limit"
+    );
+
+    let future: Vec<i64> = (0..6).map(|i| now + 5 * H + i * M).collect();
+    assert_eq!(
+        next_visit(&future, now, 0, 0),
+        (now + H, Wait::Hour),
+        "visits after a clock moved back count as now"
+    );
+}
+
+#[test]
+fn pauses_after_a_stop_are_long_grow_and_honor_retry_after() {
+    let limited = |ms| Stop::RateLimited { retry_after_ms: ms };
+    assert_eq!(pause_ms(Stop::Check, 1), 6 * H);
+    assert_eq!(pause_ms(Stop::Check, 2), 12 * H);
+    assert_eq!(pause_ms(Stop::Refused, 1), 6 * H);
+    assert_eq!(pause_ms(Stop::Page, 50), 7 * D);
+    assert_eq!(pause_ms(limited(None), 1), 2 * H);
+    assert_eq!(pause_ms(limited(None), 3), 8 * H);
+    assert_eq!(pause_ms(limited(Some(M)), 1), 2 * H);
+    assert_eq!(pause_ms(limited(Some(5 * H)), 1), 5 * H);
+    assert_eq!(pause_ms(limited(Some(i64::MAX)), 1), 7 * D);
+    for stop in [limited(None), Stop::Refused, Stop::Check, Stop::Page] {
+        assert_eq!(
+            Stop::parse(stop.as_str()).map(|s| s.as_str()),
+            Some(stop.as_str())
+        );
+    }
+}
+
+#[test]
+fn only_a_429_or_403_from_backloggd_itself_is_a_refusal() {
+    let response = |kind: &str, url: &str, status: u16, headers: Value| {
+        json!({ "type": kind, "response": { "url": url, "status": status, "headers": headers } })
+            .to_string()
+    };
+    assert_eq!(
+        refusal(&response(
+            "Document",
+            "https://backloggd.com/",
+            429,
+            json!({ "Retry-After": "120" })
+        )),
+        Some(Stop::RateLimited {
+            retry_after_ms: Some(120_000)
+        })
+    );
+    assert_eq!(
+        refusal(&response(
+            "XHR",
+            "https://www.backloggd.com/log/",
+            429,
+            json!({ "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" })
+        )),
+        Some(Stop::RateLimited {
+            retry_after_ms: None
+        })
+    );
+    assert_eq!(
+        refusal(&response(
+            "Fetch",
+            "https://backloggd.com/games/hades/",
+            403,
+            json!({})
+        )),
+        Some(Stop::Refused)
+    );
+    for (kind, url, status) in [
+        ("Image", "https://backloggd.com/a.png", 429),
+        ("Document", "https://cdn.example.com/", 403),
+        ("Document", "https://backloggd.com.example.com/", 429),
+        ("Document", "https://backloggd.com/", 500),
+        ("Document", "https://backloggd.com/", 404),
+    ] {
+        assert_eq!(
+            refusal(&response(kind, url, status, json!({}))),
+            None,
+            "{kind} {url} {status}"
+        );
+    }
+    assert_eq!(refusal("not json"), None);
+}
+
+#[test]
+fn limits_and_pauses_are_kept_in_the_library_and_survive_a_clock_moved_back() {
+    let database = db();
+    let conn = database.lock();
+    let now = JULY_1 + 10 * D;
+    for i in 0..6 {
+        store::record_visit(&conn, now - 50 * M + i * 10 * M).unwrap();
+    }
+    assert_eq!(
+        store::next_visit(&conn, now).unwrap(),
+        (now + 10 * M, Wait::Hour)
+    );
+    let back = now - D;
+    assert_eq!(
+        store::next_visit(&conn, back).unwrap(),
+        (back + H, Wait::Hour)
+    );
+    store::record_visit(&conn, back).unwrap();
+    assert!(store::visits(&conn, now).unwrap().is_empty());
+    let count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM backloggd_visits WHERE at>?",
+            [back],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 0, "visits after a clock moved back are moved to now");
+
+    let until = store::stop(&conn, Stop::Check, now).unwrap();
+    assert_eq!(until, now + 6 * H);
+    assert_eq!(
+        store::pause(&conn, now).unwrap(),
+        store::Pause {
+            until,
+            reason: Some(Stop::Check)
+        }
+    );
+    assert_eq!(store::next_visit(&conn, now).unwrap(), (until, Wait::Pause));
+    assert_eq!(
+        store::stop(&conn, Stop::Page, now + 7 * H).unwrap(),
+        now + 19 * H
+    );
+    store::clear_strikes(&conn).unwrap();
+    assert_eq!(
+        store::stop(&conn, Stop::Refused, now + 20 * H).unwrap(),
+        now + 26 * H
+    );
+    assert_eq!(store::pause(&conn, now + 27 * H).unwrap().reason, None);
+    let early = now - 30 * D;
+    assert!(store::pause(&conn, early).unwrap().until <= early + MAX_PAUSE_MS);
+    store::set_failures(&conn, 3).unwrap();
+    assert_eq!(store::failures(&conn).unwrap(), 3);
+}
+
+#[test]
+fn a_clock_moved_back_by_a_year_never_blocks_sending_for_good() {
+    let database = db();
+    let conn = database.lock();
+    let ahead = JULY_1 + 365 * D;
+    for i in 0..6 {
+        store::record_visit(&conn, ahead + i * M).unwrap();
+    }
+    store::stop(&conn, Stop::Refused, ahead).unwrap();
+    assert_eq!(
+        store::next_visit(&conn, JULY_1).unwrap(),
+        (JULY_1 + MAX_PAUSE_MS, Wait::Pause)
+    );
+    let later = JULY_1 + MAX_PAUSE_MS;
+    assert_eq!(store::next_visit(&conn, later).unwrap().0, later);
+
+    let database = db();
+    let conn = database.lock();
+    for i in 0..6 {
+        store::record_visit(&conn, ahead + i * M).unwrap();
+    }
+    let (at, why) = store::next_visit(&conn, JULY_1).unwrap();
+    assert_eq!((at, why), (JULY_1 + H, Wait::Hour));
+    assert_eq!(
+        store::next_visit(&conn, JULY_1 + 30 * M).unwrap().0,
+        JULY_1 + H
+    );
+    assert_eq!(store::next_visit(&conn, at).unwrap().0, at);
+
+    let database = db();
+    let conn = database.lock();
+    store::record_visit(&conn, ahead).unwrap();
+    store::end_visit(&conn, ahead + M).unwrap();
+    store::set_last_change(&conn, "hades", ahead + M).unwrap();
+    let gap = job_gap_ms(0);
+    let (at, _) = store::next_visit(&conn, JULY_1).unwrap();
+    assert_eq!(
+        at,
+        JULY_1 + gap,
+        "a visit that ended in the future ended now"
+    );
+    assert_eq!(
+        store::next_visit(&conn, at).unwrap().0,
+        at,
+        "and the wait ends"
+    );
+    let until = store::change_wait(&conn, "hades", JULY_1).unwrap();
+    assert_eq!(until, Some(JULY_1 + store::AFTER_CHANGE_MS));
+    assert_eq!(
+        store::change_wait(&conn, "hades", JULY_1 + store::AFTER_CHANGE_MS).unwrap(),
+        None,
+        "a change in the future doesn't hold the page for good"
+    );
+}
+
+fn on_day(o: Outcome) -> Vec<(String, Outcome)> {
+    vec![("2026-07-01".to_string(), o)]
+}
+
+fn saved_outcome() -> Outcome {
+    Outcome::Saved {
+        before: 0,
+        target: 10,
+        first: false,
+        status_not_set: false,
+        playing_set: false,
+        page: page_url("hades"),
+    }
+}
+
+#[test]
+fn what_stops_all_work_and_what_only_fails_a_day() {
+    let r = visit_result(&on_day(saved_outcome()), None);
+    assert_eq!(
+        (r.stop, r.failed, r.saved, r.need),
+        (None, false, true, None)
+    );
+    let r = visit_result(&on_day(saved_outcome()), Some(Stop::Refused));
+    assert_eq!((r.stop, r.failed), (Some(Stop::Refused), true));
+    assert_eq!(
+        visit_result(&on_day(Outcome::Needs(NeedReason::Page)), None).stop,
+        Some(Stop::Check)
+    );
+    assert_eq!(
+        visit_result(&on_day(Outcome::Stopped(Stop::Page)), None).stop,
+        Some(Stop::Page)
+    );
+    for reason in [NeedReason::SignedOut, NeedReason::OtherAccount] {
+        let r = visit_result(&on_day(Outcome::Needs(reason)), None);
+        assert_eq!((r.stop, r.need, r.failed), (None, Some(reason), false));
+    }
+    let failed = Outcome::Failed {
+        message: "x",
+        step: "day",
+        page: None,
+    };
+    let r = visit_result(&on_day(failed), None);
+    assert_eq!((r.stop, r.failed), (None, true));
+}
+
+#[test]
+fn stops_in_a_row_wait_longer_and_a_save_starts_over() {
+    let database = db();
+    let conn = database.lock();
+    let now = JULY_1;
+    let check = visit_result(&on_day(Outcome::Needs(NeedReason::Page)), None);
+    record_verdict(&conn, &check, now).unwrap();
+    let first = store::pause(&conn, now).unwrap().until;
+    record_verdict(&conn, &check, first).unwrap();
+    let second = store::pause(&conn, first).unwrap().until;
+    assert_eq!((first - now, second - first), (6 * H, 12 * H));
+    assert_eq!(store::failures(&conn).unwrap(), 2);
+    store::record_visit(&conn, second).unwrap();
+    assert_eq!(
+        store::next_visit(&conn, second).unwrap(),
+        (second + job_gap_ms(2), Wait::Gap)
+    );
+    record_verdict(&conn, &visit_result(&on_day(saved_outcome()), None), second).unwrap();
+    assert_eq!(store::failures(&conn).unwrap(), 0);
+    record_verdict(&conn, &check, second).unwrap();
+    assert_eq!(store::pause(&conn, second).unwrap().until - second, 6 * H);
+}
+
+#[test]
+fn the_card_says_until_when_work_waits() {
+    let now = JULY_1;
+    let none = store::Pause::default();
+    let check = store::Pause {
+        until: now + H,
+        reason: Some(Stop::Check),
+    };
+    assert_eq!(wait_of(check, None, now), Some((now + H, "check")));
+    assert_eq!(
+        wait_of(none, Some((now + H, Wait::Hour)), now),
+        Some((now + H, "hour"))
+    );
+    assert_eq!(
+        wait_of(none, Some((now + D, Wait::Day)), now),
+        Some((now + D, "day"))
+    );
+    assert_eq!(wait_of(none, Some((now + M, Wait::Gap)), now), None);
+    let over = store::Pause {
+        until: now - 1,
+        reason: Some(Stop::Page),
+    };
+    assert_eq!(wait_of(over, None, now), None);
+}
+
+#[tokio::test]
+async fn a_refusal_stops_the_visit_and_is_never_reported_as_sent() {
+    let limited = Stop::RateLimited {
+        retry_after_ms: None,
+    };
+    let mut s = site();
+    s.refuse = Some((0, limited));
+    let (outcome, s, persisted) = run(s, &input(10)).await;
+    assert_eq!(outcome, Outcome::Stopped(limited));
+    assert!(s.clicks.is_empty() && persisted.is_none() && s.profile.is_empty());
+    assert_eq!(s.navigations, 1, "no other page is loaded");
+
+    let (_, clean, _) = run(site(), &input(10)).await;
+    assert!(clean.calls > 20);
+    for after in 0..clean.calls {
+        let mut s = site();
+        s.refuse = Some((after, Stop::Refused));
+        let (outcome, s, _) = run(s, &input(10)).await;
+        assert!(
+            !matches!(outcome, Outcome::Saved { .. }),
+            "{after}: {outcome:?}"
+        );
+        if s.saved_clicked {
+            assert!(
+                matches!(outcome, Outcome::Unknown { .. }),
+                "{after}: {outcome:?}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    outcome,
+                    Outcome::Stopped(Stop::Refused) | Outcome::Unknown { .. }
+                ),
+                "{after}: {outcome:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn several_sessions_and_days_of_one_game_go_in_one_visit_and_one_save() {
+    let now = JULY_1 + 20 * D;
+    let database = library(
+        "hades",
+        &[
+            (JULY_1 + H, 600),
+            (JULY_1 + 3 * H, 900),
+            (JULY_1 + 5 * H, 300),
+            (JULY_1 + D + H, 1200),
+            (JULY_1 + 2 * D + H, 600),
+        ],
+        JULY_1,
+    );
+    assert_eq!(store::entries(&database.lock(), "player").unwrap().len(), 3);
+    assert_eq!(
+        store::queued_visits(&database.lock(), now, true).unwrap(),
+        1
+    );
+    let mut profile = Profile::new();
+    let results = send_batch(&database, &mut profile, now, true, |_| {}).await;
+    let s = last_site();
+    assert_eq!(results.len(), 3, "{results:?}");
+    assert_eq!(s.navigations, 2, "the home page and the game's page");
+    assert_eq!(s.clicks.iter().filter(|c| *c == "save").count(), 1);
+    assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 30);
+    assert_eq!(profile.values().sum::<i64>(), 60);
+    assert_eq!(
+        store::queued_visits(&database.lock(), now, true).unwrap(),
+        0
+    );
+}
+
+#[test]
+fn a_game_closed_a_moment_ago_waits_so_its_next_session_goes_with_it() {
+    let end = JULY_1 + H + 600_000;
+    let database = library("hades", &[(JULY_1 + H, 600)], JULY_1);
+    let conn = database.lock();
+    let none = HashSet::new();
+    assert!(store::next_job(&conn, end + 10 * M, &none, true)
+        .unwrap()
+        .is_none());
+    add_session(&conn, "a", end + 10 * M, 300);
+    refresh(&conn, end + 16 * M);
+    assert!(store::next_job(&conn, end + 16 * M, &none, true)
+        .unwrap()
+        .is_none());
+    let row = store::next_job(&conn, end + 31 * M, &none, true)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.pending, 15);
+    assert_eq!(store::entries(&conn, "player").unwrap().len(), 1);
+}
+
+#[test]
+fn adding_many_past_days_tells_roughly_how_long_it_takes() {
+    let now = JULY_1;
+    let ends = visit_ends(&[], now, 0, 0, 0, 10);
+    assert_eq!(ends[0], now + VISIT_MS);
+    assert_eq!(ends[1], now + 3 * M + VISIT_MS);
+    assert!(ends[5] < now + H && ends[6] >= now + H, "{ends:?}");
+    assert_eq!(visit_ends(&[], now, 0, 0, 3, 1), vec![ends[3]]);
+    assert_eq!(
+        visit_ends(&[], now, 0, now + 6 * H, 0, 1),
+        vec![now + 6 * H + VISIT_MS]
+    );
+    let many = visit_ends(&[], now, 0, 0, 0, 50);
+    assert!(many[49] > now + 2 * D);
+    assert!(many.windows(2).all(|w| w[0] < w[1]));
+}
+
+#[tokio::test]
+async fn waiting_work_survives_a_restart_and_goes_once_the_pause_is_over() {
+    let now = JULY_1 + 2 * D;
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let check = visit_result(&on_day(Outcome::Needs(NeedReason::Page)), None);
+    record_verdict(&database.lock(), &check, now).unwrap();
+    {
+        let conn = database.lock();
+        let row = store::next_job(&conn, now + H, &HashSet::new(), true)
+            .unwrap()
+            .unwrap();
+        assert_eq!((row.state, row.pending), (EntryState::Waiting, 30));
+        assert_eq!(
+            store::next_visit(&conn, now + H).unwrap(),
+            (now + 6 * H, Wait::Pause)
+        );
+        assert_eq!(
+            store::next_visit(&conn, now + 6 * H).unwrap().0,
+            now + 6 * H
+        );
+    }
+    let mut profile = Profile::new();
+    send_batch(&database, &mut profile, now + 6 * H, true, |_| {}).await;
+    assert_eq!(profile.values().sum::<i64>(), 30);
+}
+
+#[tokio::test]
+async fn a_new_game_set_to_playing_on_backloggd_shows_playing_here_too() {
+    let now = JULY_1 + 2 * D;
+    let status = |database: &crate::db::Db, id: &str| {
+        crate::backlog::status_of(&database.lock(), id).unwrap()
+    };
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let mut profile = Profile::new();
+    let results = send_batch(&database, &mut profile, now, true, |_| {}).await;
+    assert!(
+        matches!(
+            results[0].1,
+            Outcome::Saved {
+                playing_set: true,
+                ..
+            }
+        ),
+        "{results:?}"
+    );
+    assert_eq!(status(&database, "a").as_deref(), Some("playing"));
+    let plans = {
+        let conn = database.lock();
+        crate::backlog::set_status(&conn, "a", None).unwrap();
+        let entry_id: i64 = conn
+            .query_row("SELECT id FROM backloggd_entries LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        vec![store::JobPlan {
+            entry_id,
+            account: "player".into(),
+            slug: "hades".into(),
+            day: "2026-07-01".into(),
+            add: 0,
+            pending: None,
+            already_logged: false,
+            status_owed: false,
+            playing_allowed: true,
+            chosen_only: false,
+            rows: Vec::new(),
+        }]
+    };
+    assert_eq!(
+        store::playing_set(&database.lock(), &plans).unwrap(),
+        vec!["a".to_string()],
+        "the games that changed are named, so the screens hear of it"
+    );
+    assert!(store::playing_set(&database.lock(), &plans)
+        .unwrap()
+        .is_empty());
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    crate::backlog::set_status(&database.lock(), "a", Some("backlog")).unwrap();
+    send_batch(&database, &mut Profile::new(), now, true, |_| {}).await;
+    assert_eq!(status(&database, "a").as_deref(), Some("playing"));
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let done = crate::backlog::CompletionInput {
+        outcome: "shelved".into(),
+        ..Default::default()
+    };
+    crate::backlog::finish(&database.lock(), "a", &done).unwrap();
+    let results = send_batch(&database, &mut Profile::new(), now, true, |_| {}).await;
+    assert!(matches!(
+        results[0].1,
+        Outcome::Saved {
+            playing_set: true,
+            ..
+        }
+    ));
+    assert_eq!(status(&database, "a").as_deref(), Some("shelved"));
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let results = send_batch(&database, &mut Profile::new(), now, true, |s| {
+        s.known = true;
+        s.active = vec!["played".into()];
+    })
+    .await;
+    assert!(matches!(
+        results[0].1,
+        Outcome::Saved {
+            playing_set: false,
+            ..
+        }
+    ));
+    assert_eq!(
+        status(&database, "a"),
+        None,
+        "Backloggd's Played is left alone"
+    );
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let results = send_batch(&database, &mut Profile::new(), now, true, |s| {
+        s.playing_works = false;
+    })
+    .await;
+    assert!(matches!(
+        results[0].1,
+        Outcome::Saved {
+            playing_set: false,
+            status_not_set: true,
+            ..
+        }
+    ));
+    assert_eq!(status(&database, "a"), None);
+}
+
+#[tokio::test]
+async fn playing_follows_a_linked_game_and_a_removed_game_is_left_out() {
+    let now = JULY_1 + 2 * D;
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let entry = only_entry(&database.lock()).id;
+    {
+        let conn = database.lock();
+        add_game(&conn, "k");
+        conn.execute(
+            "INSERT INTO game_links(memberId,gameId,linkedAt,snapshot) VALUES('a','k',0,'{}')",
+            [],
+        )
+        .unwrap();
+        conn.execute("DELETE FROM games WHERE id='a'", []).unwrap();
+        conn.execute(
+            "UPDATE backloggd_ledger SET entryId=? WHERE gameId='a'",
+            [entry],
+        )
+        .unwrap();
+        assert_eq!(store::entry_games(&conn, entry).unwrap(), ["k"]);
+        let saved = Outcome::Saved {
+            before: 0,
+            target: 10,
+            first: false,
+            status_not_set: false,
+            playing_set: true,
+            page: page_url("hades"),
+        };
+        conn.execute(
+            "UPDATE backloggd_entries SET beforeMinutes=0,targetMinutes=10,state='sending' WHERE id=?",
+            [entry],
+        )
+        .unwrap();
+        store::apply_outcome(&conn, entry, &saved, now).unwrap();
+        assert_eq!(
+            crate::backlog::status_of(&conn, "k").unwrap().as_deref(),
+            Some("playing")
+        );
+        conn.execute("DELETE FROM game_links", []).unwrap();
+        conn.execute("DELETE FROM games WHERE id='k'", []).unwrap();
+        assert!(store::entry_games(&conn, entry).unwrap().is_empty());
+    }
+}
+
+#[path = "fill.tests.rs"]
+mod fill_tests;
+
+#[path = "sends.tests.rs"]
+mod sends_tests;

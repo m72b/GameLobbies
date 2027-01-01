@@ -4,12 +4,14 @@
 // Tested by memories.test.mjs.
 import type { Achievement, AchievementProvider, Screenshot } from './types'
 import type { GameMemory } from './notes-types'
+import type { Completion } from './backlog'
+import { dateLocale, t } from './i18n.ts'
 
 export const DAY_LIMIT = 5
 export const ACHIEVEMENT_LIMIT = 6
 export const SHOT_LIMIT = 8
 
-export type TimelineFilter = 'all' | 'written' | 'achievements' | 'screenshots'
+export type TimelineFilter = 'all' | 'written' | 'finished' | 'achievements' | 'screenshots'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
@@ -26,7 +28,7 @@ export function shotMoment(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): { at:
 export function shotCaption(shot: Pick<Screenshot, 'takenAt' | 'addedAt'>): string {
   const { at, taken } = shotMoment(shot)
   const date = new Date(at)
-  return (taken ? 'Taken ' : 'Added ') + date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return t(taken ? 'game.capTaken' : 'game.capAdded', { date: date.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }), time: date.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' }) })
 }
 
 export interface WrittenEntry { memory: GameMemory;  shot: Screenshot | null }
@@ -34,7 +36,7 @@ export interface TimelineAchievement extends Achievement { provider?: Achievemen
 export interface AchievementEntry { achievement: TimelineAchievement; at: number }
 export interface AchievementSet { provider: AchievementProvider; achievements: Achievement[]; otherAccount: boolean }
 export interface ShotEntry { shot: Screenshot; at: number; taken: boolean }
-export interface TimelineDay { day: string; written: WrittenEntry[]; achievements: AchievementEntry[]; screenshots: ShotEntry[] }
+export interface TimelineDay { day: string; finished: Completion[]; written: WrittenEntry[]; achievements: AchievementEntry[]; screenshots: ShotEntry[] }
 
 const hasUnlockDate = (item: TimelineAchievement) => item.unlocked && typeof item.unlockedAt === 'number' && Number.isFinite(item.unlockedAt) && item.unlockedAt > 0
 
@@ -56,23 +58,23 @@ export function mergeAchievementSets(sets: AchievementSet[]): TimelineAchievemen
 const PROVIDER_NAMES: Record<AchievementProvider, string> = { steam: 'Steam', gog: 'GOG', retroachievements: 'RetroAchievements' }
 
 export function unlockLine(item: Pick<TimelineAchievement, 'provider' | 'otherAccount'>, time: string, named: boolean): string {
-  if (item.otherAccount) return 'Unlocked on another Steam account at ' + time
-  if (named && item.provider) return 'Unlocked on ' + PROVIDER_NAMES[item.provider] + ' at ' + time
-  return 'Achievement unlocked at ' + time
+  if (item.otherAccount) return t('game.unlockedOther', { time })
+  if (named && item.provider) return t('game.unlockedOn', { provider: PROVIDER_NAMES[item.provider], time })
+  return t('game.unlockedAt', { time })
 }
 
 export function unlockDetail(item: Pick<TimelineAchievement, 'points' | 'hardcore'>): string {
   const parts: string[] = []
-  if (typeof item.points === 'number' && item.points > 0) parts.push(item.points + (item.points === 1 ? ' point' : ' points'))
-  if (item.hardcore) parts.push('Hardcore')
+  if (typeof item.points === 'number' && item.points > 0) parts.push(t('game.points', { count: String(item.points) }))
+  if (item.hardcore) parts.push(t('game.hardcore'))
   return parts.join(' · ')
 }
 
-export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achievements: TimelineAchievement[]): TimelineDay[] {
+export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achievements: TimelineAchievement[], completions: Completion[] = []): TimelineDay[] {
   const days = new Map<string, TimelineDay>()
   const day = (key: string) => {
     let entry = days.get(key)
-    if (!entry) { entry = { day: key, written: [], achievements: [], screenshots: [] }; days.set(key, entry) }
+    if (!entry) { entry = { day: key, finished: [], written: [], achievements: [], screenshots: [] }; days.set(key, entry) }
     return entry
   }
   const byId = new Map(shots.map(shot => [shot.id, shot] as const))
@@ -82,6 +84,7 @@ export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achie
     if (memory.screenshotId) linked.add(memory.screenshotId)
     day(memory.date).written.push({ memory, shot: shot && !shot.missing ? shot : null })
   }
+  for (const item of completions) if (item.date) day(item.date).finished.push(item)
   const seen = new Set<string>()
   for (const item of achievements) {
     const key = (item.provider ?? '') + '|' + item.id
@@ -104,20 +107,20 @@ export function buildTimeline(memories: GameMemory[], shots: Screenshot[], achie
   return out
 }
 
-export interface TimelineCounts { written: number; achievements: number; screenshots: number }
+export interface TimelineCounts { written: number; finished: number; achievements: number; screenshots: number }
 export function timelineCounts(days: TimelineDay[]): TimelineCounts {
-  const counts = { written: 0, achievements: 0, screenshots: 0 }
-  for (const entry of days) { counts.written += entry.written.length; counts.achievements += entry.achievements.length; counts.screenshots += entry.screenshots.length }
+  const counts = { written: 0, finished: 0, achievements: 0, screenshots: 0 }
+  for (const entry of days) { counts.written += entry.written.length; counts.finished += entry.finished.length; counts.achievements += entry.achievements.length; counts.screenshots += entry.screenshots.length }
   return counts
 }
 
-export const kindsPresent = (counts: TimelineCounts) => (counts.written > 0 ? 1 : 0) + (counts.achievements > 0 ? 1 : 0) + (counts.screenshots > 0 ? 1 : 0)
+export const kindsPresent = (counts: TimelineCounts) => (counts.written > 0 ? 1 : 0) + (counts.finished > 0 ? 1 : 0) + (counts.achievements > 0 ? 1 : 0) + (counts.screenshots > 0 ? 1 : 0)
 
 export function filterTimeline(days: TimelineDay[], filter: TimelineFilter): TimelineDay[] {
   if (filter === 'all') return days
   return days
-    .map(entry => ({ day: entry.day, written: filter === 'written' ? entry.written : [], achievements: filter === 'achievements' ? entry.achievements : [], screenshots: filter === 'screenshots' ? entry.screenshots : [] }))
-    .filter(entry => entry.written.length + entry.achievements.length + entry.screenshots.length > 0)
+    .map(entry => ({ day: entry.day, finished: filter === 'finished' ? entry.finished : [], written: filter === 'written' ? entry.written : [], achievements: filter === 'achievements' ? entry.achievements : [], screenshots: filter === 'screenshots' ? entry.screenshots : [] }))
+    .filter(entry => entry.written.length + entry.finished.length + entry.achievements.length + entry.screenshots.length > 0)
 }
 
 export const limitDays = (days: TimelineDay[], expanded: boolean, limit = DAY_LIMIT) => expanded ? days : days.slice(0, limit)

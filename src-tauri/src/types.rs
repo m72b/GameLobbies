@@ -267,13 +267,94 @@ pub struct Settings {
     pub achievement_notifications: bool,
     #[serde(default = "default_grid_density")]
     pub grid_density: String,
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default = "default_accent_color")]
+    pub accent_color: String,
+    #[serde(default)]
+    pub background: AppBackground,
+    #[serde(default)]
+    pub logo: AppLogo,
+    #[serde(default = "default_true")]
+    pub backlog_auto_playing: bool,
+    #[serde(default = "default_true")]
+    pub watch_folders: bool,
+    #[serde(default = "default_controller_buttons")]
+    pub controller_buttons: String,
+    #[serde(default)]
+    pub controller_swap_confirm: bool,
+}
+
+pub const BACKGROUND_KINDS: &[&str] = &["theme", "solid", "gradient", "image"];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppBackground {
+    pub kind: String,
+    pub color: String,
+    pub color2: String,
+    pub angle: i64,
+    pub image: String,
+    pub dim: i64,
+}
+
+impl Default for AppBackground {
+    fn default() -> Self {
+        Self {
+            kind: "theme".into(),
+            color: "#1b2030".into(),
+            color2: "#2a1b30".into(),
+            angle: 135,
+            image: String::new(),
+            dim: 85,
+        }
+    }
+}
+
+pub const LOGO_KINDS: &[&str] = &["accent", "original", "solid", "gradient", "image"];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppLogo {
+    pub kind: String,
+    pub color: String,
+    pub color2: String,
+    pub angle: i64,
+    pub image: String,
+}
+
+impl Default for AppLogo {
+    fn default() -> Self {
+        Self {
+            kind: "accent".into(),
+            color: "#34d17a".into(),
+            color2: "#16a34a".into(),
+            angle: 90,
+            image: String::new(),
+        }
+    }
+}
+
+fn default_accent_color() -> String {
+    "theme".to_string()
 }
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
+pub const CONTROLLER_BUTTON_CHOICES: &[&str] = &["auto", "xbox", "playstation", "nintendo"];
 pub const GRID_DENSITY_CHOICES: &[&str] = &["comfortable", "default", "compact"];
+
+pub const LANGUAGE_CHOICES: [&str; 5] = ["system", "en", "ar", "es", "fr"];
+
+fn default_language() -> String {
+    "system".into()
+}
 
 fn default_grid_density() -> String {
     "default".to_string()
+}
+
+fn default_controller_buttons() -> String {
+    "auto".to_string()
 }
 
 fn default_motion() -> String {
@@ -317,6 +398,14 @@ impl Default for Settings {
             wikimedia_enabled: true,
             achievement_notifications: true,
             grid_density: default_grid_density(),
+            language: default_language(),
+            accent_color: default_accent_color(),
+            background: AppBackground::default(),
+            logo: AppLogo::default(),
+            backlog_auto_playing: true,
+            watch_folders: true,
+            controller_buttons: default_controller_buttons(),
+            controller_swap_confirm: false,
         }
     }
 }
@@ -454,6 +543,12 @@ pub struct Backup {
     pub game_links: Option<Vec<crate::links::LinkRecord>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collections: Option<Vec<crate::collections::CollectionBackup>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backlog: Option<crate::backlog::BacklogBackup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<Vec<crate::reviews::ReviewBackup>>,
+    #[serde(default, rename = "beatTimes", skip_serializing_if = "Option::is_none")]
+    pub beat_times: Option<Vec<crate::beat_times::BeatTimesBackup>>,
     #[serde(
         default,
         rename = "gameAchievementSources",
@@ -466,6 +561,12 @@ pub struct Backup {
         skip_serializing_if = "Option::is_none"
     )]
     pub retro_matches: Option<Vec<crate::achievements::retro_db::MatchBackup>>,
+    #[serde(
+        default,
+        rename = "blockedGames",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub blocked_games: Option<Vec<crate::blocked::BlockedGame>>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

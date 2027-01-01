@@ -1,6 +1,7 @@
 // Formatting of playtime totals, session lengths and the live clock.
 
 import { useEffect, useState } from 'react'
+import { dateLocale, t } from '../shared/i18n'
 
 export function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now())
@@ -14,19 +15,19 @@ export function useNow(active: boolean): number {
 }
 
 export function formatTotal(seconds: number): string {
-  if (!seconds || seconds < 1) return '0 min'
-  if (seconds < 60) return '<1 min'
-  if (seconds < 3600) return Math.round(seconds / 60) + ' min'
+  if (!seconds || seconds < 1) return t('app.hoursNone')
+  if (seconds < 60) return t('app.hoursUnderMinute')
+  if (seconds < 3600) return t('app.hoursMinutes', { minutes: Math.round(seconds / 60) })
   const hours = Math.round(seconds / 360) / 10
-  return (Number.isInteger(hours) ? String(hours) : hours.toFixed(1)) + (hours === 1 ? ' hr' : ' hrs')
+  return t('app.totalHours', { count: Number.isInteger(hours) ? String(hours) : hours.toFixed(1) })
 }
 
 export function formatSession(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds))
-  if (total < 60) return total + ' sec'
-  if (total < 3600) return Math.floor(total / 60) + ' min'
+  if (total < 60) return t('app.sessionSeconds', { seconds: total })
+  if (total < 3600) return t('app.hoursMinutes', { minutes: Math.floor(total / 60) })
   const minutes = Math.floor((total % 3600) / 60)
-  return Math.floor(total / 3600) + 'h ' + minutes + 'm'
+  return t('app.playedHours', { hours: String(Math.floor(total / 3600)), minutes })
 }
 
 export function formatClock(seconds: number): string {
@@ -36,5 +37,5 @@ export function formatClock(seconds: number): string {
 }
 
 export const elapsedSeconds = (startedAt: number, now: number) => Math.max(0, Math.floor((now - startedAt) / 1000))
-export const formatDate = (ms?: number) => ms ? new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'Never'
-export const formatTime = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+export const formatDate = (ms?: number) => ms ? new Date(ms).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }) : t('common.never')
+export const formatTime = (ms: number) => new Date(ms).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })

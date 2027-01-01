@@ -304,6 +304,8 @@ pub fn apply(
                 .filter(|a| !installed.contains(&a.app_id))
                 .map(owned_game)
                 .collect();
+            let games =
+                crate::blocked::without_blocked(&games, &crate::blocked::Blocks::load(conn)?);
             db::upsert_imported_games(conn, &games)?;
             let last_played: HashMap<String, i64> = list
                 .last_played

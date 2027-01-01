@@ -62,6 +62,8 @@ pub struct RootOutcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
     pub full: bool,
+    #[serde(skip)]
+    pub discarded: bool,
 }
 
 pub fn truncation_notice(path: &str, kind: &str, cap: usize, full: bool) -> String {
@@ -236,6 +238,19 @@ fn route_path_keys(route: &GameRoute) -> Vec<String> {
         }
     }
     keys
+}
+
+/// Path keys of every installed file or folder route: what a watch scan must never leave out.
+pub(crate) fn installed_file_keys(conn: &Connection) -> Result<HashSet<String>> {
+    let mut keys = HashSet::new();
+    for game in db::all_games(conn)? {
+        for route in &game.routes {
+            if is_file_route(route) && route.installed == Some(true) {
+                keys.extend(route_path_keys(route));
+            }
+        }
+    }
+    Ok(keys)
 }
 
 fn attach_to_existing(conn: &Connection, games: &mut [Game]) -> Result<HashSet<usize>> {
@@ -860,11 +875,47 @@ fn launcher_emulators(
     Ok(Some((counts, folders, found.found.len())))
 }
 
+/// What a folder-watch scan adds to a normal quick scan: files that may still be copying are left
+/// out, and the results are thrown away (nothing added, nothing marked missing) when `current`
+/// says something was removed or moved while the folder was being read.
+pub struct WatchScan<'a> {
+    pub hold: &'a dyn localscan::Hold,
+    pub current: &'a dyn Fn() -> bool,
+    pub settle: std::time::Duration,
+}
+
 pub fn scan_roots_with(
     db: &Db,
     roots: &[LibraryRoot],
     full: bool,
     guard: &RootGuard,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<ScanSummary> {
+    scan_roots_inner(db, roots, full, guard, None, progress)
+}
+
+pub fn scan_root_watched(
+    db: &Db,
+    root: &LibraryRoot,
+    guard: &RootGuard,
+    watch: &WatchScan<'_>,
+) -> Result<ScanSummary> {
+    scan_roots_inner(
+        db,
+        std::slice::from_ref(root),
+        false,
+        guard,
+        Some(watch),
+        &mut |_| {},
+    )
+}
+
+fn scan_roots_inner(
+    db: &Db,
+    roots: &[LibraryRoot],
+    full: bool,
+    guard: &RootGuard,
+    watch: Option<&WatchScan<'_>>,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<ScanSummary> {
     let started = Instant::now();
@@ -978,8 +1029,21 @@ pub fn scan_roots_with(
                     current: Some(current.to_string_lossy().into_owned()),
                 })
             };
-            match localscan::scan_games(&root_path, &inputs, &mut report) {
+            match localscan::scan_games_with(
+                &root_path,
+                &inputs,
+                &mut report,
+                watch.map(|w| w.hold),
+            ) {
                 Ok(scan) => {
+                    if let Some(w) = watch {
+                        std::thread::sleep(w.settle);
+                        if !(w.current)() {
+                            outcome.discarded = true;
+                            summary.roots.push(outcome);
+                            continue;
+                        }
+                    }
                     let readable = root_still_readable(&root_path);
                     let raw = db::emulator_profiles(&db.lock())?;
                     let profiles = emulators::refresh_available(raw);
@@ -1041,7 +1105,9 @@ pub fn scan_roots_with(
                 json!(root_started.elapsed().as_millis() as i64),
             );
         }
-        crate::roots::record_result(&db.lock(), &root.id, now_ms(), &result)?;
+        if watch.is_none() || !outcome.ok {
+            crate::roots::record_result(&db.lock(), &root.id, now_ms(), &result)?;
+        }
         summary.roots.push(outcome);
     }
     progress(Progress {
@@ -1222,13 +1288,17 @@ pub fn shortcut_confirmation_prompt(item: &review::ReviewItem) -> Result<String>
     let target = item_text(item, "target").unwrap_or_default();
     let arguments = item_text(item, "arguments").unwrap_or_default();
     let arguments = if arguments.is_empty() {
-        "(none)".to_string()
+        crate::messages::word("(none)")
     } else {
         arguments
     };
-    Ok(format!(
-        "Add this shortcut as a game?\n\nRuns: {target}\nArguments: {arguments}\nShortcut: {}\n\nOnly continue if you recognise this program and these arguments. GameLobbies will run them every time you play this game.",
-        crate::validation::escape_for_prompt(&shortcut)
+    Ok(crate::messages::tr(
+        "Add this shortcut as a game?\n\nRuns: {1}\nArguments: {2}\nShortcut: {3}\n\nOnly continue if you recognise this program and these arguments. GameLobbies will run them every time you play this game.",
+        &[
+            &target,
+            &arguments,
+            &crate::validation::escape_for_prompt(&shortcut),
+        ],
     ))
 }
 

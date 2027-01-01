@@ -1,10 +1,11 @@
 // Pure helpers for the storage view. Run the tests with `npm run test:web`.
+import { t } from './i18n.ts'
 import type { StorageEntry } from './types'
 
 const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
 
 export function formatBytes(bytes: number | undefined | null): string {
-  if (bytes === undefined || bytes === null || !Number.isFinite(bytes) || bytes < 0) return 'Unknown'
+  if (bytes === undefined || bytes === null || !Number.isFinite(bytes) || bytes < 0) return t('common.unknown')
   const whole = Math.floor(bytes)
   if (whole < 1024) return whole + ' B'
   let unit = 0

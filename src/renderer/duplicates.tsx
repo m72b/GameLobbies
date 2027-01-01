@@ -7,13 +7,14 @@ import { Combine, X } from 'lucide-react'
 import type { CustomLauncher, Game, ReviewItem } from '../shared/types'
 import { bannerText, duplicateGroups, hasNew, parseSeen, sourceName, sourceState, type DuplicateGroup } from '../shared/duplicates'
 import { defaultRoute } from '../shared/routes'
+import { t } from '../shared/i18n'
 import { formatTotal } from './format'
 import { RouteIcon } from './launcher-icon'
 import { LinkReview } from './link-review'
 import './duplicates.css'
 
 const SEEN_KEY = 'gameLobby.duplicatesLater'
-const messageOf = (error: unknown) => error instanceof Error ? error.message : typeof error === 'string' ? error : 'Something went wrong'
+const messageOf = (error: unknown) => error instanceof Error ? error.message : typeof error === 'string' ? error : t('folders.somethingWrong')
 
 export function useDuplicates(games: Game[], seconds: (game: Game) => number) {
   const [items, setItems] = useState<ReviewItem[]>([])
@@ -41,8 +42,8 @@ export function DuplicatesBanner({ duplicates, launchers, onReview }: { duplicat
   return <div className="setup-banner dup-banner" role="status">
     <Combine size={16} aria-hidden="true" />
     <span><b>{text.title}</b> · {text.detail}</span>
-    <button type="button" className="primary-button" onClick={onReview}>Review</button>
-    <button type="button" className="update-notice-close" title="Later" aria-label="Later: ask again when more are found" onClick={duplicates.later}><X size={16} /></button>
+    <button type="button" className="primary-button" onClick={onReview}>{t('folders.review')}</button>
+    <button type="button" className="update-notice-close" title={t('folders.later')} aria-label={t('folders.laterAskAgain')} onClick={duplicates.later}><X size={16} /></button>
   </div>
 }
 
@@ -61,15 +62,15 @@ function Group({ group, launchers, seconds, busy, onMerge, onDetails, onSeparate
         {main && <span className="store-badge small"><RouteIcon route={main} launchers={launchers} /></span>}
         <span className="dup-copy">
           <span className="dup-source">{main ? sourceName(main, launchers, game.routes) : game.store}{others.length > 0 && ' + ' + others.map(route => sourceName(route, launchers, game.routes)).join(', ')}</span>
-          <small>{[game.title !== group.games[0].title && game.title, main && sourceState(main), played >= 60 && formatTotal(played) + ' played'].filter(Boolean).join(' · ')}</small>
+          <small>{[game.title !== group.games[0].title && game.title, main && sourceState(main), played >= 60 && t('folders.playedTotal', { time: formatTotal(played) })].filter(Boolean).join(' · ')}</small>
         </span>
       </>
       return <li key={game.id}>{many ? <label className="dup-row">{row}</label> : <div className="dup-row">{row}</div>}</li>
     })}</ul>
     <div className="dup-actions">
-      <button type="button" className="primary-button" disabled={busy || picked.length < 2} onClick={() => onMerge(picked)}>Merge</button>
-      <button type="button" className="secondary-button" disabled={busy || picked.length < 2} onClick={() => onDetails(picked)}>Choose details…</button>
-      <button type="button" className="secondary-button" disabled={busy} onClick={onSeparate}>Keep separate</button>
+      <button type="button" className="primary-button" disabled={busy || picked.length < 2} onClick={() => onMerge(picked)}>{t('folders.merge')}</button>
+      <button type="button" className="secondary-button" disabled={busy || picked.length < 2} onClick={() => onDetails(picked)}>{t('folders.chooseDetails')}</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={onSeparate}>{t('folders.keepSeparate')}</button>
     </div>
   </li>
 }
@@ -89,22 +90,22 @@ export function DuplicatesDialog({ duplicates, launchers, seconds, onGames, onCl
     const ids = games.map(game => game.id)
     const preview = await window.lobby.library.linkPreview(ids)
     onGames(await window.lobby.library.link(ids, preview.defaults))
-    say(games[0].title + ' merged')
+    say(t('folders.gameMerged', { title: games[0].title }))
   })
   const separate = (group: DuplicateGroup) => run(async () => {
     for (const id of group.itemIds) await window.lobby.health.dismiss(id)
-    say('Kept separate. You won’t be asked about ' + group.games[0].title + ' again.')
+    say(t('folders.keptSeparate', { title: group.games[0].title }))
   })
-  if (details) return <LinkReview gameIds={details} onClose={() => setDetails(null)} onLinked={games => { setDetails(null); onGames(games); say('Games merged'); void duplicates.reload() }} />
+  if (details) return <LinkReview gameIds={details} onClose={() => setDetails(null)} onLinked={games => { setDetails(null); onGames(games); say(t('folders.gamesMerged')); void duplicates.reload() }} />
   return <div className="modal-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) close() }}>
-    <div className="modal dup-modal" role="dialog" aria-modal="true" aria-label="Games found more than once" onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); close() } }}>
-      <div className="modal-head"><h2>Games found more than once</h2><button type="button" aria-label="Close" disabled={busy} autoFocus onClick={close}><X size={16} /></button></div>
-      <p className="muted-text">A merged game is one entry that keeps every place you can play it from, and adds up the playtime. You can split it again on its page.</p>
+    <div className="modal dup-modal" role="dialog" aria-modal="true" aria-label={t('folders.gamesFoundMoreThanOnce')} onKeyDown={event => { if (event.key === 'Escape' && !busy) { event.stopPropagation(); close() } }}>
+      <div className="modal-head"><h2>{t('folders.gamesFoundMoreThanOnce')}</h2><button type="button" aria-label={t('common.close')} disabled={busy} autoFocus onClick={close}><X size={16} /></button></div>
+      <p className="muted-text">{t('folders.mergedGameHelp')}</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       {groups.length > 0
         ? <ul className="dup-list">{groups.map(group => <Group key={group.key} group={group} launchers={launchers} seconds={seconds} busy={busy} onMerge={games => void merge(games)} onDetails={games => setDetails(games.map(game => game.id))} onSeparate={() => void separate(group)} />)}</ul>
-        : <div className="empty-inline">All done. No other game is in your library more than once.</div>}
-      <div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={close}>{groups.length > 0 ? 'Later' : 'Done'}</button></div>
+        : <div className="empty-inline">{t('folders.allDone')}</div>}
+      <div className="modal-actions"><button type="button" className="secondary-button" disabled={busy} onClick={close}>{groups.length > 0 ? t('folders.later') : t('common.done')}</button></div>
     </div>
   </div>
 }

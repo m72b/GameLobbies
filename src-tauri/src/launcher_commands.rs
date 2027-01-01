@@ -120,6 +120,7 @@ pub async fn launchers_save(
     }
     notify_launchers(&app);
     let _ = app.emit("library:changed", ());
+    crate::rom_watch::sync(&app);
     list(&state)
 }
 
@@ -220,6 +221,7 @@ pub async fn launchers_remove(
     notify_launchers(&app);
     notify_library(&app, &state);
     let _ = app.emit("review:changed", ());
+    crate::rom_watch::sync(&app);
     list(&state)
 }
 
@@ -247,6 +249,7 @@ pub async fn launchers_browse_games_folder(
 
 #[tauri::command]
 pub async fn launchers_add_folder(
+    app: AppHandle,
     state: State<'_, AppState>,
     launcher_id: String,
     path: String,
@@ -282,6 +285,7 @@ pub async fn launchers_add_folder(
     .map_err(err)?;
     state.picks.forget(PickKind::LauncherGamesFolder, &picked);
     state.tracker.library_changed();
+    crate::rom_watch::sync(&app);
     let listed = roots::list(&state.db.lock()).map_err(err)?;
     Ok(roots::with_online(listed))
 }

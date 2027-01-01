@@ -89,6 +89,14 @@ const SETTINGS_KEYS: &[&str] = &[
     "wikimediaEnabled",
     "achievementNotifications",
     "gridDensity",
+    "language",
+    "accentColor",
+    "background",
+    "logo",
+    "backlogAutoPlaying",
+    "watchFolders",
+    "controllerButtons",
+    "controllerSwapConfirm",
 ];
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
 const EMULATOR_KEYS: &[&str] = &[
@@ -117,8 +125,12 @@ const BACKUP_KEYS: &[&str] = &[
     "customLaunchers",
     "gameLinks",
     "collections",
+    "backlog",
+    "reviews",
+    "beatTimes",
     "gameAchievementSources",
     "retroMatches",
+    "blockedGames",
 ];
 const LAUNCHER_KEYS: &[&str] = &[
     "id",
@@ -603,6 +615,42 @@ fn grid_styles(value: &Value) -> Result<()> {
     Ok(())
 }
 
+static SOLID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A#[0-9a-fA-F]{6}\z").unwrap());
+
+fn app_background(value: &Value) -> Result<AppBackground> {
+    let background: AppBackground = decode(value.clone(), "Background")?;
+    if !BACKGROUND_KINDS.contains(&background.kind.as_str()) {
+        bail!("Background must be \"theme\", \"solid\", \"gradient\" or \"image\".");
+    }
+    if !SOLID.is_match(&background.color) || !SOLID.is_match(&background.color2) {
+        bail!("Background colors must be colors like #1b2030.");
+    }
+    if !(0..=359).contains(&background.angle) || !(65..=95).contains(&background.dim) {
+        bail!("Background angle or darkness is out of range.");
+    }
+    if !background.image.is_empty() && !crate::appearance::wallpaper_name_ok(&background.image) {
+        bail!("Background image is not a wallpaper.");
+    }
+    Ok(background)
+}
+
+fn app_logo(value: &Value) -> Result<AppLogo> {
+    let logo: AppLogo = decode(value.clone(), "Logo")?;
+    if !LOGO_KINDS.contains(&logo.kind.as_str()) {
+        bail!("Logo must be \"accent\", \"original\", \"solid\", \"gradient\" or \"image\".");
+    }
+    if !SOLID.is_match(&logo.color) || !SOLID.is_match(&logo.color2) {
+        bail!("Logo colors must be colors like #34d17a.");
+    }
+    if !(0..=359).contains(&logo.angle) {
+        bail!("Logo angle is out of range.");
+    }
+    if !logo.image.is_empty() && !crate::appearance::logo_name_ok(&logo.image) {
+        bail!("Logo image is not a logo picture.");
+    }
+    Ok(logo)
+}
+
 pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
     let Value::Object(mut map) = strict(value, SETTINGS_KEYS, "Settings")? else {
         unreachable!()
@@ -615,6 +663,8 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         "tracking",
         "steamGridDbAutoFetch",
         "showOnlyInstalled",
+        "backlogAutoPlaying",
+        "watchFolders",
         "steamGridDbAnimated",
         "steamGridDbNsfw",
         "steamGridDbHumor",
@@ -627,6 +677,7 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         "closeToTray",
         "wikimediaEnabled",
         "achievementNotifications",
+        "controllerSwapConfirm",
     ] {
         bool_field(&map, key)?;
     }
@@ -638,6 +689,14 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
             bail!("motion must be \"system\", \"full\", \"reduced\" or \"off\".");
         }
     }
+    if let Some(v) = map.get("controllerButtons") {
+        if !v
+            .as_str()
+            .is_some_and(|b| crate::types::CONTROLLER_BUTTON_CHOICES.contains(&b))
+        {
+            bail!("controllerButtons must be \"auto\", \"xbox\", \"playstation\" or \"nintendo\".");
+        }
+    }
     if let Some(v) = map.get("gridDensity") {
         if !v
             .as_str()
@@ -645,6 +704,28 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
         {
             bail!("gridDensity must be \"comfortable\", \"default\" or \"compact\".");
         }
+    }
+    if let Some(v) = map.get("language") {
+        if !v
+            .as_str()
+            .is_some_and(|l| crate::types::LANGUAGE_CHOICES.contains(&l))
+        {
+            bail!("language must be \"system\", \"en\", \"ar\", \"es\" or \"fr\".");
+        }
+    }
+    if let Some(v) = map.get("accentColor") {
+        if !v
+            .as_str()
+            .is_some_and(|c| c == "theme" || SOLID.is_match(c))
+        {
+            bail!("accentColor must be \"theme\" or a color like #75d18a.");
+        }
+    }
+    if let Some(v) = map.get("background") {
+        app_background(v)?;
+    }
+    if let Some(v) = map.get("logo") {
+        app_logo(v)?;
     }
     if let Some(v) = map.get("steamGridDbStyles") {
         grid_styles(v)?;
@@ -945,6 +1026,18 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("collections")
         .map(crate::collections::validate_backup)
         .transpose()?;
+    let backlog = clean
+        .get("backlog")
+        .map(crate::backlog::validate_backup)
+        .transpose()?;
+    let reviews = clean
+        .get("reviews")
+        .map(crate::reviews::validate_backup)
+        .transpose()?;
+    let beat_times = clean
+        .get("beatTimes")
+        .map(crate::beat_times::validate_backup)
+        .transpose()?;
     let game_achievement_sources = clean
         .get("gameAchievementSources")
         .map(crate::achievements::validate_backup)
@@ -952,6 +1045,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
     let retro_matches = clean
         .get("retroMatches")
         .map(crate::achievements::retro_db::validate_backup)
+        .transpose()?;
+    let blocked_games = clean
+        .get("blockedGames")
+        .map(crate::blocked::validate_backup)
         .transpose()?;
     Ok(Backup {
         games,
@@ -964,8 +1061,12 @@ pub fn backup(value: &Value) -> Result<Backup> {
         launchers,
         game_links,
         collections,
+        backlog,
+        reviews,
+        beat_times,
         game_achievement_sources,
         retro_matches,
+        blocked_games,
     })
 }
 

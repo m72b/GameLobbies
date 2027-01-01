@@ -2,8 +2,12 @@
 // `backloggd_account`, `backloggd_ledger` (one row per tracked session, never deleted, so merging,
 // editing or restoring sessions can't make time count again), `backloggd_entries` (per account,
 // unit and day; an entry with an attempt in flight is settled only by reading its day back or by
-// the user) and `backloggd_games`.
+// the user), `backloggd_games` and `backloggd_visits` (when each visit to the site started, for
+// the limits; kept two days), `backloggd_sends` (the fields a user asked to fill in, what they were
+// shown, and the result of each field) and `backloggd_reviews` (the review text last seen on or sent
+// to Backloggd, kept on this PC only).
 
+use super::fields::{self, DateFormat, FieldResult, Values};
 use super::job::Outcome;
 use super::plan::{self, EntryState, GameInfo, Live, Unit};
 use anyhow::Result;
@@ -20,7 +24,11 @@ pub fn migrate(db: &Connection) -> Result<()> {
          CREATE TABLE IF NOT EXISTS backloggd_entries(id INTEGER PRIMARY KEY,account TEXT NOT NULL,unit TEXT NOT NULL,day TEXT NOT NULL,gameId TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',sentMinutes INTEGER NOT NULL DEFAULT 0,pendingMinutes INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'waiting',beforeMinutes INTEGER,targetMinutes INTEGER,first INTEGER NOT NULL DEFAULT 0,statusNotSet INTEGER NOT NULL DEFAULT 0,message TEXT,attempts INTEGER NOT NULL DEFAULT 0,nextAt INTEGER NOT NULL DEFAULT 0,forced INTEGER NOT NULL DEFAULT 0,updatedAt INTEGER NOT NULL,UNIQUE(account,unit,day));
          CREATE INDEX IF NOT EXISTS backloggd_entries_updated ON backloggd_entries(updatedAt,id);
          CREATE TABLE IF NOT EXISTS backloggd_games(gameId TEXT PRIMARY KEY,page TEXT,excluded INTEGER NOT NULL DEFAULT 0,since INTEGER NOT NULL DEFAULT 0,updatedAt INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS backloggd_moves(fromSlug TEXT PRIMARY KEY,toSlug TEXT NOT NULL,updatedAt INTEGER NOT NULL);",
+         CREATE TABLE IF NOT EXISTS backloggd_moves(fromSlug TEXT PRIMARY KEY,toSlug TEXT NOT NULL,updatedAt INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS backloggd_visits(id INTEGER PRIMARY KEY,at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS backloggd_sends(id INTEGER PRIMARY KEY AUTOINCREMENT,account TEXT NOT NULL,gameId TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',slug TEXT NOT NULL,logId TEXT,fields TEXT NOT NULL,shown TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'waiting',results TEXT,message TEXT,committing INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 0,createdAt INTEGER NOT NULL,updatedAt INTEGER NOT NULL);
+         CREATE INDEX IF NOT EXISTS backloggd_sends_account ON backloggd_sends(account,state,id);
+         CREATE TABLE IF NOT EXISTS backloggd_reviews(account TEXT NOT NULL,gameId TEXT NOT NULL,text TEXT NOT NULL,spoilers INTEGER NOT NULL DEFAULT 0,source TEXT NOT NULL,seenAt INTEGER NOT NULL,PRIMARY KEY(account,gameId));",
     )?;
     let columns: HashSet<String> = db
         .prepare("SELECT name FROM pragma_table_info('backloggd_ledger')")?
@@ -95,6 +103,8 @@ pub fn connect(db: &Connection, username: &str, now: i64) -> Result<bool> {
     let changed = last.as_deref().is_some_and(|l| l != username);
     if let Some(old) = last.as_deref().filter(|_| changed) {
         close_account(&tx, old, now)?;
+        drop_sends(&tx, old, OTHER_ACCOUNT_SEND, now)?;
+        remove_value(&tx, "dateFormat")?;
         tx.execute(
             "UPDATE backloggd_entries SET state='sending',nextAt=0,message=?2,updatedAt=?3 WHERE account=?1 AND beforeMinutes IS NOT NULL AND targetMinutes IS NOT NULL AND state='failed'",
             params![username, UNSURE, now],
@@ -135,9 +145,691 @@ pub fn disconnect(db: &Connection, now: i64) -> Result<()> {
             [user],
         )?;
         refresh_entries_for(&tx, user, now)?;
+        drop_sends(&tx, user, DISCONNECTED_SEND, now)?;
     }
     tx.commit()?;
     Ok(())
+}
+
+// ----- sends of a game's fields -----
+
+pub const OTHER_ACCOUNT_SEND: &str =
+    "Another Backloggd account is connected now. This was not sent.";
+pub const DISCONNECTED_SEND: &str = "Backloggd was disconnected. This was not sent.";
+pub const LINKED_SEND: &str =
+    "This game was linked to one with another Backloggd page, so this was not sent. Open Log to Backloggd again.";
+pub const INTERRUPTED: &str = "GameLobbies stopped before this was sent. Nothing was sent.";
+pub const INTERRUPTED_SAVING: &str =
+    "GameLobbies stopped after it began to change Backloggd. Open Log to Backloggd to see what Backloggd shows.";
+pub const MAX_SENDS: i64 = 50;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendState {
+    Waiting,
+    Sending,
+    Sent,
+    Failed,
+    Check,
+    NeedsYou,
+}
+
+impl SendState {
+    pub const ALL: [SendState; 6] = [
+        Self::Waiting,
+        Self::Sending,
+        Self::Sent,
+        Self::Failed,
+        Self::Check,
+        Self::NeedsYou,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Sending => "sending",
+            Self::Sent => "sent",
+            Self::Failed => "failed",
+            Self::Check => "check",
+            Self::NeedsYou => "needsYou",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.as_str() == raw)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SendRow {
+    pub id: i64,
+    pub account: String,
+    pub game_id: String,
+    pub title: String,
+    pub slug: String,
+    pub log_id: Option<String>,
+    pub values: Values,
+    pub shown: Values,
+    pub state: SendState,
+    pub results: Vec<FieldResult>,
+    pub message: Option<String>,
+    pub committing: bool,
+    pub attempts: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+const SEND: &str = "SELECT s.id,s.account,s.gameId,COALESCE(g.title,s.title),s.slug,s.logId,s.fields,s.shown,s.state,s.results,s.message,s.committing,s.attempts,s.createdAt,s.updatedAt FROM backloggd_sends s LEFT JOIN games g ON g.id=s.gameId";
+
+fn read_send(r: &rusqlite::Row) -> rusqlite::Result<SendRow> {
+    let json = |i: usize| -> rusqlite::Result<Values> {
+        Ok(serde_json::from_str(&r.get::<_, String>(i)?).unwrap_or_default())
+    };
+    let state: String = r.get(8)?;
+    Ok(SendRow {
+        id: r.get(0)?,
+        account: r.get(1)?,
+        game_id: r.get(2)?,
+        title: r.get(3)?,
+        slug: r.get(4)?,
+        log_id: r.get(5)?,
+        values: json(6)?,
+        shown: json(7)?,
+        state: SendState::parse(&state).unwrap_or(SendState::Failed),
+        results: r
+            .get::<_, Option<String>>(9)?
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default(),
+        message: r.get(10)?,
+        committing: r.get::<_, i64>(11)? != 0,
+        attempts: r.get(12)?,
+        created_at: r.get(13)?,
+        updated_at: r.get(14)?,
+    })
+}
+
+pub fn send_row(db: &Connection, id: i64) -> Result<Option<SendRow>> {
+    Ok(db
+        .query_row(&format!("{SEND} WHERE s.id=?"), [id], read_send)
+        .optional()?)
+}
+
+pub fn recent_sends(db: &Connection, account: &str, limit: i64) -> Result<Vec<SendRow>> {
+    let mut stmt = db.prepare(&format!(
+        "{SEND} WHERE s.account=? ORDER BY s.updatedAt DESC,s.id DESC LIMIT ?"
+    ))?;
+    let rows = stmt
+        .query_map(params![account, limit], read_send)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+#[allow(clippy::too_many_arguments)]
+/// Queues a send. A send of the same game and log that still waits is merged into it, the new
+/// values winning, so nothing the user asked for earlier is dropped; one that started is left alone.
+pub fn queue_send(
+    db: &Connection,
+    account: &str,
+    game_id: &str,
+    slug: &str,
+    log_id: Option<&str>,
+    values: &Values,
+    shown: &Values,
+    now: i64,
+) -> Result<i64> {
+    let tx = db.unchecked_transaction()?;
+    let mut values = values.clone();
+    let mut shown = shown.clone();
+    let mut log_id = log_id.map(str::to_string);
+    let waiting: Vec<i64> = tx
+        .prepare("SELECT id FROM backloggd_sends WHERE account=? AND gameId=? AND state IN ('waiting','needsYou') ORDER BY id")?
+        .query_map(params![account, game_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in waiting {
+        let Some(old) = send_row(&tx, id)? else {
+            continue;
+        };
+        let other_log = matches!((&old.log_id, &log_id), (Some(a), Some(b)) if a != b);
+        if old.slug != slug || other_log {
+            continue;
+        }
+        log_id = log_id.or(old.log_id.clone());
+        (values, shown) = fields::merge_sends((&old.values, &old.shown), (&values, &shown));
+        tx.execute("DELETE FROM backloggd_sends WHERE id=?", [id])?;
+    }
+    let (values, shown, log_id) = (&values, &shown, log_id.as_deref());
+    let title: String = tx
+        .query_row("SELECT title FROM games WHERE id=?", [game_id], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .unwrap_or_default();
+    tx.execute(
+        "INSERT INTO backloggd_sends(account,gameId,title,slug,logId,fields,shown,state,createdAt,updatedAt) VALUES(?1,?2,?3,?4,?5,?6,?7,'waiting',?8,?8)",
+        params![
+            account,
+            game_id,
+            title,
+            slug,
+            log_id,
+            serde_json::to_string(values)?,
+            serde_json::to_string(shown)?,
+            now
+        ],
+    )?;
+    let id = tx.last_insert_rowid();
+    tx.execute(
+        "DELETE FROM backloggd_sends WHERE account=?1 AND state IN ('sent','failed','check') AND id NOT IN (SELECT id FROM backloggd_sends WHERE account=?1 ORDER BY updatedAt DESC,id DESC LIMIT ?2)",
+        params![account, MAX_SENDS],
+    )?;
+    tx.commit()?;
+    Ok(id)
+}
+
+/// Games were linked: the waiting sends of the games that are gone move to the kept game when it
+/// has the same Backloggd page, and are merged with its own, the newer values winning; otherwise
+/// they fail with a message. A send that started is never moved.
+pub fn link_sends(db: &Connection, keep: &str, gone: &[String], now: i64) -> Result<()> {
+    let page = resolve_slug(db, keep)?.map(|(slug, _)| slug);
+    let waiting = |game: &str| -> Result<Vec<i64>> {
+        Ok(db
+            .prepare("SELECT id FROM backloggd_sends WHERE gameId=? AND state IN ('waiting','needsYou') ORDER BY id")?
+            .query_map([game], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    };
+    for game in gone.iter().filter(|g| g.as_str() != keep) {
+        for id in waiting(game)? {
+            let Some(row) = send_row(db, id)? else {
+                continue;
+            };
+            if page.as_deref() == Some(row.slug.as_str()) {
+                db.execute(
+                    "UPDATE backloggd_sends SET gameId=?2,updatedAt=?3 WHERE id=?1",
+                    params![id, keep, now],
+                )?;
+            } else {
+                db.execute(
+                    "UPDATE backloggd_sends SET gameId=?4,state='failed',message=?2,updatedAt=?3 WHERE id=?1",
+                    params![id, LINKED_SEND, now, keep],
+                )?;
+            }
+        }
+    }
+    let mut last: Option<SendRow> = None;
+    for id in waiting(keep)? {
+        let Some(row) = send_row(db, id)? else {
+            continue;
+        };
+        let Some(old) = last.take().filter(|old| {
+            old.account == row.account
+                && old.slug == row.slug
+                && !matches!((&old.log_id, &row.log_id), (Some(a), Some(b)) if a != b)
+        }) else {
+            last = Some(row);
+            continue;
+        };
+        let (values, shown) =
+            fields::merge_sends((&old.values, &old.shown), (&row.values, &row.shown));
+        db.execute(
+            "UPDATE backloggd_sends SET fields=?2,shown=?3,logId=?4,updatedAt=?5 WHERE id=?1",
+            params![
+                id,
+                serde_json::to_string(&values)?,
+                serde_json::to_string(&shown)?,
+                row.log_id.clone().or(old.log_id.clone()),
+                now
+            ],
+        )?;
+        db.execute("DELETE FROM backloggd_sends WHERE id=?", [old.id])?;
+        last = send_row(db, id)?;
+    }
+    Ok(())
+}
+
+/// The send that goes next: the oldest that waits, of the connected account.
+pub fn next_send(db: &Connection) -> Result<Option<SendRow>> {
+    let Some((user, _)) = account(db)?.current().map(|(u, c)| (u.to_string(), c)) else {
+        return Ok(None);
+    };
+    Ok(db
+        .query_row(
+            &format!("{SEND} WHERE s.account=? AND s.state='waiting' ORDER BY s.id LIMIT 1"),
+            [user],
+            read_send,
+        )
+        .optional()?)
+}
+
+/// Starts a send that waits; false if it no longer waits (it was cancelled meanwhile).
+pub fn begin_send(db: &Connection, id: i64, now: i64) -> Result<bool> {
+    Ok(db.execute(
+        "UPDATE backloggd_sends SET state='sending',committing=0,attempts=attempts+1,message=NULL,updatedAt=?2 WHERE id=?1 AND state='waiting'",
+        params![id, now],
+    )? == 1)
+}
+
+/// Stored before Save is clicked: a send that stops after this is never sent again by itself.
+/// Stored before the first change on Backloggd's form: from then on the send may be public, and a
+/// stop or restart ends in `check`, never in a send by itself.
+pub fn mark_committing(db: &Connection, id: i64, now: i64) -> Result<()> {
+    let changed = db.execute(
+        "UPDATE backloggd_sends SET committing=1,updatedAt=?2 WHERE id=?1 AND state='sending'",
+        params![id, now],
+    )?;
+    anyhow::ensure!(changed == 1, "the send is no longer running");
+    Ok(())
+}
+
+pub fn finish_send(
+    db: &Connection,
+    id: i64,
+    state: SendState,
+    results: &[FieldResult],
+    message: Option<&str>,
+    now: i64,
+) -> Result<()> {
+    db.execute(
+        "UPDATE backloggd_sends SET state=?2,results=?3,message=?4,updatedAt=?5 WHERE id=?1",
+        params![
+            id,
+            state.as_str(),
+            serde_json::to_string(results)?,
+            message,
+            now
+        ],
+    )?;
+    if matches!(state, SendState::Sent | SendState::Check) {
+        forget_review_text(db, id)?;
+    }
+    Ok(())
+}
+
+/// A send that can't go again doesn't keep the review text it sent.
+fn forget_review_text(db: &Connection, id: i64) -> Result<()> {
+    let Some(row) = send_row(db, id)? else {
+        return Ok(());
+    };
+    let blank = |mut v: Values| {
+        if let Some(r) = v.review.as_mut() {
+            r.text.clear();
+        }
+        v
+    };
+    if row.values.review.is_some() || row.shown.review.is_some() {
+        db.execute(
+            "UPDATE backloggd_sends SET fields=?2,shown=?3 WHERE id=?1",
+            params![
+                id,
+                serde_json::to_string(&blank(row.values))?,
+                serde_json::to_string(&blank(row.shown))?
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Sends that were running when GameLobbies stopped: one that had begun to change the form needs a
+/// look, the others changed nothing.
+pub fn recover_sends(db: &Connection, now: i64) -> Result<usize> {
+    let a = db.execute(
+        "UPDATE backloggd_sends SET state='check',message=?1,updatedAt=?2 WHERE state='sending' AND committing<>0",
+        params![INTERRUPTED_SAVING, now],
+    )?;
+    let b = db.execute(
+        "UPDATE backloggd_sends SET state='failed',message=?1,updatedAt=?2 WHERE state='sending'",
+        params![INTERRUPTED, now],
+    )?;
+    Ok(a + b)
+}
+
+/// Sends that waited for the user to sign in or finish a check go again once that is done. Nothing
+/// of them was filled in, as that stop happens only while pages load.
+pub fn requeue_needs(db: &Connection, now: i64) -> Result<usize> {
+    Ok(db.execute(
+        "UPDATE backloggd_sends SET state='waiting',message=NULL,updatedAt=?1 WHERE state='needsYou'",
+        [now],
+    )?)
+}
+
+fn drop_sends(db: &Connection, account: &str, message: &str, now: i64) -> Result<()> {
+    db.execute(
+        "UPDATE backloggd_sends SET state='failed',message=?2,updatedAt=?3 WHERE account=?1 AND state IN ('waiting','needsYou')",
+        params![account, message, now],
+    )?;
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendChange {
+    Done,
+    Refused(&'static str),
+}
+
+/// Removes a send from the list. One that is running can't be removed.
+pub fn cancel_send(db: &Connection, id: i64) -> Result<SendChange> {
+    let Some(row) = send_row(db, id)? else {
+        return Ok(SendChange::Done);
+    };
+    if row.state == SendState::Sending {
+        return Ok(SendChange::Refused(
+            "This is being sent now and can't be cancelled.",
+        ));
+    }
+    db.execute("DELETE FROM backloggd_sends WHERE id=?", [id])?;
+    Ok(SendChange::Done)
+}
+
+/// Sends a failed send again. One whose result is unknown is read first, never repeated by itself.
+pub fn retry_send(db: &Connection, id: i64, now: i64) -> Result<SendChange> {
+    let Some(row) = send_row(db, id)? else {
+        return Ok(SendChange::Refused("This entry no longer exists."));
+    };
+    match row.state {
+        SendState::Failed => {
+            db.execute(
+                "UPDATE backloggd_sends SET state='waiting',committing=0,message=NULL,results=NULL,updatedAt=?2 WHERE id=?1",
+                params![id, now],
+            )?;
+            Ok(SendChange::Done)
+        }
+        SendState::Check => Ok(SendChange::Refused(
+            "Open Log to Backloggd to see what Backloggd shows, then send again.",
+        )),
+        _ => Ok(SendChange::Done),
+    }
+}
+
+/// When the last read of a game's log started, so a send right after it needs no gap. Only a read
+/// that worked is stored.
+pub fn set_last_read(db: &Connection, game_id: &str, at: i64) -> Result<()> {
+    set_value(db, "lastRead", &format!("{at} {game_id}"))
+}
+
+pub fn last_read(db: &Connection) -> Result<Option<(i64, String)>> {
+    Ok(get_value(db, "lastRead")?.and_then(|v| {
+        let (at, game) = v.split_once(' ')?;
+        Some((at.parse().ok()?, game.to_string()))
+    }))
+}
+
+pub fn date_format(db: &Connection) -> Result<Option<DateFormat>> {
+    Ok(get_value(db, "dateFormat")?.and_then(|v| DateFormat::from_code(&v)))
+}
+
+pub fn set_date_format(db: &Connection, format: Option<DateFormat>) -> Result<()> {
+    match format {
+        Some(f) => set_value(db, "dateFormat", &f.code()),
+        None => Ok(()),
+    }
+}
+
+pub fn forget_date_format(db: &Connection) -> Result<()> {
+    remove_value(db, "dateFormat")
+}
+
+/// No read or send of a game's log follows its last change for this long.
+pub const AFTER_CHANGE_MS: i64 = 60_000;
+
+/// When a send last changed a game's log (its page), stored when the send ends.
+pub fn set_last_change(db: &Connection, slug: &str, at: i64) -> Result<()> {
+    set_value(db, "lastChange", &format!("{at} {slug}"))
+}
+
+/// Until when a game's page waits after its last change, if it still does. A change in the future
+/// (the clock was moved back) is written back as now, so the wait ends.
+pub fn change_wait(db: &Connection, slug: &str, now: i64) -> Result<Option<i64>> {
+    let Some((at, page)) = get_value(db, "lastChange")?.and_then(|v| {
+        let (at, page) = v.split_once(' ')?;
+        Some((at.parse::<i64>().ok()?, page.to_string()))
+    }) else {
+        return Ok(None);
+    };
+    if at > now {
+        set_last_change(db, &page, now)?;
+    }
+    Ok((page == slug)
+        .then_some(at.min(now) + AFTER_CHANGE_MS)
+        .filter(|until| *until > now))
+}
+
+/// Backloggd keeps Playing the moment it is clicked, so the games of the visit's days show it here
+/// too at once, even if the visit fails afterwards. Returns the games whose status changed here.
+pub fn playing_set(db: &Connection, plans: &[JobPlan]) -> Result<Vec<String>> {
+    let mut changed = Vec::new();
+    for plan in plans {
+        for game in entry_games(db, plan.entry_id)? {
+            if crate::backlog::playing_on_backloggd(db, &game)? && !changed.contains(&game) {
+                changed.push(game);
+            }
+        }
+    }
+    Ok(changed)
+}
+/// The end of a visit: the gap to the next one counts from here.
+pub fn end_visit(db: &Connection, now: i64) -> Result<()> {
+    set_value(db, "visitEnd", &now.to_string())
+}
+
+fn after_end(db: &Connection, now: i64, at: (i64, plan::Wait)) -> Result<(i64, plan::Wait)> {
+    let mut end = number(db, "visitEnd")?;
+    if end > now {
+        end_visit(db, now)?;
+        end = now;
+    }
+    let gap_at = end + plan::job_gap_ms(failures(db)?);
+    Ok(if end > 0 && gap_at > at.0 {
+        (gap_at, plan::Wait::Gap)
+    } else {
+        at
+    })
+}
+
+// ----- the review as Backloggd has it -----
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeenReview {
+    pub text: String,
+    pub spoilers: bool,
+    pub source: &'static str,
+    pub seen_at: i64,
+}
+
+pub fn set_seen_review(
+    db: &Connection,
+    account: &str,
+    game_id: &str,
+    text: &str,
+    spoilers: bool,
+    sent: bool,
+    now: i64,
+) -> Result<()> {
+    db.execute(
+        "INSERT INTO backloggd_reviews(account,gameId,text,spoilers,source,seenAt) VALUES(?1,?2,?3,?4,?5,?6)
+         ON CONFLICT(account,gameId) DO UPDATE SET text=excluded.text,spoilers=excluded.spoilers,source=excluded.source,seenAt=excluded.seenAt",
+        params![
+            account,
+            game_id,
+            text,
+            spoilers as i64,
+            if sent { "sent" } else { "read" },
+            now
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn seen_review(db: &Connection, account: &str, game_id: &str) -> Result<Option<SeenReview>> {
+    Ok(db
+        .query_row(
+            "SELECT text,spoilers,source,seenAt FROM backloggd_reviews WHERE account=? AND gameId=?",
+            params![account, game_id],
+            |r| {
+                Ok(SeenReview {
+                    text: r.get(0)?,
+                    spoilers: r.get::<_, i64>(1)? != 0,
+                    source: if r.get::<_, String>(2)? == "sent" {
+                        "sent"
+                    } else {
+                        "read"
+                    },
+                    seen_at: r.get(3)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Review texts and sends of games that are no longer in the library are not kept.
+pub fn forget_removed(db: &Connection) -> Result<()> {
+    db.execute(
+        "DELETE FROM backloggd_reviews WHERE gameId NOT IN (SELECT id FROM games)",
+        [],
+    )?;
+    db.execute(
+        "DELETE FROM backloggd_sends WHERE state<>'sending' AND gameId NOT IN (SELECT id FROM games)",
+        [],
+    )?;
+    Ok(())
+}
+
+fn number(db: &Connection, key: &str) -> Result<i64> {
+    Ok(get_value(db, key)?
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0))
+}
+
+/// The start of a visit is stored before the first page loads, so a crash or restart still
+/// counts it. A start in the future (the clock was moved back) is moved to now.
+pub fn record_visit(db: &Connection, now: i64) -> Result<()> {
+    db.execute("UPDATE backloggd_visits SET at=?1 WHERE at>?1", [now])?;
+    db.execute(
+        "DELETE FROM backloggd_visits WHERE at<=?",
+        [now - 2 * plan::DAY_MS],
+    )?;
+    db.execute("INSERT INTO backloggd_visits(at) VALUES(?)", [now])?;
+    Ok(())
+}
+
+pub fn visits(db: &Connection, now: i64) -> Result<Vec<i64>> {
+    let mut stmt = db.prepare("SELECT MIN(at,?1) FROM backloggd_visits WHERE at>?2")?;
+    let rows = stmt
+        .query_map(params![now, now - plan::DAY_MS], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pause {
+    pub until: i64,
+    pub reason: Option<plan::Stop>,
+}
+
+/// A pause never lasts longer than the longest one from now, even after the clock moved back.
+pub fn pause(db: &Connection, now: i64) -> Result<Pause> {
+    let until = number(db, "pauseUntil")?.min(now + plan::MAX_PAUSE_MS);
+    Ok(Pause {
+        until,
+        reason: (until > now)
+            .then(|| get_value(db, "pauseReason"))
+            .transpose()?
+            .flatten()
+            .and_then(|r| plan::Stop::parse(&r)),
+    })
+}
+
+pub fn failures(db: &Connection) -> Result<u32> {
+    Ok(number(db, "failures")?.clamp(0, 100) as u32)
+}
+
+pub fn set_failures(db: &Connection, failures: u32) -> Result<()> {
+    set_value(db, "failures", &failures.to_string())
+}
+
+/// Stops all Backloggd work for a while; stops in a row wait longer.
+pub fn stop(db: &Connection, reason: plan::Stop, now: i64) -> Result<i64> {
+    let tx = db.unchecked_transaction()?;
+    let strikes = (number(&tx, "strikes")?.clamp(0, 100) + 1) as u32;
+    let until = now + plan::pause_ms(reason, strikes);
+    let until = until.max(pause(&tx, now)?.until);
+    set_value(&tx, "strikes", &strikes.to_string())?;
+    set_value(&tx, "pauseUntil", &until.to_string())?;
+    set_value(&tx, "pauseReason", reason.as_str())?;
+    tx.commit()?;
+    Ok(until)
+}
+
+pub fn clear_strikes(db: &Connection) -> Result<()> {
+    remove_value(db, "strikes")
+}
+
+/// Times left in the future by a clock that was moved back are written back as now. Only reading them
+/// as now would move them along with the clock, and the wait would never end.
+pub fn next_visit(db: &Connection, now: i64) -> Result<(i64, plan::Wait)> {
+    db.execute("UPDATE backloggd_visits SET at=?1 WHERE at>?1", [now])?;
+    let longest = now + plan::MAX_PAUSE_MS;
+    if number(db, "pauseUntil")? > longest {
+        set_value(db, "pauseUntil", &longest.to_string())?;
+    }
+    let at = plan::next_visit(&visits(db, now)?, now, failures(db)?, pause(db, now)?.until);
+    after_end(db, now, at)
+}
+
+/// When a send of a game's fields may visit Backloggd: right after a read of its own window that
+/// worked, without the gap; never within a minute of the page's last change.
+pub fn next_send_visit(
+    db: &Connection,
+    now: i64,
+    game_id: &str,
+    slug: &str,
+) -> Result<(i64, plan::Wait)> {
+    next_visit(db, now)?;
+    let failures = failures(db)?;
+    let read = last_read(db)?
+        .filter(|(_, g)| g == game_id && failures == 0)
+        .map(|(at, _)| at);
+    let visits = visits(db, now)?;
+    let own =
+        read.is_some_and(|at| visits.iter().max() == Some(&at) && now - at <= plan::READ_SEND_MS);
+    let mut at = plan::next_send_visit(&visits, now, failures, pause(db, now)?.until, read);
+    if !own {
+        at = after_end(db, now, at)?;
+    }
+    if let Some(until) = change_wait(db, slug, now)? {
+        if until > at.0 {
+            at = (until, plan::Wait::Gap);
+        }
+    }
+    Ok(at)
+}
+
+/// Roughly how many visits the work already waiting needs: a day with an attempt in flight goes
+/// alone, other days of one page go together.
+pub fn queued_visits(db: &Connection, now: i64, auto: bool) -> Result<usize> {
+    let mut per_unit: HashMap<Unit, usize> = HashMap::new();
+    let mut alone = 0;
+    for e in due(db, now + 30 * plan::DAY_MS, &HashSet::new(), auto)? {
+        if e.in_flight() {
+            alone += 1;
+        } else {
+            *per_unit.entry(e.unit).or_default() += 1;
+        }
+    }
+    Ok(alone
+        + per_unit
+            .values()
+            .map(|n| n.div_ceil(MAX_BATCH))
+            .sum::<usize>())
+}
+
+/// The library games whose play an entry sent, a linked game counting as the game it is part of.
+pub fn entry_games(db: &Connection, entry_id: i64) -> Result<Vec<String>> {
+    let mut stmt = db.prepare(
+        "SELECT DISTINCT COALESCE(k.gameId,l.gameId) FROM backloggd_ledger l LEFT JOIN game_links k ON k.memberId=l.gameId
+         WHERE l.entryId=?1 AND EXISTS(SELECT 1 FROM games g WHERE g.id=COALESCE(k.gameId,l.gameId)) ORDER BY 1",
+    )?;
+    let rows = stmt
+        .query_map([entry_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1080,6 +1772,7 @@ fn apply_outcome_with(
             target,
             first,
             status_not_set,
+            playing_set,
             ..
         } => {
             anyhow::ensure!(
@@ -1087,6 +1780,11 @@ fn apply_outcome_with(
                 "the outcome is not the stored attempt"
             );
             credit(&tx, id, now)?;
+            if *playing_set {
+                for game in entry_games(&tx, id)? {
+                    crate::backlog::playing_on_backloggd(&tx, &game)?;
+                }
+            }
             if !status_not_set && settled {
                 tx.execute(
                     "UPDATE backloggd_entries SET statusNotSet=0,message=NULL WHERE account=?1 AND unit=?2 AND statusNotSet<>0",
@@ -1158,7 +1856,8 @@ fn apply_outcome_with(
         Outcome::Redirect { slug } if !e.in_flight() && plan::valid_slug(slug) => {
             redirect(&tx, &e, slug, now)?;
         }
-        Outcome::Redirect { .. } | Outcome::Needs(_) | Outcome::Cancelled => {}
+        Outcome::Redirect { .. } | Outcome::Needs(_) | Outcome::Stopped(_) | Outcome::Cancelled => {
+        }
     }
     tx.commit()?;
     Ok(())

@@ -1,20 +1,22 @@
 // What the Accounts section and the first-time setup say and do. Tested by accounts.test.mjs.
+import { t } from './i18n.ts'
+import { valuesOf } from './messages.ts'
 import type { AccountStatus, SetupChoice, SetupStore, SetupStoreInfo } from './types'
 
 export type AccountState = 'ok' | 'partial' | 'off' | 'installed'
 export interface AccountLine { state: AccountState; label: string; pill: string }
 
 export function accountLine(status: AccountStatus): AccountLine {
-  if (!status.available) return { state: 'installed', label: 'No sign-in for this store · games installed on this PC are found', pill: 'Installed only' }
-  if (status.signingIn) return { state: 'partial', label: status.store === 'steam' ? 'Continue signing in to Steam in your browser' : status.store === 'gog' ? 'Sign in to GOG in your browser, then paste the address it ends on' : 'Finish signing in to ' + status.name + ' in its sign-in window', pill: 'Signing in' }
-  if (!status.signedIn) return { state: 'off', label: status.store === 'playstation' ? 'Sign in to list your PS4 and PS5 games' : 'Not signed in · installed games only', pill: 'Not signed in' }
-  if (status.mode === 'installed') return status.store === 'playstation' ? { state: 'partial', label: 'Signed in · PlayStation games are not listed', pill: 'Off' } : { state: 'partial', label: 'Signed in · showing installed games only', pill: 'Installed only' }
-  if (status.store === 'steam' && !status.keySet) return { state: 'partial', label: 'Signed in · add a Steam Web API key to list the games you own', pill: 'Key missing' }
-  if (status.last?.needsSignIn) return { state: 'partial', label: 'The saved sign-in no longer works · sign in again', pill: 'Sign in again' }
-  if (status.store === 'steam') return { state: 'ok', label: 'Signed in · owned games and Steam playtime are synced', pill: 'Signed in' }
-  if (status.store === 'gog') return { state: 'ok', label: 'Signed in · owned games and GOG playtime are synced', pill: 'Signed in' }
-  if (status.store === 'playstation') return { state: 'ok', label: 'Signed in · PS4 and PS5 games you bought or played are listed (console only)', pill: 'Signed in' }
-  return { state: 'ok', label: 'Signed in · owned games are synced', pill: 'Signed in' }
+  if (!status.available) return { state: 'installed', label: t('accounts.lineNoSignIn'), pill: t('accounts.pillInstalled') }
+  if (status.signingIn) return { state: 'partial', label: status.store === 'steam' ? t('accounts.lineSteamSigningIn') : status.store === 'gog' ? t('accounts.lineGogSigningIn') : t('accounts.lineOtherSigningIn', { name: status.name }), pill: t('accounts.pillSigningIn') }
+  if (!status.signedIn) return { state: 'off', label: status.store === 'playstation' ? t('accounts.lineSignInPlaystation') : t('accounts.lineNotSignedIn'), pill: t('accounts.pillNotSignedIn') }
+  if (status.mode === 'installed') return status.store === 'playstation' ? { state: 'partial', label: t('accounts.linePlaystationOff'), pill: t('common.off') } : { state: 'partial', label: t('accounts.lineInstalledOnly'), pill: t('accounts.pillInstalled') }
+  if (status.store === 'steam' && !status.keySet) return { state: 'partial', label: t('accounts.lineKeyMissing'), pill: t('accounts.pillKeyMissing') }
+  if (status.last?.needsSignIn) return { state: 'partial', label: t('accounts.lineSignInExpired'), pill: t('accounts.signInAgain') }
+  if (status.store === 'steam') return { state: 'ok', label: t('accounts.lineSteamOk'), pill: t('accounts.pillSignedIn') }
+  if (status.store === 'gog') return { state: 'ok', label: t('accounts.lineGogOk'), pill: t('accounts.pillSignedIn') }
+  if (status.store === 'playstation') return { state: 'ok', label: t('accounts.linePlaystationOk'), pill: t('accounts.pillSignedIn') }
+  return { state: 'ok', label: t('accounts.lineOk'), pill: t('accounts.pillSignedIn') }
 }
 
 export const canSync = (status: AccountStatus) => status.available && status.signedIn && status.mode === 'account' && (status.store !== 'steam' || status.keySet) && !status.signingIn
@@ -43,4 +45,7 @@ export function choicesFor(stores: SetupStoreInfo[], picked: SetupStore[], choic
 
 export const setupOptions = (store: SetupStoreInfo): SetupChoice[] => !store.signIn ? ['installed', 'skip'] : store.id === 'playstation' ? ['signin', 'skip'] : ['signin', 'installed', 'skip']
 
-export const choiceLabel: Record<SetupChoice, string> = { signin: 'Sign in', installed: 'Installed files only', skip: 'Skip' }
+export const choiceLabel: Record<SetupChoice, string> = { get signin() { return t('accounts.choiceSignIn') }, get installed() { return t('accounts.installedFiles') }, get skip() { return t('accounts.skip') } }
+
+/** The store named in a "Signed in to {store} as {name}." message of Rust, in any language. */
+export const signedInStore = (message: string): string | undefined => valuesOf(message, 'Signed in to {1} as {2}.')?.[0] // i18n-same: the English text of Rust

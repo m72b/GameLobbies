@@ -17,7 +17,9 @@ use super::{lock, BackloggdState};
 use crate::accounts::devtools;
 use std::time::Duration;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 use url::Url;
 
 pub const LABEL: &str = "backloggd";
@@ -209,6 +211,10 @@ impl Host for WindowHost {
         tokio::time::sleep(Duration::from_millis(ms)).await;
     }
 
+    fn refused(&self) -> Option<plan::Stop> {
+        lock(&self.app.state::<BackloggdState>().inner).refusal
+    }
+
     fn still_owed(&self, day: &str) -> bool {
         let Some(plan) = self.plans.iter().find(|p| p.day == day) else {
             return false;
@@ -218,6 +224,24 @@ impl Host for WindowHost {
         super::store::still_owed(&conn, plan).unwrap_or(false)
     }
 
+    fn playing_set(&self) {
+        let changed = {
+            let state = self.app.state::<crate::state::AppState>();
+            let conn = state.db.lock();
+            super::store::playing_set(&conn, &self.plans)
+        };
+        match changed {
+            Ok(games) => {
+                for game in games {
+                    log::info!("Backloggd: the game now shows Playing here too.");
+                    let _ = self
+                        .app
+                        .emit("backlog:changed", serde_json::json!({ "gameId": game }));
+                }
+            }
+            Err(e) => log::error!("Backloggd: could not show Playing here: {e:#}"),
+        }
+    }
     fn persist(&self, day: &str, before: i64, target: i64) -> Result<(), String> {
         if self.app.state::<BackloggdState>().generation() != self.generation {
             return Err("cancelled".into());
@@ -389,6 +413,7 @@ fn harden_webview2(
                 continue;
             };
             let page_log = page_log.clone();
+            let refusal_app = app.clone();
             let mut token = 0i64;
             let _ = receiver.add_DevToolsProtocolEventReceived(
                 &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
@@ -396,6 +421,12 @@ fn harden_webview2(
                         let mut json = windows_core::PWSTR::null();
                         args.ParameterObjectAsJson(&mut json)?;
                         let json = take_pwstr(json);
+                        if event == "Network.responseReceived" {
+                            if let Some(stop) = plan::refusal(&json) {
+                                let state = refusal_app.state::<BackloggdState>();
+                                lock(&state.inner).refusal.get_or_insert(stop);
+                            }
+                        }
                         if let Some(line) = lock(&page_log).line(event, &json) {
                             log::info!("Backloggd page: {}", plan::redact(&line));
                         }

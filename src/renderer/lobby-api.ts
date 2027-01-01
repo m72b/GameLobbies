@@ -2,20 +2,22 @@
 // Replaces the Electron preload script; the API shape is unchanged.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, SaveBackupNotice, SaveJob, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress } from '../shared/types'
+import { translateFields } from '../shared/message-fields'
+import { translateMessage } from '../shared/messages'
+import type { AccountStatus, ArtChangedEvent, BackloggdStatus, StorageProgress, IgdbBulkProgress, IgdbMetadataEvent, LobbyAPI, LocalScanProgress, LocalScanSummary, RetroStatus, RunningGame, SaveBackupNotice, SaveJob, Settings, SettingsSection, SteamGridDbFetchSummary, UnknownGame, UnlockNotice, UpdateProgress, WatchStatus } from '../shared/types'
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
-    return await invoke<T>(command, args)
+    return translateFields(await invoke<T>(command, args))
   } catch (error) {
-    throw error instanceof Error ? error : new Error(String(error))
+    throw error instanceof Error ? error : new Error(translateMessage(String(error)))
   }
 }
 
 function subscribe<T>(event: string, callback: (payload: T) => void): () => void {
   let disposed = false
   let unlisten: (() => void) | undefined
-  void listen<T>(event, message => callback(message.payload)).then(off => {
+  void listen<T>(event, message => callback(translateFields(message.payload))).then(off => {
     if (disposed) off()
     else unlisten = off
   })
@@ -29,6 +31,7 @@ const api: LobbyAPI = {
   window: {
     minimize: () => call('window_minimize'),
     toggleMaximize: () => call('window_toggle_maximize'),
+    setFullscreen: on => call('window_set_fullscreen', { on }),
     close: () => call('window_close'),
     isMaximized: () => call('window_is_maximized')
   },
@@ -40,7 +43,7 @@ const api: LobbyAPI = {
     cancelLaunch: pendingId => call('library_launch_cancel', { pendingId }),
     pendingLaunch: pendingId => call('library_launch_pending', { pendingId }),
     save: game => call('library_save', { game }),
-    remove: id => call('library_remove', { id }),
+    remove: (id, block) => call('library_remove', { id, block: block ?? false }),
     linkPreview: (gameIds, title) => call('library_link_preview', { gameIds, title: title ?? null }),
     link: (gameIds, choices, reviewId) => call('library_link', { gameIds, choices, reviewId: reviewId ?? null }),
     unlinkPreview: (gameId, route) => call('library_unlink_preview', { gameId, route }),
@@ -66,6 +69,12 @@ const api: LobbyAPI = {
     onChanged: callback => subscribe<Settings>('settings:changed', callback),
     open: section => call('settings_open', { section: section ?? null }),
     onOpen: callback => subscribe<SettingsSection | null>('settings:open', callback)
+  },
+  appearance: {
+    chooseWallpaper: () => call('appearance_choose_wallpaper'),
+    removeWallpaper: () => call('appearance_remove_wallpaper'),
+    chooseLogo: () => call('appearance_choose_logo'),
+    removeLogo: () => call('appearance_remove_logo')
   },
   theme: {
     load: url => call('theme_load', { url }),
@@ -108,7 +117,9 @@ const api: LobbyAPI = {
     remove: (id, mode) => call('roots_remove', { id, mode: mode ?? null }),
     rescan: (id, options) => call('roots_rescan', { id: id ?? null, full: options?.full ?? false }),
     onProgress: callback => subscribe<LocalScanProgress>('library-scan:progress', callback),
-    onFinished: callback => subscribe<LocalScanSummary>('library-scan:finished', callback)
+    onFinished: callback => subscribe<LocalScanSummary>('library-scan:finished', callback),
+    watchStatus: () => call('roots_watch_status'),
+    onWatchChanged: callback => subscribe<WatchStatus>('rom-watch:changed', callback)
   },
   review: {
     list: includeResolved => call('review_list', { includeResolved: includeResolved ?? false }),
@@ -128,6 +139,29 @@ const api: LobbyAPI = {
   backup: {
     export: () => call('backup_export'),
     import: () => call('backup_import')
+  },
+  reviewText: {
+    get: gameId => call('review_text_get', { gameId }),
+    save: (gameId, text, spoilers) => call('review_text_save', { gameId, text, spoilers: spoilers ?? null })
+  },
+  beatTimes: {
+    get: gameId => call('beat_times_get', { gameId }),
+    save: (gameId, times) => call('beat_times_save', { gameId, times })
+  },
+  blocked: {
+    list: () => call('blocked_games_list'),
+    allow: (store, storeId) => call('blocked_games_allow', { store, storeId }),
+    onChanged: callback => subscribe('blocked:changed', () => callback())
+  },
+  backlog: {
+    list: () => call('backlog_list'),
+    get: gameId => call('backlog_get', { gameId }),
+    finishInfo: gameId => call('backlog_finish_info', { gameId }),
+    setStatus: (gameId, status) => call('backlog_set_status', { gameId, status }),
+    finish: (gameId, completion) => call('backlog_finish', { gameId, completion }),
+    saveCompletion: (gameId, id, completion) => call('backlog_save_completion', { gameId, id, completion }),
+    deleteCompletion: (gameId, id) => call('backlog_delete_completion', { gameId, id }),
+    onChanged: callback => subscribe<{ gameId: string }>('backlog:changed', callback)
   },
   collections: {
     list: () => call('collections_list'),
@@ -204,6 +238,10 @@ const api: LobbyAPI = {
     setGame: (gameId, page, excluded) => call('backloggd_set_game', { gameId, page, excluded }),
     pastSessions: gameId => call('backloggd_past_sessions', { gameId }),
     addSessions: (gameId, ids) => call('backloggd_add_sessions', { gameId, ids }),
+    fields: gameId => call('backloggd_fields', { gameId }),
+    sendFields: (gameId, values, shown, logId) => call('backloggd_send_fields', { gameId, values, shown, logId: logId ?? null }),
+    cancelFields: id => call('backloggd_cancel_fields', { id }),
+    review: gameId => call('backloggd_review', { gameId }),
     onChanged: callback => subscribe<BackloggdStatus>('backloggd:changed', callback)
   },
   setup: {

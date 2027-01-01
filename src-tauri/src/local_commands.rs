@@ -67,6 +67,7 @@ fn picked_root(picks: &crate::picks::PickedPaths, kind: &str, path: &str) -> Cmd
 
 #[tauri::command]
 pub async fn roots_add(
+    app: AppHandle,
     state: State<'_, AppState>,
     kind: String,
     path: String,
@@ -77,6 +78,7 @@ pub async fn roots_add(
     roots::insert(&state.db.lock(), &kind, &display, &key).map_err(err)?;
     state.picks.forget(root_pick_kind(&kind)?, &picked);
     state.tracker.library_changed();
+    crate::rom_watch::sync(&app);
     list_roots(&state)
 }
 
@@ -109,12 +111,14 @@ pub async fn roots_browse(
 
 #[tauri::command]
 pub async fn roots_set_enabled(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     enabled: bool,
 ) -> CmdResult<Vec<LibraryRoot>> {
     let id = id_arg(&id, "Library folder")?;
     roots::set_enabled(&state.db.lock(), &id, enabled).map_err(err)?;
+    crate::rom_watch::sync(&app);
     list_roots(&state)
 }
 
@@ -155,6 +159,7 @@ pub async fn roots_remove(
     }
     notify_library(&app, &state);
     notify_review(&app);
+    crate::rom_watch::sync(&app);
     list_roots(&state)
 }
 
@@ -337,11 +342,11 @@ pub(crate) async fn confirm_natively(
     window
         .dialog()
         .message(message)
-        .title(title)
+        .title(crate::messages::word(title))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            ok.to_string(),
-            "Cancel".to_string(),
+            crate::messages::word(ok),
+            crate::messages::word("Cancel"),
         ))
         .parent(window)
         .show(move |confirmed| {

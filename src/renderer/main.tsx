@@ -5,9 +5,11 @@ import './lobby-api'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { applyLanguage, rememberedLanguage } from './language'
 import '@fontsource/quantico/400.css'
 import '@fontsource/quantico/700.css'
 import './styles.css'
+import './rtl.css'
 
 if (!Object.isFrozen(Object.prototype)) console.warn('GameLobbies: Object.prototype is not frozen; /freeze-prototype.js did not run.')
 
@@ -16,4 +18,4 @@ window.addEventListener('keydown', event => {
   if (event.ctrlKey && !event.altKey && event.code === 'KeyA' && !typing) event.preventDefault()
 })
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>)
+void applyLanguage(rememberedLanguage()).catch(() => undefined).then(() => createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>))

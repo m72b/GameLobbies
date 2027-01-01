@@ -243,8 +243,12 @@ async fn a_changed_or_restored_launcher_asks_again() {
         play_sessions: None,
         game_links: None,
         collections: None,
+        backlog: None,
+        reviews: None,
+        beat_times: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
         launchers: Some(all),
     };
     let json = serde_json::to_value(&backup).unwrap();

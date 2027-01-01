@@ -72,13 +72,21 @@ A library that already has games shows an **Add store accounts** banner above th
 - **What is read**, from Rust, never from the page: the PS4 and PS5 games you bought (the **Purchased** list of your PlayStation game library) and the games you played recently. PS Plus monthly games, pre-orders and expired items are left out, unless you played them. The PS4 and PS5 versions of one game become one entry. PS3, PS Vita and PS Plus streaming games are not listed.
 - **Console games**: they can't run on a PC, so they are listed as not installed and **Play** says *… is a PlayStation console game, so it can't be started on this PC*. GameLobbies never starts anything for them. When you also have the game on PC (for example on Steam), GameLobbies asks whether to [merge the two](#linked-games-versions-and-launch-options).
 - **Unofficial**: Sony has no public interface for this; GameLobbies reads the data PlayStation's own library website uses, with your web session, so it can stop working or ask you to sign in again at any time. It does not use the PlayStation app's sign-in.
-- **Requests and risk**: Sony doesn't publish a limit for this, and its terms don't allow unauthorized software, so there is a small risk you take with your account. GameLobbies keeps it low: a sync is one request for every 100 games you bought plus one for the games you played, at most every 6 hours unless you press **Sync now**, and never more than 100 requests in 15 minutes. It only reads your lists; it never changes anything, sends messages or looks at other players.
+- **Requests and risk**: Sony doesn't publish a limit for this, and its terms don't allow unauthorized software, so there is a small risk you take with your account. GameLobbies keeps it low: a sync is one request for every 100 games you bought plus one for the games you played, and never more than 100 requests in 15 minutes. PlayStation syncs only by hand: once right after you sign in or choose **Account** again, and then only when you press **Sync now**. Library scans never ask PlayStation; the account row says so and shows when it last synced. It only reads your lists; it never changes anything, sends messages or looks at other players.
 - **Your sign-in**: the window is private (InPrivate) and keeps nothing after it closes. GameLobbies keeps only the playstation.com session cookies, encrypted for your Windows user, and never your Sony account cookie. When the session expires, the row says **Sign in again**. **Sign out** deletes the cookies and removes the games it added; games you favourited, rated or customized stay. To switch to another PlayStation account, sign out first.
 - **If the sign-in doesn't finish**: close the window; after 10 minutes the sign-in stops by itself. The log lists the pages the window showed, as sites and paths only.
 
 ### What the GOG, Battle.net and PlayStation accounts add
 
-Games you already have (installed games found on this PC, or a game of the same store with the same title) are left exactly as they are; new ones are added as not installed. Games that leave your account later are removed again unless you played, rated or customized them. PlayStation is the exception: its games are only ever added, because Sony's list of played games can be cut short, and they go when you sign out or choose **Off**. For the other stores, a sudden much shorter list is held back until a second sync agrees, and an empty list after a full one is never believed. Accounts are synced with library scans at most every 6 hours (30 minutes after an error, up to an hour when the store asks to slow down), and at once with **Sync now**.
+Games you already have (installed games found on this PC, or a game of the same store with the same title) are left exactly as they are; new ones are added as not installed. Games that leave your account later are removed again unless you played, rated or customized them. PlayStation is the exception: its games are only ever added, because Sony's list of played games can be cut short, and they go when you sign out or choose **Off**. For the other stores, a sudden much shorter list is held back until a second sync agrees, and an empty list after a full one is never believed. GOG and Battle.net are synced with library scans at most every 6 hours (30 minutes after an error, up to an hour when the store asks to slow down), and at once with **Sync now**. PlayStation syncs only with **Sync now** (see above).
+
+### Removing and blocking store games
+
+When you remove a game that came from a store or an account, GameLobbies asks **Remove**, **Remove and block** or **Cancel**. A removed store game comes back at the next sync or scan (a PlayStation game with **Sync now**, because scans don't contact PlayStation). **Remove and block** keeps it away: no account sync, Steam import or store scan adds it again. This is meant for entries such as the YouTube or music apps in a PlayStation library. Games from your own folders and launchers, and links added by hand, offer only **Remove**; folders have their own **Ignored** list.
+
+- A blocked game is remembered by its store and the store's own id, so the same game in another store is still added. PlayStation and Battle.net can list one game under different ids, so there GameLobbies also recognizes it by its name. For a linked game, each of its store entries is blocked.
+- **Settings → Accounts → Blocked games** lists each blocked game with its store and the date. **Allow again** removes it from the list; it comes back at the next sync or scan, and a PlayStation game with **Sync now**.
+- The list is part of library backups. After you restore a backup, a game that is in the library is no longer blocked, so the list never shows a game you have.
 
 ## Store libraries
 
@@ -126,6 +134,17 @@ Screens and game pages animate subtly: a game page grows out of the poster you c
 ### Grid density
 
 **Settings → Appearance → Grid density** sets how much room the library has between posters and under their titles. **Default** follows your theme's spacing, **Comfortable** is looser and **Compact** is tighter, so more games fit on screen. It works together with **Poster width** and with the spacing a theme sets.
+
+### Controller
+
+**Settings → Appearance → Controller** is the first stage of the console view: for now controllers only work in its **Test your controller** area, and the rest of GameLobbies does not respond to them.
+
+- **Button icons** choose which buttons are drawn: **Automatic** follows the controller you use (Xbox, PlayStation or Nintendo, and Xbox when GameLobbies cannot tell), or pick one by hand. Many other brands report themselves as Xbox.
+- **Swap select and back** reverses the two buttons. On a Nintendo controller **A** (right) selects and **B** (bottom) goes back, as on a Switch; on Xbox and PlayStation it is the other way round. The setting swaps whichever order the controller has.
+- **Test your controller** lists each connected controller with its name, layout and whether it is supported, lights up the action and its button as you press, shows the left stick and keeps the last few actions. If nothing shows, press a button on the controller. Controllers without the standard layout (mostly older ones) are listed as not supported.
+- The D-pad and the left stick move; holding a direction repeats, faster the longer you hold. View and Menu together ("open console view") never also count as Options. After you start, switch back to the window or return from a game, every button must be let go first.
+- **Try full screen** makes the window fill the screen. **Esc**, the same button (now **Leave full screen**) or the controller's Back brings it back to its earlier size (or maximized) on the same screen. GameLobbies stops reading the controller while its window is not in front.
+- The Xbox or PS button can't be used, because Windows and Steam keep it. Steam's desktop controller layout can turn presses into keyboard input as well, so an action may happen twice.
 
 ### Startup and behavior
 
@@ -183,6 +202,15 @@ Each ROM game uses the best matching enabled emulator, or the one you pick on it
 **Playtime for emulator games** is tracked for ROM games in your library, also when you open the emulator yourself (with **Detect games launched outside GameLobbies** on) and when you switch games inside it. GameLobbies recognises the game from the ROM file the emulator has open, its window title, the command it was started with, or RetroArch's history. It looks only at emulators and never reads their memory. How well this works depends on the emulator: some load a small ROM and close the file. If the game can't be recognised, a game started from GameLobbies counts until the emulator closes, and one opened in the emulator isn't tracked. An emulator running as administrator can be recognised less often.
 
 Rescans are safe. Titles, favorites, covers, playtime, and emulator choices are kept, and nothing is duplicated. Possible duplicates go to **Settings → Review**, where you can keep them separate, link them after reviewing what is combined, or dismiss them. Offline or unreadable folders never remove games. If a scan would remove more than half of a folder's games (and more than 20), it holds off and reports it. Unreadable subfolders and unsupported files are listed in the scan summary and in Review.
+
+**Watching game folders.** With **Watch game folders for changes** on (the default, in **Settings → Library folders**), you don't need to press **Rescan** after copying games. A game you copy into a game folder is added about 10 seconds after the copy ends, with its cover, and a game you delete is removed about a minute later. Each game folder shows what it is doing:
+
+- **Watching**: changes are noticed as they happen.
+- **Waiting for a copy to finish**: a file is still being copied or downloaded. It is added only when no program is writing to it any more. A file that a program keeps open (some download programs do this while they share the file) is added by the next **Rescan**.
+- **Waiting until your game ends**: nothing is scanned while you play, so your game isn't slowed down.
+- **Not watched**, with the reason: for example the folder is turned off, can't be found, is on a network drive, or has not been scanned yet (press **Rescan** once to start watching it).
+
+Folders on USB sticks and other removable drives are not watched all the time, because that would stop Windows from ejecting the drive. They are checked when GameLobbies starts and each time the drive is connected. Watching follows the same safety rules as **Rescan**: an unplugged drive, a renamed or moved folder, or a busy disk never marks games as missing. The games folders of custom launchers are watched too; emulator folders are not. A very large folder may still need **Scan everything** once, as the scan summary says.
 
 Folder rules: use full local paths only. System and program folders, network paths, and links (junctions) are refused. Folders of the same kind cannot overlap, and one folder cannot be both a game folder and an emulator folder. A game folder may contain the emulator folder (and the other way round): each scan skips the other. Emulator folders cannot be Downloads, Desktop, or Temp.
 
@@ -341,18 +369,49 @@ Backloggd has no official way for apps to do this. GameLobbies fills in the site
 **Connect.** Choose **Settings → Accounts → Connect Backloggd** and sign in on Backloggd's own page. GameLobbies never reads your password. The sign-in is kept on this PC in the app data folder. What gets logged appears on your profile.
 
 **What is logged**
-- Sessions that start after you connect, once the game has been closed for a short while (for older ones, see **Past sessions** below). The time is added to what that day already has. A session past midnight counts for the day it started. Days with less than a minute are skipped.
-- A game you play for the first time is set to **Playing**, and that day is marked as **Started**. The same goes for a game that is only in your Backlog or Wishlist. A finished status, such as Completed, is never changed, and GameLobbies never marks a game as finished. If GameLobbies can't read a game's status for certain, it logs the time and tells you to set Playing yourself.
+- Sessions that start after you connect, once the game has been closed for 15 minutes, so that restarting it right away ends up in the same entry (for older ones, see **Past sessions** below). The time is added to what that day already has. A session past midnight counts for the day it started. Days with less than a minute are skipped.
+- A game you play for the first time is set to **Playing**, and that day is marked as **Started**. The same goes for a game that is only in your Backlog or Wishlist. A finished status, such as Completed, is never changed by this, and GameLobbies marks a game as finished there only when you ask for it (see **Log to Backloggd** below). If GameLobbies can't read a game's status for certain, it logs the time and tells you to set Playing yourself.
+- When GameLobbies sets a game to **Playing** on Backloggd, it also shows **Playing** for it in GameLobbies, but only if the game had no status here or was in your backlog, and only while **Settings → Playtime and stats → Move backlog games to Playing** is on. A status you chose here, such as Completed or Shelved, is never changed. For linked games the kept game gets the status. GameLobbies doesn't copy any other status from Backloggd by itself (see **Use Backloggd's status** below).
 - Hidden games, games you left out of tracking and games set to **Don't log** on their page are never logged. That also goes for what you played meanwhile, if you show or include the game again later.
 - Shortening or deleting a session in GameLobbies doesn't change what is already on Backloggd.
 
-**Past sessions.** Choose **Add past sessions…** in the Backloggd part of a game's page to send sessions from before you connected, or others that weren't logged. Tick whole days or single sessions. Each day becomes one entry with all the time you picked for it, and several days are saved together. The time is added to what Backloggd already shows, and GameLobbies can't tell which days you logged there yourself, so leave those out. An existing start date isn't changed. The game is set to Playing only if you played it in the last 30 days. Sessions more than two years old can't be added, and time imported from a store has no dates, so it isn't listed.
+**Past sessions.** Choose **Add past sessions…** in the Backloggd part of a game's page to send sessions from before you connected, or others that weren't logged. Tick whole days or single sessions. Each day becomes one entry with all the time you picked for it, and up to 20 days are saved together in one visit. The dialog says roughly how long sending takes, as visits are spaced out (see **How often GameLobbies visits Backloggd** below). The time is added to what Backloggd already shows, and GameLobbies can't tell which days you logged there yourself, so leave those out. An existing start date isn't changed. The game is set to Playing only if you played it in the last 30 days. Sessions more than two years old can't be added, and time imported from a store has no dates, so it isn't listed.
 
 **Which game.** GameLobbies uses the game's saved IGDB page. If there is none, the entry shows **Needs the game**: paste the game's Backloggd address once. You can change the page on the game's own page in GameLobbies.
 
-**When something needs you.** The activity list under **Settings → Accounts** shows every entry. If Backloggd asks for a check or a new sign-in, choose **Open Backloggd** and finish it yourself; GameLobbies never answers such checks. If a save may or may not have gone through, GameLobbies reads the day again, and asks you when it still can't tell, so time isn't added twice.
+**How often GameLobbies visits Backloggd.** One visit opens Backloggd's home page and the game's page, and saves all waiting days of that game at once. Visits are at least 3 minutes apart, with at most 6 in any hour and 24 in any day. These counts are kept in the library, so restarting GameLobbies or moving the clock doesn't reset them. GameLobbies doesn't check the site in the background, doesn't load pages just to test the connection, and closes its hidden window after each visit. When a limit is reached, the card shows **Waiting until …** and the waiting days go by themselves later.
+
+**When Backloggd objects.** If Backloggd answers that there are too many visits (429), refuses a visit (403), shows a check or shows a page GameLobbies doesn't expect, all sending stops: for 2 hours after too many visits (longer if Backloggd asks for longer), otherwise for 6 hours. Each further stop in a row doubles the wait, up to 7 days. Nothing is lost: the days wait and go by themselves afterwards.
+
+**When something needs you.** The activity list under **Settings → Accounts** shows every entry. If Backloggd asks for a check or a new sign-in, choose **Open Backloggd** and finish it yourself; GameLobbies never answers such checks and never tries again past one. After a check, sending still waits until the time the card shows. If a save may or may not have gone through, GameLobbies reads the day again, and asks you when it still can't tell, so time isn't added twice.
 
 **Pause or disconnect.** Turn off **Log sessions automatically** to keep sessions waiting. **Disconnect** removes the sign-in from this PC; nothing already on Backloggd is removed.
+
+**Log to Backloggd.** This button, next to **Add past sessions…** on a game's page, fills in the rest of that one game's log: status, rating, started and finished dates, platform, mastered, time played, time to finish and review. Only what you tick is sent, and only when you press **Add**. The button needs a linked Backloggd page and is hidden for hidden games and games set to **Don't log**.
+- Each line shows your value, what Backloggd has now and what will happen. What is empty on Backloggd starts ticked. What would replace a different value starts unticked. What is already the same isn't sent, and what can't be used is grey with the reason.
+- You can change the rating, dates, hours and platform for the send. That changes nothing in GameLobbies. Time to finish follows the hours you choose, and the started date is left out when older play has no dates.
+- **The review is never ticked by itself**, also not by **Tick all**: sending it makes it public. Your other ticks are remembered as your usual choice.
+- **Choose days…** opens **Add past sessions**; days are sent separately.
+- A new send is added to one of the same game that is still waiting; where both have a field, the new one counts. The list says so first.
+
+**When you finish a game.** The panel that opens when you tick **Finished** has the option **Add to Backloggd**, off at first. Backloggd is visited only after you tick it. Then the same list appears with the status ticked. The game is saved in GameLobbies in any case, also while the list still loads or when Backloggd can't be reached. Leaving the option off, or closing the panel, sends nothing. Unticking **Finished** later changes nothing on Backloggd.
+
+**What is public.** Everything you add, including your rating, dates, hours and review, appears on your public Backloggd profile. Your notes, memories and the note of a finish are never sent.
+
+**Results.** Each send is listed on the game page and under **Settings → Accounts** with the result for every field. **Cancel** works only until the send starts. Backloggd keeps some changes, such as the rating and status, as soon as they are made, and can take some seconds to show them. So a send can be **Partly done**, a field can be **not confirmed yet**, and a field that needs a look says what Backloggd now shows. A field nobody ticked that Backloggd changed by itself, such as a finished date after Completed, is listed too. Then choose **Log to Backloggd** again to see what Backloggd shows. **Dismiss** only takes an entry off the list.
+
+**Use Backloggd's status.** When reading a game's log showed a status that differs from yours and GameLobbies also has it, the game page offers it under **Status**. Playing and Backlog are set at once; for Completed, Shelved and Abandoned the finish panel opens with it chosen. The offer is kept until GameLobbies closes.
+
+**How filling in works**
+- Opening the window reads the game's log once, which counts as a visit. If a limit or pause holds, it opens anyway with the current values unknown and says **Waiting until …**.
+- Each send is one more visit under the same limits, right after the read if you send at once and it worked. Waiting days of that game go in the next visit. After a send changed the log, nothing reads or sends that game for a minute.
+- Nothing is filled in when the game has more than one log on Backloggd.
+- A field that changed on Backloggd after the window opened is left alone, and so is a date Backloggd shows in a way GameLobbies can't read for certain. A date is typed only in a format the game's page confirms. The result names each such field.
+- A ticked status may replace Playing, Backlog or no status, also when the window couldn't read Backloggd, because the log is read again when the send runs. A finished status is replaced only if the window showed it.
+- Time played is left to Backloggd when it counts your journal days. Hours are never added up.
+- The platform is filled in only as Windows PC, and only when every way to start the game is a PC store. Emulated, console and Steam Deck games are not guessed.
+- A finished status on Backloggd is never turned back into Playing or Backlog.
+- Typed fields go first, then mastered, spoilers and rating, and the status last; Save is pressed only when everything reads back right, and nothing is ever clicked to undo a change. Afterwards the page is reloaded up to three times, and only fields seen there count as sent. **Nothing was sent** means nothing on the form was changed. Once something was changed, a send that stops or is interrupted needs a look and is never sent again by itself: open the window again to see what Backloggd shows.
 
 ## Steam achievements
 
@@ -466,11 +525,71 @@ GameLobbies knows where about 11,000 games usually keep their saves, and offers 
 
 **Store playtime.** With a Steam Web API key (see [Steam games you own but haven't installed](#steam-games-you-own-but-havent-installed)), each import also saves the hours Steam reports for every game you own. For each game the Statistics use the larger of what GameLobbies tracked and what Steam reports, never the sum, because Steam usually already counts the hours you played through GameLobbies. The Overview says "includes Steam playtime" when Steam's figure adds hours, and the time tooltip in Top playtime lists both numbers. The same rule applies everywhere playtime is shown: for every game with a Steam app id (linked games use the largest figure across their Steam routes) the game page's **Play time**, the hours on the library cards and the library's **Playtime** sort use the larger of tracked and Steam time, and **Last played** (page and library sort) is the newer of GameLobbies's and Steam's last-played time. **Last two weeks** and **First played** stay GameLobbies's own. Steam's hours never change GameLobbies's tracked playtime or sessions: they are saved separately, refreshed with each Steam import (the library updates when it finishes), removed with **Remove** in API keys, and not part of backups. Playtime shown comes from Steam's own figure, so it can only be as current as the last import.
 
+## Status and finish history
+
+Each game can have a status, shown on its page under **Status** and in the right-click menu as **Status…**:
+
+- **Backlog** and **Playing** are set with one click. Click again to clear it. A backlog game becomes **Playing** when you play it; turn that off with **Move backlog games to Playing** under **Settings → Playtime and stats**.
+- **Completed**, **Shelved** and **Abandoned** are set by ticking **Finished**. GameLobbies never decides that a game is finished.
+
+**Ticking Finished** asks how it ended, which session was the last one (or another date, or **I don't know**) and which hours count:
+
+| Choice | Hours |
+| --- | --- |
+| As on the game page | The higher of GameLobbies' and the store's hours |
+| GameLobbies only | What GameLobbies tracked itself |
+| Steam only, GOG only | What that store reports |
+| Steam + GOG | Both added up, if you played each version separately |
+| My own number | What you type |
+
+Hours tracked after the chosen session are taken off, so 50 hours with 4 played afterwards gives 46. You can also mark it **100%** and add a note. **Cancel** leaves everything as it was.
+
+**Finish history** on the game page lists every time you finished the game. The pencil edits an entry, the bin deletes it. Unticking **Finished**, or **Start a replay**, sets the game to Playing and keeps the history.
+
+The side menu has one entry for each status that has games. Completed games per year are under **Statistics → Completion**, and dated entries also appear in **Memories**. Everything here stays on this PC unless you send a game's details yourself with **Add to Backloggd** or **Log to Backloggd** (see [Backloggd logging](#backloggd-logging)). It is part of library backups. When you link two games with different statuses, the review step asks which one to keep, and both histories are kept.
+
+## Your review
+
+**Your review**, under **Achievements** on the game page, is a place for what you thought of a game. It saves as you type and is shown as plain text, so links and code in it do nothing. **Copy from my notes** adds your notes below it. Mark it with **Contains spoilers** if it gives away the story. The review is kept on this PC and in library backups, and is never sent by itself.
+
+With Backloggd connected, the section also shows:
+- **Not on Backloggd yet**, or that it is the same as there, with the text last seen on Backloggd and when. That text comes from your last send or read and is kept on this PC.
+- **Save and send** sends the review as it is now. It becomes public on your Backloggd profile.
+- **Refresh** reads the game's log on Backloggd once. It counts as a visit and never happens by itself.
+- When the two texts are different, both are shown: **Keep mine and send it**, or **Use the one from Backloggd**, which replaces your text here.
+
+When you link two games that both have a review, the review step asks which one to show. The other one comes back if you unlink them.
+
+## Time to beat
+
+**Time to beat** on the game page comes right after **About**. It shows IGDB's times when IGDB has them. **Search on HowLongToBeat** opens the site in your browser; GameLobbies itself never contacts HowLongToBeat. To use its times, press **Enter times** and type **Main story**, **Main + extras** and **Completionist** in hours, for example `46`, `46.5`, `46½`, `46h 30m` or `30m`. Each one is optional. **Enter** saves and **Escape** cancels.
+
+Times you enter replace IGDB's completely and are marked **HowLongToBeat, entered by you**; the two are never mixed. **Edit** changes them and **Remove** brings IGDB's times back. Your times are kept only on this PC and in library backups. When you link two games, the kept game's times are shown; the other game's times come back if you unlink them.
+
+## Language
+
+**Settings → Appearance → Language** offers **Follow Windows** (the default), **English**, **العربية**, **Español** and **Français**. It changes at once, without a restart. The first-time setup asks too.
+
+Arabic, Spanish and French are marked **Beta**: they are complete for the screens, but no native speaker has read them yet. A text that is missing is shown in English. The messages GameLobbies makes itself, such as errors, scan and sync results, the Windows dialogs that ask you to confirm a program, the tray menu and the text you share from a play session, follow the language too; the tray menu changes at once. Program paths, file names, game names and the text of a store or website stay as they are. The log and the diagnostics report are always in English. Game titles, descriptions, store names, achievements, and your own notes, reviews and collections are never translated. Changing the language changes only what you see, never your library or backups.
+
 ## Themes
 
 GameLobbies ships with a built-in dark fallback theme. Additional themes can be loaded from HTTPS JSON or token-only CSS URLs and applied without restarting the app. Theme values are validated design tokens; remote CSS is not injected as executable stylesheet content. A theme may define its name, colors, font, corner radius, spacing, hover effect, and an HTTPS background image. Loaded theme data is cached locally for offline use.
 
 Theme JSON example: [`themes/example.json`](../themes/example.json). CSS themes should define supported `--token-name` values inside a `:root` block.
+
+### Colors and background
+
+**Settings → Appearance → Colors and background** changes three things on top of any theme, so they stay when you switch themes:
+
+- **Accent**: the theme's own color, one of eight ready-made colors, or **Custom**. If a color would be hard to read, a lighter or darker version is used and the card says so. "OK" marks and high scores stay green.
+- **Background**: the theme's own, **Solid**, **Gradient** (two colors and a direction) or **Wallpaper**. Solid and gradient colors are also adjusted when text would be hard to read on them. The game page keeps a plain background, because its banner fades into it.
+
+A wallpaper is a PNG, JPEG or WebP picture of at most 20 MB. GameLobbies keeps its own copy (made smaller if it is larger than 4K, without the details stored in the picture) and never changes your file. **Darken** sets how much of the theme color lies over it; below 85%, small text can be hard to read on bright pictures. **Remove wallpaper** deletes the copy. A library backup remembers that you use a wallpaper but doesn't contain the picture: on another PC the theme background shows until you choose it again.
+
+- **Logo**: the **GameLobbies** name at the top of the side menu and the **GL** mark (collapsed menu and first-time setup) always share one look. **Match accent** (the default) follows the accent you chose and looks exactly as before with the normal green. **Original green** is always the old green. **Solid** and **Gradient** use colors you pick (a gradient also has a direction), and a color that would be hard to see on the menu is shown a little lighter or darker, and the card says so. **Picture** fills the letters with your image, under a light layer so they stay readable. The picture is imported like a wallpaper (PNG, JPEG or WebP, at most 20 MB, a fresh copy without hidden details, at most 1024 x 1024), and **Remove picture** deletes the copy. If the picture file is missing, **Match accent** is shown. The app icon, tray icon and installer stay green. A library backup remembers the logo choice but not the picture.
+
+Changes show at once. **Reset** goes back to the theme's look, with the logo on **Match accent**. Library backups made from 2.5.0 on can't be read by older versions.
 
 ### Theme repository
 

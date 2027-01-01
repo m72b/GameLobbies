@@ -181,20 +181,26 @@ pub fn apply_account(
                 .filter(|g| !g.routes.iter().all(|r| r.source_id == source))
                 .map(|g| crate::catalog::title_key(&g.title))
                 .collect();
+            let blocked = crate::blocked::Blocks::load(conn)?;
             let mut created: BTreeSet<String> = BTreeSet::new();
             let mut new_games = Vec::new();
             for game in &list.games {
                 let id = game_id(store, &game.store_id);
                 let ours = previous.contains(&game.store_id);
+                let new_game = account_game(store, game);
                 if ids_present.contains(id.as_str())
                     || same_store_ids.contains(game.store_id.as_str())
                     || (!ours
                         && same_store_titles.contains(&crate::catalog::title_key(&game.title)))
+                    || new_game
+                        .routes
+                        .iter()
+                        .any(|r| blocked.covers(&game.title, r))
                     || !created.insert(game.store_id.clone())
                 {
                     continue;
                 }
-                new_games.push(account_game(store, game));
+                new_games.push(new_game);
             }
             db::upsert_imported_games(conn, &new_games)?;
             if let Some(playtime_source) = playtime_source(store) {

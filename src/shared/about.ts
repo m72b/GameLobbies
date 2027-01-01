@@ -1,6 +1,7 @@
 // What the game page's About section shows when IGDB and Wikidata both have something: IGDB
 // (and the user's own values) always win; Wikidata and Wikipedia only fill what is missing.
 // Tested by about.test.mjs.
+import { t } from './i18n.ts'
 import type { IgdbMetadata, WikiImage, WikiMetadata } from './types'
 
 export type FactSource = 'igdb' | 'wikidata'
@@ -18,12 +19,15 @@ export interface AboutData {
 }
 
 const list = (items?: string[]) => items && items.length ? items.join(', ') : undefined
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const monthNames = () => [
+  t('settings.monthJan'), t('settings.monthFeb'), t('settings.monthMar'), t('settings.monthApr'), t('settings.monthMay'), t('settings.monthJun'),
+  t('settings.monthJul'), t('settings.monthAug'), t('settings.monthSep'), t('settings.monthOct'), t('settings.monthNov'), t('settings.monthDec')
+]
 
 export function formatIgdbDate(ms?: number) {
   if (ms === undefined) return undefined
   const d = new Date(ms)
-  return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear()
+  return t('settings.dateFull', { month: monthNames()[d.getUTCMonth()], day: String(d.getUTCDate()), year: String(d.getUTCFullYear()) })
 }
 
 export function formatWikiDate(release?: string) {
@@ -31,10 +35,10 @@ export function formatWikiDate(release?: string) {
   const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(release)
   if (!match) return undefined
   const [, year, month, day] = match
-  const m = month ? MONTHS[Number(month) - 1] : undefined
+  const m = month ? monthNames()[Number(month) - 1] : undefined
   if (month && !m) return undefined
-  if (day) return m + ' ' + Number(day) + ', ' + year
-  if (m) return m + ' ' + year
+  if (day) return t('settings.dateFull', { month: m!, day: String(Number(day)), year })
+  if (m) return t('settings.dateMonthYear', { month: m, year })
   return year
 }
 
@@ -64,8 +68,8 @@ export function mergeAbout(igdb: IgdbMetadata | undefined, wiki: WikiMetadata | 
 }
 
 export function creditText(image: Pick<WikiImage, 'kind' | 'artist' | 'licence'>) {
-  const what = image.kind === 'cover' ? 'Cover' : image.kind === 'hero' ? 'Hero' : 'Logo'
-  return what + ': ' + [image.artist, image.licence].filter(Boolean).join(', ') + ' via Wikimedia Commons'
+  const credit = [image.artist, image.licence].filter(Boolean).join(', ')
+  return t(image.kind === 'cover' ? 'settings.creditCover' : image.kind === 'hero' ? 'settings.creditHero' : 'settings.creditLogo', { credit })
 }
 
 export function creditFor(credits: WikiImage[] | undefined, shown: string | undefined) {

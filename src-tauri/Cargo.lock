@@ -1166,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "game-lobby"
-version = "2.4.0"
+version = "2.15.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

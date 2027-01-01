@@ -290,6 +290,17 @@ pub struct ScanInputs {
     pub skip_files: HashSet<String>,
 }
 
+/// Files and game folders a folder-watch scan leaves out for now because they may still be
+/// copying. Implementations must answer `false` for anything already in the library.
+pub trait Hold {
+    fn file(&self, path: &Path) -> bool;
+    fn folder(&self, folder: &Path, main: Option<&Path>) -> bool;
+    /// An index file (`.cue`, `.m3u`, ...) whose listed files may still be copying.
+    fn index(&self, path: &Path) -> bool;
+    /// Asked again, once every file beside it has been looked at, for a file that was not held.
+    fn recheck(&self, path: &Path) -> bool;
+}
+
 pub fn path_key(raw: &str) -> Option<String> {
     normalize_path(&crate::platform::long_path(Path::new(raw.trim())).to_string_lossy())
 }
@@ -345,9 +356,19 @@ struct GameWalker<'a> {
     consumed: HashSet<String>,
     progress: &'a mut dyn FnMut(usize, &Path),
     top: BTreeMap<String, (usize, usize)>,
+    hold: Option<&'a dyn Hold>,
 }
 
 impl GameWalker<'_> {
+    fn held_file(&self, path: &Path) -> bool {
+        self.inputs.skip_files.contains(&listed_key(path))
+            || self.hold.is_some_and(|h| h.file(path))
+    }
+
+    fn held_folder(&self, folder: &Path, main: Option<&Path>) -> bool {
+        self.hold.is_some_and(|h| h.folder(folder, main))
+    }
+
     fn skip(&mut self, path: &Path, reason: &str) {
         self.out.skipped += 1;
         if self.out.samples.len() < MAX_SAMPLES {
@@ -448,6 +469,9 @@ impl GameWalker<'_> {
             }
             if let Some(sys) = child_system.filter(|s| s.id != PC) {
                 if let Some(game) = folder_game(sys, &item.path, &item.name) {
+                    if self.held_folder(&item.path, Some(&game.path)) {
+                        continue;
+                    }
                     self.out.roms.push(game);
                     self.top.entry(child_top.into()).or_default().0 += 1;
                     continue;
@@ -461,7 +485,36 @@ impl GameWalker<'_> {
     }
 
     fn rom_files(&mut self, system: &'static System, items: &[Item]) {
-        let files: Vec<&Item> = items.iter().filter(|i| !i.is_dir).collect();
+        let is_index = |i: &Item| {
+            let ext = catalog::extension_of(&i.name).unwrap_or_default();
+            catalog::INDEX_FORMATS.contains(&ext.as_str())
+        };
+        let candidates: Vec<&Item> = items.iter().filter(|i| !i.is_dir).collect();
+        // Index files are looked at first, so a hold can see that a .cue is still copying before
+        // it decides on the tracks beside it.
+        let mut order: Vec<usize> = (0..candidates.len()).collect();
+        order.sort_by_key(|&n| !is_index(candidates[n]));
+        let mut held = vec![false; candidates.len()];
+        for n in order {
+            held[n] = self.held_file(&candidates[n].path);
+        }
+        if let Some(hold) = self.hold {
+            for (n, item) in candidates.iter().enumerate() {
+                held[n] = held[n] || hold.recheck(&item.path);
+            }
+        }
+        let mut files: Vec<&Item> = candidates
+            .into_iter()
+            .zip(held)
+            .filter(|(_, held)| !held)
+            .map(|(item, _)| item)
+            .collect();
+        if let Some(hold) = self.hold {
+            files.retain(|i| {
+                let ext = catalog::extension_of(&i.name).unwrap_or_default();
+                !(catalog::INDEX_FORMATS.contains(&ext.as_str()) && hold.index(&i.path))
+            });
+        }
         for item in &files {
             let ext = catalog::extension_of(&item.name).unwrap_or_default();
             if catalog::INDEX_FORMATS.contains(&ext.as_str())
@@ -572,6 +625,9 @@ impl GameWalker<'_> {
                     continue;
                 }
                 if is_shortcut(&item.name) {
+                    if self.held_file(&item.path) {
+                        continue;
+                    }
                     let title = catalog::clean_title(stem_of(&item.name));
                     found += usize::from(self.shortcut(None, &item.path, title));
                 } else if !ignored_extension(&item.name) || ext == ".exe" {
@@ -597,6 +653,9 @@ impl GameWalker<'_> {
     fn pc_dir(&mut self, item: &Item, pick: Option<Pick>) -> usize {
         let title = catalog::clean_title(&item.name);
         if let Some(choice) = self.exe_choice(item) {
+            if self.held_folder(&item.path, Some(&choice)) {
+                return 0;
+            }
             if is_shortcut(&choice.to_string_lossy()) {
                 return usize::from(self.shortcut(Some(&item.path), &choice, title));
             }
@@ -609,7 +668,15 @@ impl GameWalker<'_> {
             });
             return 1;
         }
-        match pick.unwrap_or_else(|| pick_executable(&item.path, &item.name)) {
+        let pick = pick.unwrap_or_else(|| pick_executable(&item.path, &item.name));
+        let main = match &pick {
+            Pick::One(p) | Pick::Shortcut(p) => Some(p.as_path()),
+            _ => None,
+        };
+        if !matches!(pick, Pick::None | Pick::Unreadable) && self.held_folder(&item.path, main) {
+            return 0;
+        }
+        match pick {
             Pick::One(target) => {
                 self.out.pcs.push(PcGame {
                     folder: Some(item.path.clone()),
@@ -651,9 +718,7 @@ impl GameWalker<'_> {
         let mut loose: Vec<&Item> = Vec::new();
         for item in items.iter().filter(|i| !i.is_dir) {
             let ext = catalog::extension_of(&item.name).unwrap_or_default();
-            if paired_configuration(items, &item.name)
-                || self.inputs.skip_files.contains(&listed_key(&item.path))
-            {
+            if paired_configuration(items, &item.name) || self.held_file(&item.path) {
                 continue;
             }
             if is_shortcut(&item.name) {
@@ -693,6 +758,9 @@ impl GameWalker<'_> {
             if let Some(sys) = catalog::system_for_folder(&item.name) {
                 if sys.id != PC {
                     if let Some(game) = folder_game(sys, &item.path, &item.name) {
+                        if self.held_folder(&item.path, Some(&game.path)) {
+                            continue;
+                        }
                         self.out.roms.push(game);
                         self.top.entry(child_top.into()).or_default().0 += 1;
                         continue;
@@ -1053,10 +1121,20 @@ pub fn pick_executable_counted(folder: &Path, name: &str, listed: &mut usize) ->
     }
 }
 
+#[cfg(test)]
 pub fn scan_games(
     root: &Path,
     inputs: &ScanInputs,
     progress: &mut dyn FnMut(usize, &Path),
+) -> Result<GameScan> {
+    scan_games_with(root, inputs, progress, None)
+}
+
+pub fn scan_games_with(
+    root: &Path,
+    inputs: &ScanInputs,
+    progress: &mut dyn FnMut(usize, &Path),
+    hold: Option<&dyn Hold>,
 ) -> Result<GameScan> {
     let long_root = crate::platform::long_path(root);
     let root = long_root.as_path();
@@ -1073,6 +1151,7 @@ pub fn scan_games(
         consumed: HashSet::new(),
         progress,
         top: BTreeMap::new(),
+        hold,
     };
     let system = catalog::system_for_folder(&root_name);
     walker.visit(root, 0, system, "");

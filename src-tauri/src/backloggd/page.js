@@ -1,7 +1,9 @@
 // GameLobbies's reader for Backloggd pages. Rust runs it with WebView2's ExecuteScript as
 // `(<this file>)(op, arg)` and treats whatever comes back as untrusted. It returns plain data only:
-// no page text, no form values other than the day dialog's hours and minutes, nothing from the
-// login page. Every selector GameLobbies relies on is in SEL.
+// no page text, nothing from the login page, and of the log editor only the values of the fields
+// in SEL.form (`fields`), read only for a game whose fields the user asked for. Every selector
+// GameLobbies relies on is in SEL. Clicks go only to the names in `target`, and never to an element
+// that is, holds or sits in one of SEL.forbidden or looks like a delete control (`dangerous`).
 
 (function (op, arg) {
   'use strict';
@@ -28,7 +30,37 @@
     update: '#play-date-update',
     startedOn: '#started-on-datepicker',
     save: '#btn-save-log',
+    saveButton: 'button.save-log',
     dialogRequest: '/open-date-modal/',
+    form: {
+      main: '#log-editor-full',
+      logs: '#playthrough-container',
+      logButton: 'button[playthrough_id]',
+      currentLog: '#current_playthrough',
+      playToggle: '#play_toggle_checkbox',
+      playLabel: '#play-toggle-label',
+      statusInput: '#status',
+      statusSelector: '#game-status-selector',
+      playTypeModal: '#play-type-modal',
+      ratingPrefix: 'rating_modal_',
+      finishedOn: '#finished-on-datepicker',
+      platform: '#playthrough_platform',
+      platformMenu: '#bs-select-1',
+      platformOptionPrefix: 'bs-select-1-',
+      platformToggle: '#platform-picker-col button.dropdown-toggle',
+      mastered: '#playthrough-mastered',
+      tracking: '#time-tracking-checkbox',
+      trackingOpen: '#time-tracking-expanded',
+      playedHours: '#playthrough-time-played-hours',
+      playedMinutes: '#playthrough-time-played-minutes',
+      finishedHours: '#playthrough-time-finished-hours',
+      finishedMinutes: '#playthrough-time-finished-minutes',
+      syncSessions: '#playthrough-use-sessions-time',
+      review: '#review',
+      spoilers: '#log_spoilers_checkbox'
+    },
+    playTypes: ['played', 'completed', 'retired', 'shelved', 'abandoned'],
+    forbidden: ['delete-playthrough-btn', 'btn-destroy-all-logs-v2', 'new-log-btn', 'library-entry-editor-remove', 'overflow-dropdown', 'switch-editor-to-quick'],
     toggles: {
       played: '#play_toggle_checkbox',
       playing: '#playing_toggle_checkbox',
@@ -156,6 +188,84 @@
     return shown(labelled) ? labelled : (shown(c.click) ? c.click : null);
   }
 
+  function classes(el) {
+    return typeof el.className === 'string' ? el.className.split(/\s+/).filter(Boolean) : [];
+  }
+
+  // One element on the whole page for a selector, inside the open editor; none or several is null.
+  function only(selector) {
+    var editor = one(SEL.editor);
+    var all = document.querySelectorAll(selector);
+    if (!shown(editor) || all.length !== 1 || !editor.contains(all[0])) return null;
+    return all[0];
+  }
+
+  function shownLabel(input) {
+    var labels = input.labels ? Array.prototype.slice.call(input.labels).filter(shown) : [];
+    if (labels.length === 1) return labels[0];
+    return labels.length === 0 && shown(input) ? input : null;
+  }
+
+  function checkbox(selector) {
+    var el = only(selector);
+    return el && el.tagName === 'INPUT' && el.type === 'checkbox' ? el : null;
+  }
+
+  function saveTarget() {
+    var el = one(SEL.save);
+    if (!el) return null;
+    var own = el.tagName === 'BUTTON' && classes(el).indexOf('save-log') >= 0;
+    if (own) return el;
+    var inside = el.querySelectorAll(SEL.saveButton);
+    return inside.length === 1 ? inside[0] : el;
+  }
+
+  function playType(word) {
+    if (SEL.playTypes.indexOf(word) < 0) return null;
+    var modal = one(SEL.form.playTypeModal);
+    if (!shown(modal)) return null;
+    var all = modal.querySelectorAll('#' + word);
+    return all.length === 1 && document.querySelectorAll('#' + word).length === 1 ? all[0] : null;
+  }
+
+  function toggleTarget(word) {
+    if (['playing', 'backlog', 'wishlist'].indexOf(word) < 0) return null;
+    var exact = toggles();
+    return exact ? shownLabel(exact[word]) : null;
+  }
+
+  function ratingTarget(n) {
+    if (typeof n !== 'number' || n % 1 !== 0 || n < 1 || n > 10) return null;
+    var radio = only('#' + SEL.form.ratingPrefix + n);
+    if (!radio || radio.type !== 'radio') return null;
+    var labels = document.querySelectorAll("label[for='" + SEL.form.ratingPrefix + n + "']");
+    return labels.length === 1 ? labels[0] : null;
+  }
+
+  function platformOption(id) {
+    if (typeof id !== 'number' || id % 1 !== 0 || id < 1 || id > 9999999) return null;
+    var select = only(SEL.form.platform);
+    var menu = one(SEL.form.platformMenu);
+    if (!select || select.tagName !== 'SELECT' || !menu) return null;
+    var index = -1;
+    for (var i = 0; i < select.options.length; i++) {
+      if (String(select.options[i].value) !== String(id)) continue;
+      if (index >= 0) return null;
+      index = i;
+    }
+    if (index < 0) return null;
+    var item = document.getElementById(SEL.form.platformOptionPrefix + index);
+    if (!item || !menu.contains(item) || item.getAttribute('role') !== 'option') return null;
+    var text = function (el) { return String(el.textContent || '').replace(/\s+/g, ' ').trim(); };
+    return text(item) === text(select.options[index]) ? item : null;
+  }
+
+  function trackingTarget() {
+    var el = only(SEL.form.tracking);
+    if (!el) return null;
+    return el.tagName === 'INPUT' ? shownLabel(el) : el;
+  }
+
   function target(name, a) {
     switch (name) {
       case 'consentDecline': return one(SEL.consentDecline);
@@ -166,21 +276,57 @@
       case 'day': return dayCell(a && a.day);
       case 'startLabel': return one(SEL.startLabel);
       case 'update': return one(SEL.update);
-      case 'save': return one(SEL.save);
+      case 'save': return saveTarget();
       case 'playing': return playingTarget();
+      case 'statusSelector': return only(SEL.form.statusSelector);
+      case 'playType': return playType(a && a.word);
+      case 'toggle': return toggleTarget(a && a.word);
+      case 'rating': return ratingTarget(a && a.n);
+      case 'platformToggle': return only(SEL.form.platformToggle);
+      case 'platformOption': return platformOption(a && a.id);
+      case 'mastered': { var m = checkbox(SEL.form.mastered); return m ? shownLabel(m) : null; }
+      case 'tracking': return trackingTarget();
+      case 'spoilers': { var s = checkbox(SEL.form.spoilers); return s ? shownLabel(s) : null; }
       default: return null;
     }
   }
 
+  var DANGER = /(^|[-_])(delete|destroy|remove)([-_]|$)/i;
+
+  function risky(node) {
+    var id = String(node.id || '');
+    if (SEL.forbidden.indexOf(id) >= 0 || DANGER.test(id)) return true;
+    if (String(node.getAttribute('data-method') || '').toLowerCase() === 'delete') return true;
+    if (node.getAttribute('data-confirm') !== null) return true;
+    return classes(node).some(function (c) { return DANGER.test(c); });
+  }
+
+  // The targets of automatic logging, used before the fields were added. Their own words and what
+  // they hold are not judged (a log button may well say "Quick log"), so a page that worked before
+  // still works; only explicit delete markings on them, around them or where the click lands count.
+  var LOGGING = ['consentDecline', 'logButton', 'journalTab', 'jumpToday', 'monthPrev', 'day', 'startLabel', 'update', 'save', 'playing'];
+
+  // A control that is, holds, or sits inside something that deletes or leaves the editor is never a target.
+  function dangerous(el, hit, name) {
+    var stop = document.body;
+    for (var n = el; n && n !== stop; n = n.parentElement) if (risky(n)) return true;
+    for (n = hit; n && n !== el && n !== stop; n = n.parentElement) if (risky(n)) return true;
+    for (var i = 0; i < SEL.forbidden.length; i++) if (el.querySelector('#' + SEL.forbidden[i])) return true;
+    if (LOGGING.indexOf(name) >= 0) return false;
+    if (el.querySelector('[data-method], [data-confirm]')) return true;
+    return /\b(delete|remove|destroy|new log|quick)\b/i.test(label(el));
+  }
+
   function describe(el) {
     var clean = function (s) { return String(s).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); };
-    var classes = typeof el.className === 'string' ? el.className.split(/\s+/).filter(Boolean).slice(0, 4).map(clean) : [];
-    return [clean(el.tagName.toLowerCase()), clean(el.id || '')].concat(classes);
+    return [clean(el.tagName.toLowerCase()), clean(el.id || '')].concat(classes(el).slice(0, 4).map(clean));
   }
 
   function rect(a) {
-    var el = target(a && a.name, a);
+    var name = a && a.name;
+    var el = target(name, a);
     if (!el) return { found: false, why: 'missing' };
+    if (dangerous(el, null, name)) return { found: false, why: 'forbidden' };
     if (!shown(el)) return { found: false, why: 'hidden' };
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     var r = el.getBoundingClientRect();
@@ -189,6 +335,7 @@
     var hit = document.elementFromPoint(x, y);
     if (!hit) return { found: false, why: 'outside' };
     if (hit !== el && !el.contains(hit)) return { found: false, why: 'covered', by: describe(hit) };
+    if (dangerous(el, hit, name)) return { found: false, why: 'forbidden' };
     return {
       found: true,
       x: x,
@@ -307,13 +454,169 @@
     };
   }
 
+  var TYPED = {
+    startedOn: SEL.startedOn,
+    finishedOn: SEL.form.finishedOn,
+    playedHours: SEL.form.playedHours,
+    playedMinutes: SEL.form.playedMinutes,
+    finishedHours: SEL.form.finishedHours,
+    finishedMinutes: SEL.form.finishedMinutes,
+    review: SEL.form.review
+  };
+
+  function typed(field) {
+    if (!Object.prototype.hasOwnProperty.call(TYPED, field)) return null;
+    var el = only(TYPED[field]);
+    if (!el || el.disabled || el.readOnly || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return null;
+    return shown(el) ? el : null;
+  }
+
   function clear(a) {
-    var el = a && a.field === 'hours' ? one(SEL.hours) : a && a.field === 'minutes' ? one(SEL.minutes) : null;
-    if (!el || !shown(one(SEL.dialog))) return { ok: false };
+    var field = a && a.field;
+    var el;
+    if (field === 'hours' || field === 'minutes') {
+      el = one(field === 'hours' ? SEL.hours : SEL.minutes);
+      if (!el || !shown(one(SEL.dialog))) return { ok: false };
+    } else {
+      el = typed(field);
+      if (!el) return { ok: false };
+    }
     el.focus();
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
     return { ok: document.activeElement === el };
+  }
+
+  function leave(a) {
+    var el = typed(a && a.field);
+    if (!el || document.activeElement !== el) return { ok: false };
+    el.blur();
+    return { ok: document.activeElement !== el };
+  }
+
+  function text(selector, max) {
+    var el = only(selector);
+    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return null;
+    // Counted in characters, as GameLobbies counts them, not in UTF-16 units.
+    var chars = Array.from(String(el.value || ''));
+    var read = { value: chars.slice(0, max).join(''), locked: !!(el.disabled || el.readOnly) };
+    if (chars.length > max) read.cut = true;
+    return read;
+  }
+
+  function box(selector) {
+    var el = checkbox(selector);
+    return el ? { on: !!el.checked, locked: !!el.disabled } : null;
+  }
+
+  function logs() {
+    var list = only(SEL.form.logs);
+    if (!list) return null;
+    var ids = [];
+    var buttons = list.querySelectorAll(SEL.form.logButton);
+    buttons.forEach(function (b) {
+      var id = String(b.getAttribute('playthrough_id') || '');
+      if (ids.length < 20) ids.push(/^\d{1,12}$/.test(id) ? id : '');
+    });
+    var current = only(SEL.form.currentLog);
+    var value = current ? String(current.value || '') : '';
+    return { count: buttons.length, ids: ids, current: /^\d{1,12}$/.test(value) ? value : '' };
+  }
+
+  function hiddenValue(selector, max) {
+    var el = only(selector);
+    return el && el.tagName === 'INPUT' ? String(el.value || '').slice(0, max + 1) : '';
+  }
+
+  // How the start date's picker says it writes a date, if it says so.
+  function dateHint() {
+    var el = only(SEL.startedOn);
+    if (!el || el.tagName !== 'INPUT') return '';
+    return String(el.getAttribute('data-date-format') || el.getAttribute('placeholder') || '').slice(0, 21);
+  }
+
+  function playStatus() {
+    var exact = toggles();
+    if (!exact) return null;
+    var lab = only(SEL.form.playLabel);
+    var words = lab ? classes(lab).filter(function (c) { return SEL.playTypes.indexOf(c) >= 0; }) : [];
+    return {
+      played: !!exact.played.checked,
+      playing: !!exact.playing.checked,
+      backlog: !!exact.backlog.checked,
+      wishlist: !!exact.wishlist.checked,
+      word: words.length === 1 ? words[0] : '',
+      input: hiddenValue(SEL.form.statusInput, 20),
+      selector: !!only(SEL.form.statusSelector)
+    };
+  }
+
+  function rating() {
+    var value = 0;
+    var checked = 0;
+    var locked = false;
+    for (var n = 0; n <= 10; n++) {
+      var radio = only('#' + SEL.form.ratingPrefix + n);
+      if (!radio || radio.type !== 'radio') return null;
+      locked = locked || !!radio.disabled;
+      if (radio.checked) { value = n; checked++; }
+    }
+    return checked > 1 ? null : { value: value, locked: locked };
+  }
+
+  function platform() {
+    var select = only(SEL.form.platform);
+    if (!select || select.tagName !== 'SELECT') return null;
+    var options = [];
+    var selected = [];
+    var other = false;
+    for (var i = 0; i < select.options.length; i++) {
+      var o = select.options[i];
+      var v = String(o.value);
+      if (/^\d{1,7}$/.test(v)) {
+        if (options.length < 400) options.push(Number(v));
+        if (o.selected && selected.length < 5) selected.push(Number(v));
+      } else if (o.selected && v !== '') {
+        other = true;
+      }
+    }
+    return {
+      options: options,
+      selected: selected,
+      other: other,
+      multiple: !!select.multiple,
+      locked: !!select.disabled,
+      menu: shown(one(SEL.form.platformMenu))
+    };
+  }
+
+  function fields() {
+    var editor = one(SEL.editor);
+    var main = only(SEL.form.main);
+    if (!shown(editor) || !main || !shown(main)) return { open: shown(editor), main: false };
+    var tracking = only(SEL.form.tracking);
+    var expanded = only(SEL.form.trackingOpen);
+    return {
+      open: true,
+      main: true,
+      logs: logs(),
+      status: playStatus(),
+      statusMenu: shown(one(SEL.form.playTypeModal)),
+      rating: rating(),
+      dateHint: dateHint(),
+      startedOn: text(SEL.startedOn, 40),
+      finishedOn: text(SEL.form.finishedOn, 40),
+      platform: platform(),
+      mastered: box(SEL.form.mastered),
+      tracking: tracking ? { open: !!expanded && shown(expanded) } : null,
+      playedHours: text(SEL.form.playedHours, 10),
+      playedMinutes: text(SEL.form.playedMinutes, 10),
+      finishedHours: text(SEL.form.finishedHours, 10),
+      finishedMinutes: text(SEL.form.finishedMinutes, 10),
+      syncSessions: box(SEL.form.syncSessions),
+      review: text(SEL.form.review, 20000),
+      spoilers: box(SEL.form.spoilers)
+    };
   }
 
   function structure() {
@@ -354,6 +657,8 @@
       case 'watch': return watch();
       case 'dialog': return dialog();
       case 'clear': return clear(arg);
+      case 'leave': return leave(arg);
+      case 'fields': return fields();
       case 'structure': return structure();
       default: return { error: 'op' };
     }

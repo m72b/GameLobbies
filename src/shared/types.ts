@@ -30,11 +30,22 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   disabledStores: StoreId[]
   wikimediaEnabled: boolean
   achievementNotifications: boolean
-  gridDensity: 'comfortable' | 'default' | 'compact' }
+  gridDensity: 'comfortable' | 'default' | 'compact'
+  language: 'system' | 'en' | 'ar' | 'es' | 'fr'
+  accentColor: string
+  background: AppBackground
+  logo: AppLogo
+  backlogAutoPlaying: boolean
+  watchFolders: boolean
+  controllerButtons: ControllerButtons
+  controllerSwapConfirm: boolean }
+export interface AppBackground { kind: 'theme' | 'solid' | 'gradient' | 'image'; color: string; color2: string; angle: number; image: string; dim: number }
+export interface AppLogo { kind: 'accent' | 'original' | 'solid' | 'gradient' | 'image'; color: string; color2: string; angle: number; image: string }
 export interface Collection { id: string; name: string; createdAt: number; gameIds: string[] }
 export interface CollectionsAPI { list(): Promise<Collection[]>; create(name: string): Promise<Collection[]>; rename(id: string, name: string): Promise<Collection[]>; remove(id: string): Promise<Collection[]>; setForGame(gameId: string, collectionIds: string[]): Promise<Collection[]> }
 export interface ThemeRepoEntry { name: string; author: string; description: string; file: string; theme?: ThemeTokens; error?: string }
 export interface ThemeRepo { url: string; themes: ThemeRepoEntry[] }
+export type ControllerButtons = 'auto' | 'xbox' | 'playstation' | 'nintendo'
 export type MotionPreference = 'system' | 'full' | 'reduced' | 'off'
 export const steamGridDbStyles = ['alternate', 'blurred', 'white_logo', 'material', 'no_logo'] as const
 export type SteamGridDbStyle = typeof steamGridDbStyles[number]
@@ -64,7 +75,9 @@ export type ReviewItem = ReviewItemBase & (
 )
 export type ReviewResolution = { action: 'keep-separate' } | { action: 'ignore'; path: string } | { action: 'choose-exe'; executable: string } | { action: 'confirm-shortcut' } | { action: 'choose-emulator'; emulatorId: string } | { action: 'dismiss' }
 export interface AddedLocalGame { gameId: string; games: Game[] }
-export interface RootsAPI { list(): Promise<LibraryRoot[]>; add(kind: LibraryRootKind, path: string): Promise<LibraryRoot[]>; browse(kind: LibraryRootKind): Promise<string | null>; setEnabled(id: string, enabled: boolean): Promise<LibraryRoot[]>; remove(id: string, mode?: 'keep' | 'remove'): Promise<LibraryRoot[]>; rescan(id?: string, options?: { full?: boolean }): Promise<LocalScanSummary>; onProgress(callback: (progress: LocalScanProgress) => void): () => void; onFinished(callback: (summary: LocalScanSummary) => void): () => void }
+export interface FolderWatchStatus { rootId: string; state: 'watching' | 'copying' | 'game' | 'off'; reason?: string }
+export interface WatchStatus { enabled: boolean; folders: FolderWatchStatus[] }
+export interface RootsAPI { list(): Promise<LibraryRoot[]>; add(kind: LibraryRootKind, path: string): Promise<LibraryRoot[]>; browse(kind: LibraryRootKind): Promise<string | null>; setEnabled(id: string, enabled: boolean): Promise<LibraryRoot[]>; remove(id: string, mode?: 'keep' | 'remove'): Promise<LibraryRoot[]>; rescan(id?: string, options?: { full?: boolean }): Promise<LocalScanSummary>; onProgress(callback: (progress: LocalScanProgress) => void): () => void; onFinished(callback: (summary: LocalScanSummary) => void): () => void; watchStatus(): Promise<WatchStatus>; onWatchChanged(callback: (status: WatchStatus) => void): () => void }
 export type LauncherTargetKind = 'file' | 'folder' | 'identifier'
 export type LauncherStartMode = 'openFirst' | 'through'
 export interface CustomLauncher { id: string; name: string; iconKind: 'builtin' | 'image';  iconValue: string;  color: string; executable: string; argsTemplate: string; targetKind: LauncherTargetKind; targetKinds: LauncherTargetKind[];  workingDir?: string;  startMode?: LauncherStartMode; sortOrder: number; createdAt: number;  available: boolean }
@@ -86,10 +99,10 @@ export type ShortcutAction = 'get' | 'add' | 'select' | 'remove' | 'pickConfigur
 export interface GameShortcuts { types: { name: string; path: string }[]; selected: string | null; configure: string | null; suggestions: string[] }
 
 export interface RouteRef { index: number; sourceId: string; launchTarget: string }
-export interface LinkChoices { keep: string; titleFrom: string; customTitle?: string; coverFrom: string; heroFrom: string; notesFrom: string; igdbFrom: string; favorite: boolean }
-export interface LinkPreviewGame { id: string; title: string; store: string; cover?: string; customCover: boolean; favorite: boolean; hidden: boolean; playtimeSeconds: number; sessions: number; screenshots: number; hasHero: boolean; hasNotes: boolean; igdbName?: string; igdbChosen: boolean; linked: number }
+export interface LinkChoices { keep: string; titleFrom: string; customTitle?: string; coverFrom: string; heroFrom: string; notesFrom: string; statusFrom?: string; reviewFrom?: string; igdbFrom: string; favorite: boolean }
+export interface LinkPreviewGame { id: string; title: string; store: string; cover?: string; customCover: boolean; favorite: boolean; hidden: boolean; playtimeSeconds: number; sessions: number; screenshots: number; hasHero: boolean; hasNotes: boolean; hasReview: boolean; status?: GameStatus; igdbName?: string; igdbChosen: boolean; linked: number }
 export interface LinkPreviewRoute { gameId: string; store: Store; sourceId: string; name?: string; suggested: boolean; installed?: boolean; owned?: boolean; target: string }
-export interface LinkPreview { games: LinkPreviewGame[]; routes: LinkPreviewRoute[]; conflicts: { title: boolean; cover: boolean; hero: boolean; notes: boolean; igdb: boolean; favorite: boolean }; defaults: LinkChoices; playtimeSeconds: number; sessions: number }
+export interface LinkPreview { games: LinkPreviewGame[]; routes: LinkPreviewRoute[]; conflicts: { title: boolean; cover: boolean; hero: boolean; notes: boolean; status: boolean; review: boolean; igdb: boolean; favorite: boolean }; defaults: LinkChoices; playtimeSeconds: number; sessions: number }
 export interface UnlinkPreview { title: string; routes: string[]; remaining: string[]; restores: boolean; sessions: number; playtimeSeconds: number }
 export interface SteamGridDbCover { id: number; url: string; thumb: string; width: number; height: number; style?: string; score?: number; upvotes?: number; downvotes?: number; author?: string }
 export interface SteamGridDbFetchSummary { updated: number; notFound: number; errors: string[] }
@@ -191,10 +204,70 @@ export interface BackloggdStatus {
   auto: boolean
   busy: boolean
   message?: string
+  waitUntil?: number
+  waitReason?: BackloggdWait
   entries: BackloggdEntry[]
+  /** Sends of a game's fields (Log to Backloggd), newest first. */
+  sends: BackloggdSend[]
 }
+export type BackloggdWait = 'hour' | 'day' | 'rateLimited' | 'refused' | 'check' | 'page'
 export interface BackloggdGame { page?: string; source: 'user' | 'igdb' | 'none'; excluded: boolean }
-export interface BackloggdAPI {
+/** A field of a game's log on Backloggd that GameLobbies can fill in. */
+export type BackloggdField = 'status' | 'rating' | 'startedOn' | 'finishedOn' | 'platform' | 'mastered' | 'timePlayed' | 'timeToFinish' | 'review'
+/** A status GameLobbies may send; Backloggd may show any of `BackloggdShownStatus`. */
+export type BackloggdSendStatus = 'playing' | 'completed' | 'shelved' | 'abandoned' | 'backlog'
+export type BackloggdShownStatus = BackloggdSendStatus | 'played' | 'retired' | 'wishlist' | 'none'
+/**
+ * Values of a log's fields. Absent means unknown (in what Backloggd shows) or not ticked (in a send).
+ * rating: 0 none, 1..10 half stars (stars × 2); dates `YYYY-MM-DD` or '' for empty; platform: IGDB
+ * id, 0 none; times in minutes.
+ */
+export interface BackloggdValues {
+  status?: BackloggdShownStatus
+  rating?: number
+  startedOn?: string
+  finishedOn?: string
+  platform?: number
+  mastered?: boolean
+  timePlayed?: number
+  timeToFinish?: number
+  review?: { text: string; spoilers: boolean }
+}
+/** `known`: the value in `current` is what Backloggd shows. `canSet` false comes with a `reason` (English, from the backend). */
+export interface BackloggdFieldState { field: BackloggdField; known: boolean; canSet: boolean; reason?: string }
+/** What opening Log to Backloggd read from Backloggd. `read: 'unknown'` has every field unknown, the reason in `message`, and `waitUntil` when a limit or pause holds. */
+export interface BackloggdFields {
+  read: 'read' | 'unknown'
+  message?: string
+  waitUntil?: number
+  logs?: number
+  logId?: string
+  current: BackloggdValues
+  fields: BackloggdFieldState[]
+  /** IGDB ids Backloggd offers for this game. */
+  platforms: number[]
+  /** Windows PC (6) when every way to start the game is a PC store; otherwise absent. */
+  oursPlatform?: number
+  syncSessions?: boolean
+  readAt?: number
+  page: string
+}
+/** check: touched, and Backloggd shows another value (in `seen`). byItself: not ticked, but Backloggd changed it by itself (to `seen`). */
+export type BackloggdFieldOutcome = 'sent' | 'same' | 'skipped' | 'notConfirmed' | 'notSent' | 'check' | 'byItself'
+export interface BackloggdFieldResult { field: BackloggdField; outcome: BackloggdFieldOutcome; reason?: string; seen?: BackloggdValues }
+export type BackloggdSendState = 'waiting' | 'sending' | 'sent' | 'failed' | 'check' | 'needsYou'
+/** A send in the activity list. Its id starts with `f`; `retry` and `cancelFields` take it. */
+export interface BackloggdSend {
+  id: string; gameId: string; title: string
+  state: BackloggdSendState
+  fields: BackloggdField[]
+  results: BackloggdFieldResult[]
+  message?: string
+  page: string
+  createdAt: number; updatedAt: number
+}
+/** The review as Backloggd had it when GameLobbies last read or sent it; kept on this PC only. */
+export interface BackloggdReview { text: string; spoilers: boolean; source: 'read' | 'sent'; seenAt: number; page?: string }export interface BackloggdAPI {
   status(): Promise<BackloggdStatus>
   connect(): Promise<BackloggdStatus>
   cancel(): Promise<BackloggdStatus>
@@ -205,12 +278,21 @@ export interface BackloggdAPI {
   resolve(id: string, logged: boolean): Promise<BackloggdStatus>
   game(gameId: string): Promise<BackloggdGame>
   setGame(gameId: string, page: string | null, excluded: boolean): Promise<BackloggdGame>
-  pastSessions(gameId: string): Promise<{ sessions: PastSession[] }>
+  pastSessions(gameId: string): Promise<PastSessions>
   addSessions(gameId: string, ids: number[]): Promise<BackloggdStatus>
+  /** Reads the game's log on Backloggd once (a visit); refused with unknown values while a limit or pause holds. */
+  fields(gameId: string): Promise<BackloggdFields>
+  /** Queues one send of the ticked `values`; `shown` is what the window showed (`current` from `fields`). */
+  sendFields(gameId: string, values: BackloggdValues, shown: BackloggdValues, logId?: string): Promise<BackloggdStatus>
+  /** Removes a send that is not running (waiting, failed, check, needsYou, sent). */
+  cancelFields(id: string): Promise<BackloggdStatus>
+  review(gameId: string): Promise<BackloggdReview | null>
   onChanged(callback: (status: BackloggdStatus) => void): () => void
 }
 export type PastSessionState = 'available' | 'waiting' | 'sent' | 'tooShort' | 'tooOld'
 export interface PastSession { id: number; startedAt: number; endedAt: number; seconds: number;  day: string; state: PastSessionState }
+/** `ends[n]` is when `n + 1` more visits to Backloggd would be done, after the work that already waits; each visit sends up to `batch` days. */
+export interface PastSessions { sessions: PastSession[]; batch: number; ends: number[] }
 export type SetupStore = 'steam' | 'epic' | 'gog' | 'xbox' | 'battlenet' | 'playstation' | 'ea' | 'ubisoft' | 'itch'
 export type SetupChoice = 'signin' | 'installed' | 'skip'
 export interface SetupState { version: number; completedAt?: number; skippedAt?: number; choices: Partial<Record<SetupStore, SetupChoice>> }
@@ -259,7 +341,10 @@ export interface ScreenshotsAPI {
   setAsHero(id: string): Promise<GamePageCustom>
   onChanged(callback: (event: { gameId: string }) => void): () => void
 }
+import type { CompletionInput, FinishedGame, FinishInfo, GameBacklog, GameStatus, StatusEntry } from './backlog'
 import type { NotesAPI } from './notes-types'
+import type { GameReview } from './reviews'
+import type { BeatTimes } from './beat-times'
 export interface StorageEntry { gameId: string; title: string; store: Store; lastPlayed?: number; bytes?: number; installPath?: string; measuredAt?: number;  partial: boolean;  source?: 'manifest' | 'scan';  uninstall?: { routeIndex: number; launcher: string; kind: 'uninstall' | 'library' | 'apps' } }
 export interface StorageReport { entries: StorageEntry[]; totalBytes: number }
 export interface StorageProgress { done: number; total: number; title: string }
@@ -274,6 +359,17 @@ export interface StatsSummary {
   top: StatsTopGame[]
   library: Array<{ name: string; count: number; percent: number }>
   storeSources: string[]
+  finished: FinishedGame[]
+}
+export interface BacklogAPI {
+  list(): Promise<StatusEntry[]>
+  get(gameId: string): Promise<GameBacklog>
+  finishInfo(gameId: string): Promise<FinishInfo>
+  setStatus(gameId: string, status: 'backlog' | 'playing' | null): Promise<GameBacklog>
+  finish(gameId: string, completion: CompletionInput): Promise<GameBacklog>
+  saveCompletion(gameId: string, id: number, completion: CompletionInput): Promise<GameBacklog>
+  deleteCompletion(gameId: string, id: number): Promise<GameBacklog>
+  onChanged(callback: (event: { gameId: string }) => void): () => void
 }
 export type AchievementProvider = 'steam' | 'gog' | 'retroachievements'
 export interface AchievementSource { provider: AchievementProvider; externalId: string;  manual: boolean }
@@ -436,16 +532,22 @@ export interface SaveBackupsAPI {
   onProgress(callback: (job: SaveJob) => void): () => void
   onNotice(callback: (notice: SaveBackupNotice) => void): () => void
 }
+export interface BlockedGame { store: string; storeId: string; storeName: string; title: string; blockedAt: number }
 export interface LobbyAPI {
-  window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void>; isMaximized(): Promise<boolean> }
-  library: { shortcuts(gameId: string, route: RouteRef, action: ShortcutAction, options?: { name?: string; suggestion?: number }): Promise<GameShortcuts>; list(): Promise<Game[]>; scan(): Promise<LibraryStats>; launch(id: string, route?: number): Promise<LaunchOutcome>; continueLaunch(id: string, pendingId: string): Promise<LaunchOutcome>; cancelLaunch(pendingId: string): Promise<void>; pendingLaunch(pendingId: string): Promise<PendingLaunchStatus>; save(game: Partial<Game> & { id: string }): Promise<Game[]>; remove(id: string): Promise<Game[]>; linkPreview(gameIds: string[], title?: string): Promise<LinkPreview>; link(gameIds: string[], choices: LinkChoices, reviewId?: string): Promise<Game[]>; unlinkPreview(gameId: string, route: RouteRef): Promise<UnlinkPreview>; unlink(gameId: string, route: RouteRef): Promise<{ gameId: string; games: Game[] }>; renameRoute(gameId: string, route: RouteRef, name: string): Promise<Game[]>; setRouteArgs(gameId: string, route: RouteRef, args: string): Promise<Game[]>;  routeArgsPending(gameId: string, route: RouteRef): Promise<boolean>;  routeArgsCheck(gameId: string, route: RouteRef, args: string): Promise<ArgsPreview>; resetPlaytime(): Promise<Game[]>; setCover(id: string, dataUrl: string | null): Promise<Game[]>; chooseCover(id: string): Promise<Game[]>; chooseInstallFolder(id: string): Promise<void>; add(title: string, target: string): Promise<Game[]>; stores(): Promise<StoreStatus[]>; onChanged(callback: () => void): () => void
+  window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; setFullscreen(on: boolean): Promise<void>; close(): Promise<void>; isMaximized(): Promise<boolean> }
+  library: { shortcuts(gameId: string, route: RouteRef, action: ShortcutAction, options?: { name?: string; suggestion?: number }): Promise<GameShortcuts>; list(): Promise<Game[]>; scan(): Promise<LibraryStats>; launch(id: string, route?: number): Promise<LaunchOutcome>; continueLaunch(id: string, pendingId: string): Promise<LaunchOutcome>; cancelLaunch(pendingId: string): Promise<void>; pendingLaunch(pendingId: string): Promise<PendingLaunchStatus>; save(game: Partial<Game> & { id: string }): Promise<Game[]>; remove(id: string, block?: boolean): Promise<Game[]>; linkPreview(gameIds: string[], title?: string): Promise<LinkPreview>; link(gameIds: string[], choices: LinkChoices, reviewId?: string): Promise<Game[]>; unlinkPreview(gameId: string, route: RouteRef): Promise<UnlinkPreview>; unlink(gameId: string, route: RouteRef): Promise<{ gameId: string; games: Game[] }>; renameRoute(gameId: string, route: RouteRef, name: string): Promise<Game[]>; setRouteArgs(gameId: string, route: RouteRef, args: string): Promise<Game[]>;  routeArgsPending(gameId: string, route: RouteRef): Promise<boolean>;  routeArgsCheck(gameId: string, route: RouteRef, args: string): Promise<ArgsPreview>; resetPlaytime(): Promise<Game[]>; setCover(id: string, dataUrl: string | null): Promise<Game[]>; chooseCover(id: string): Promise<Game[]>; chooseInstallFolder(id: string): Promise<void>; add(title: string, target: string): Promise<Game[]>; stores(): Promise<StoreStatus[]>; onChanged(callback: () => void): () => void
     setEmulator(gameId: string, routeIndex: number, emulatorId: string | null): Promise<Game[]>
     addLocalGame(): Promise<AddedLocalGame | null> }
   settings: { get(): Promise<Settings>; save(settings: Partial<Settings>): Promise<Settings>; onChanged(callback: (settings: Settings) => void): () => void
     open(section?: SettingsSection): Promise<void>
     onOpen(callback: (section: SettingsSection | null) => void): () => void }
+  appearance: { chooseWallpaper(): Promise<Settings | null>; removeWallpaper(): Promise<Settings>; chooseLogo(): Promise<Settings | null>; removeLogo(): Promise<Settings> }
   theme: { load(url: string): Promise<Settings>; reset(): Promise<Settings>; repoList(indexUrl: string | null): Promise<ThemeRepo>; repoApply(indexUrl: string | null, file: string): Promise<Settings> }
   collections: CollectionsAPI
+  backlog: BacklogAPI
+  reviewText: { get(gameId: string): Promise<GameReview>; save(gameId: string, text: string, spoilers?: boolean): Promise<void> }
+  beatTimes: { get(gameId: string): Promise<BeatTimes | null>; save(gameId: string, times: BeatTimes): Promise<BeatTimes | null> }
+  blocked: { list(): Promise<BlockedGame[]>; allow(store: string, storeId: string): Promise<BlockedGame[]>; onChanged(callback: () => void): () => void }
   emulators: EmulatorsAPI
   launchers: LaunchersAPI
   roots: RootsAPI

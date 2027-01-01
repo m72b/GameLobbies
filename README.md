@@ -63,7 +63,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 - Steam and GOG hours are added to every game they know: each game shows the larger of GameLobbies's own time and the store's, and the activity list says how much came from the store.
 - **Statistics**: an overview of your library, what you have and haven't played, your top playtime and how many games each store has.
 - Full play history with exact times, corrections, a journal per session, and sharing as text or Markdown.
-- Optional: logs your finished sessions in your own Backloggd journal automatically.
+- Optional: logs your finished sessions in your own Backloggd journal automatically, and fills in a game's log there (status, rating, dates, hours, review) when you choose to.
 
 **Fits your PC**
 - A calm dark interface where the cover art brings the colour, readable at any window size: the side menu folds into icons in a smaller window.
@@ -166,7 +166,7 @@ Each service is used under its own terms:
 - **Steam** store artwork belongs to Valve and the games' publishers.
 - **RetroAchievements** data and badge images belong to RetroAchievements and its community. They are requested with your own key under RetroAchievements' terms and are cached only on your PC.
 
-GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser. It contacts Backloggd only if you connect your account, to log your own play sessions; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
+GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser, and times you type in from it stay on your PC. It contacts Backloggd only if you connect your account, to log your own play sessions and the details of a game you choose to send; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
 
 ## Building from source
 

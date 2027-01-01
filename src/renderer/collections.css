@@ -1,7 +1,7 @@
 /* Collections: side menu marks, the add dialog, game page labels and the Settings card. */
 .coll-mark{flex:none;width:16px;height:16px;display:grid;place-items:center;border:1px solid var(--line-strong);border-radius:4px;font-size:12px;line-height:1;font-weight:500;color:var(--text-2);transition:color var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out)}
 .side-row:hover .coll-mark{color:var(--text);border-color:var(--muted)}
-.side-row.active .coll-mark{color:#0f1410;border-color:#0f141066}
+.side-row.active .coll-mark{color:var(--on-accent);border-color:color-mix(in srgb,var(--on-accent) 40%,transparent)}
 .coll-side .side-text{overflow:hidden;text-overflow:ellipsis}
 .coll-modal{width:min(440px,92vw);display:flex;flex-direction:column}
 .coll-modal .coll-game{margin:-8px 0 12px;overflow-wrap:anywhere}
@@ -17,7 +17,10 @@
 .settings-card .coll-create input:focus,.coll-modal .coll-create input:focus{border-color:color-mix(in srgb,var(--accent) 70%,transparent)}
 .coll-create .secondary-button,.coll-edit .primary-button,.coll-edit .secondary-button{margin:0;flex:none}
 .coll-modal .form-error{margin:8px 0 0}
-.coll-labels{margin:8px 0 12px}
+.coll-game-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.coll-labels{display:contents}
+.coll-game-row .chip.static,.coll-game-row .secondary-button{display:inline-block;height:28px;line-height:26px;margin:0;padding:0 12px;font-size:13px}
+.coll-game-row .secondary-button{display:inline-flex;align-items:center;gap:6px;line-height:1}
 .coll-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);background:var(--surface-2)}
 .coll-manage-row{display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 0;border-top:1px solid var(--line)}
 .coll-manage-main{flex:1;min-width:0}

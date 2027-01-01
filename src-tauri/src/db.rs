@@ -113,6 +113,7 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
         CREATE TABLE IF NOT EXISTS local_shortcut_ok(shortcutKey TEXT PRIMARY KEY,target TEXT NOT NULL,arguments TEXT NOT NULL,confirmedAt INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS cover_cache(url TEXT PRIMARY KEY,file TEXT NOT NULL,fetchedAt INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS cover_cache_file ON cover_cache(file);
+        CREATE TABLE IF NOT EXISTS cover_failures(url TEXT PRIMARY KEY,failedAt INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS game_metadata(gameId TEXT PRIMARY KEY,igdbId INTEGER,json TEXT,fetchedAt INTEGER NOT NULL,source TEXT NOT NULL DEFAULT 'auto');
         CREATE TABLE IF NOT EXISTS game_screenshots(id TEXT PRIMARY KEY,gameId TEXT NOT NULL,file TEXT NOT NULL,hash TEXT NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,addedAt INTEGER NOT NULL,source TEXT NOT NULL DEFAULT 'user',originalPath TEXT,UNIQUE(gameId,hash));
         CREATE INDEX IF NOT EXISTS game_screenshots_game ON game_screenshots(gameId,addedAt);
@@ -196,6 +197,10 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
     crate::backloggd::migrate(db)?;
     crate::save_backups::migrate(db)?;
     crate::collections::migrate(db)?;
+    crate::backlog::migrate(db)?;
+    crate::reviews::migrate(db)?;
+    crate::beat_times::migrate(db)?;
+    crate::blocked::migrate(db)?;
     db.execute(
         "INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
         params!["app", serde_json::to_string(&Settings::default())?],
@@ -608,6 +613,14 @@ pub(crate) fn merge_routes_into(routes: &mut Vec<GameRoute>, incoming: &[GameRou
 }
 
 pub fn upsert_imported_games(db: &mut Connection, games: &[Game]) -> Result<()> {
+    let blocked = crate::blocked::Blocks::load(db)?;
+    let allowed;
+    let games = if blocked.is_empty() {
+        games
+    } else {
+        allowed = crate::blocked::without_blocked(games, &blocked);
+        &allowed
+    };
     let rows = all_rows(db)?;
     let mut by_id: HashMap<String, GameRow> = HashMap::new();
     let mut by_route: HashMap<String, String> = HashMap::new();
@@ -698,7 +711,7 @@ const LOCAL_ONLY_SOURCES: [&str; 6] = [
 
 fn customized_game_ids(db: &Connection) -> Result<HashSet<String>> {
     let mut stmt = db
-        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source UNION SELECT gameId FROM retro_match WHERE chosenBy='user' UNION SELECT gameId FROM save_mappings UNION SELECT gameId FROM save_snapshots UNION SELECT gameId FROM collection_games")?;
+        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source UNION SELECT gameId FROM retro_match WHERE chosenBy='user' UNION SELECT gameId FROM save_mappings UNION SELECT gameId FROM save_snapshots UNION SELECT gameId FROM collection_games UNION SELECT gameId FROM game_status UNION SELECT gameId FROM game_completions UNION SELECT gameId FROM game_reviews UNION SELECT gameId FROM game_beat_times")?;
     let ids = stmt
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -929,6 +942,7 @@ pub fn reset_playtime(db: &mut Connection) -> Result<Vec<Game>> {
 pub(crate) fn delete_game_rows(db: &Connection, id: &str) -> Result<()> {
     crate::links::delete_members(db, id)?;
     crate::collections::forget_game(db, id)?;
+    crate::backlog::forget_game(db, id)?;
     for sql in [
         "DELETE FROM play_sessions WHERE gameId=?",
         "DELETE FROM game_art WHERE gameId=?",
@@ -938,6 +952,8 @@ pub(crate) fn delete_game_rows(db: &Connection, id: &str) -> Result<()> {
         "DELETE FROM game_screenshots WHERE gameId=?",
         "DELETE FROM game_notes WHERE gameId=?",
         "DELETE FROM game_memories WHERE gameId=?",
+        "DELETE FROM game_reviews WHERE gameId=?",
+        "DELETE FROM game_beat_times WHERE gameId=?",
         "DELETE FROM game_input WHERE gameId=?",
         "DELETE FROM game_achievement_source WHERE gameId=?",
         "DELETE FROM retro_match WHERE gameId=?",
@@ -1654,9 +1670,10 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
         persist_game(&tx, &GamePatch::from(game))?;
     }
     if let Some(settings) = &backup.settings {
-        let Value::Object(patch) = serde_json::to_value(settings)? else {
+        let Value::Object(mut patch) = serde_json::to_value(settings)? else {
             unreachable!()
         };
+        crate::appearance::keep_pictures(&tx, &mut patch)?;
         put_settings(&tx, patch)?;
     }
     for emulator in backup.emulators.iter().flatten() {
@@ -1683,6 +1700,15 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     if let Some(collections) = &backup.collections {
         crate::collections::restore_backup(&tx, collections)?;
     }
+    if let Some(backlog) = &backup.backlog {
+        crate::backlog::restore_backup(&tx, backlog, &parked)?;
+    }
+    if let Some(reviews) = &backup.reviews {
+        crate::reviews::restore_backup(&tx, reviews, &parked)?;
+    }
+    if let Some(times) = &backup.beat_times {
+        crate::beat_times::restore_backup(&tx, times, &parked)?;
+    }
     if let Some(sources) = &backup.game_achievement_sources {
         crate::achievements::restore_sources(&tx, sources, &parked)?;
     }
@@ -1694,6 +1720,7 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     if let Some(sessions) = &backup.play_sessions {
         crate::sessions::restore(&tx, sessions, now_ms())?;
     }
+    crate::blocked::restore_backup(&tx, backup.blocked_games.as_deref())?;
     tx.commit()?;
     Ok(backup.games.len())
 }

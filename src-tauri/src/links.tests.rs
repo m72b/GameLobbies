@@ -50,6 +50,8 @@ fn choices(keep: &str) -> LinkChoices {
         cover_from: keep.into(),
         hero_from: keep.into(),
         notes_from: keep.into(),
+        status_from: None,
+        review_from: None,
         igdb_from: keep.into(),
         favorite: false,
     }
@@ -330,6 +332,8 @@ fn preview_shows_the_conflicts_and_linking_keeps_everything() {
             cover: true,
             hero: false,
             notes: true,
+            status: false,
+            review: false,
             igdb: false,
             favorite: true
         }
@@ -886,8 +890,12 @@ fn backups_round_trip_route_names_and_links() {
         launchers: None,
         game_links: Some(backup_records(&conn).unwrap()),
         collections: None,
+        backlog: None,
+        reviews: None,
+        beat_times: None,
         game_achievement_sources: Some(crate::achievements::export_sources(&conn).unwrap()),
         retro_matches: None,
+        blocked_games: None,
     };
     let json = serde_json::to_value(&backup).unwrap();
     let parsed = validation::backup(&json).unwrap();
@@ -1197,8 +1205,12 @@ fn full_backup(conn: &Connection) -> serde_json::Value {
         launchers: None,
         game_links: Some(backup_records(conn).unwrap()),
         collections: None,
+        backlog: None,
+        reviews: None,
+        beat_times: None,
         game_achievement_sources: Some(crate::achievements::export_sources(conn).unwrap()),
         retro_matches: None,
+        blocked_games: None,
     };
     serde_json::to_value(&backup).unwrap()
 }
@@ -2200,6 +2212,7 @@ fn the_known_backup_fields_match_the_structs() {
         session_starts: vec![1],
         screenshot_ids: vec!["s".into()],
         memory_ids: vec![1],
+        completion_ids: vec![9],
         took: vec!["notes".into()],
     };
     let sorted = |value: serde_json::Value| -> Vec<String> {

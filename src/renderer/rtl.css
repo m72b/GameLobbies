@@ -1,0 +1,6 @@
+/* Right-to-left languages. Most of the layout follows from start/end rules in the other stylesheets. */
+:root:lang(ar){--display:"Segoe UI Variable Display","Segoe UI",Tahoma,sans-serif}
+[dir=rtl] :is(.lucide-arrow-left,.lucide-arrow-right,.lucide-chevron-left,.lucide-chevron-right,.lucide-panel-left,.lucide-panel-left-close,.lucide-panel-left-open,.lucide-external-link,.lucide-list-checks){transform:scaleX(-1)}
+/* Paths, commands and keys always read left to right. */
+[dir=rtl] :is(code,kbd,pre,.mono,input[type=url],input[type=password]){direction:ltr;unicode-bidi:isolate}
+[dir=rtl] :is(.root-path,.sb-path){direction:ltr;text-align:right}

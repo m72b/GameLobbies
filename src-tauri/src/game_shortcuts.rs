@@ -134,28 +134,33 @@ impl Shortcut {
 
     fn prompt(&self, purpose: &str) -> String {
         if self.is_store_link() {
-            return format!(
-                "Use this file {purpose}?\n\n{}\n\nOpens: {}\n\nOnly approve files you trust.",
-                self.path, self.exe
+            return crate::messages::tr(
+                "Use this file {1}?\n\n{2}\n\nOpens: {3}\n\nOnly approve files you trust.",
+                &[&crate::messages::word(purpose), &self.path, &self.exe],
             );
         }
-        let mut text = format!(
-            "Use this file {purpose}?\n\n{}\n\nRuns: {}\nArguments: {}\nStart in: {}",
-            self.path,
-            self.exe,
-            if self.args.is_empty() {
-                "none"
-            } else {
-                &self.args
-            },
-            self.folder().display()
+        let none = crate::messages::word("none");
+        let mut text = crate::messages::tr(
+            "Use this file {1}?\n\n{2}\n\nRuns: {3}\nArguments: {4}\nStart in: {5}",
+            &[
+                &crate::messages::word(purpose),
+                &self.path,
+                &self.exe,
+                if self.args.is_empty() {
+                    &none
+                } else {
+                    &self.args
+                },
+                &self.folder().display().to_string(),
+            ],
         );
         if let Some(hash) = &self.hash {
-            text.push_str(&format!(
-                "\n\nThis isn't a program: Windows opens it with the app set for its file type. Scripts such as .bat and .cmd can run any command on your PC. If the file changes, you have to choose it again.\nSHA-256: {hash}"
+            text.push_str(&crate::messages::tr(
+                "\n\nThis isn't a program: Windows opens it with the app set for its file type. Scripts such as .bat and .cmd can run any command on your PC. If the file changes, you have to choose it again.\nSHA-256: {1}",
+                &[hash],
             ));
         }
-        text.push_str("\n\nOnly approve files you trust.");
+        text.push_str(&crate::messages::word("\n\nOnly approve files you trust."));
         text
     }
 

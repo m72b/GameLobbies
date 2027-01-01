@@ -105,19 +105,31 @@ impl TargetKind {
     }
 }
 
+fn join_or(words: &[String]) -> String {
+    let mut out = String::new();
+    for word in words {
+        out = if out.is_empty() {
+            word.clone()
+        } else {
+            crate::messages::tr("{1} or {2}", &[&out, word])
+        };
+    }
+    out
+}
+
 fn kinds_text(kinds: &[TargetKind]) -> String {
-    let nouns: Vec<&str> = kinds
+    let nouns: Vec<String> = kinds
         .iter()
         .map(|k| match k {
-            TargetKind::File => "file",
-            TargetKind::Folder => "folder",
-            TargetKind::Identifier => "store id",
+            TargetKind::File => crate::messages::word("file"),
+            TargetKind::Folder => crate::messages::word("folder"),
+            TargetKind::Identifier => crate::messages::word("store id"),
         })
         .collect();
     match nouns.split_last() {
         None => String::new(),
-        Some((last, [])) => (*last).to_string(),
-        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => crate::messages::tr("{1} or {2}", &[&rest.join(", "), last]),
     }
 }
 
@@ -667,10 +679,10 @@ pub fn needs_confirmation(stored: Option<&CustomLauncher>, next: &CustomLauncher
 
 pub fn confirmation_prompt(l: &CustomLauncher) -> Result<String> {
     if is_label_only(l) {
-        return Ok(format!(
-            "Save the launcher \"{}\"?\n\nIt has no program. Games found in its games folders run directly, like games found in your library folders, and show \"{}\" as where they are played from. Emulators found there are added to your emulator list with their standard settings.\n\nShortcuts with arguments still need your confirmation under Review before they are added.",
-            crate::validation::display_text(&l.name, 80),
-            crate::validation::display_text(&l.name, 80)
+        let name = crate::validation::display_text(&l.name, 80);
+        return Ok(crate::messages::tr(
+            "Save the launcher \"{1}\"?\n\nIt has no program. Games found in its games folders run directly, like games found in your library folders, and show \"{2}\" as where they are played from. Emulators found there are added to your emulator list with their standard settings.\n\nShortcuts with arguments still need your confirmation under Review before they are added.",
+            &[&name, &name],
         ));
     }
     let folder = working_folder(l);
@@ -678,59 +690,71 @@ pub fn confirmation_prompt(l: &CustomLauncher) -> Result<String> {
         let kept = if l.args_template.trim().is_empty() {
             String::new()
         } else {
-            format!(
-                "\n\nArguments kept for \"Start games through it\" (not used now; one per line, {TARGET} is the game's {}):\n{}",
-                kinds_text(&l.kinds()?),
-                crate::links::numbered(&build_argv(&l.args_template, TARGET)?)
+            crate::messages::tr(
+                "\n\nArguments kept for \"Start games through it\" (not used now; one per line, {1} is the game's {2}):\n{3}",
+                &[
+                    TARGET,
+                    &kinds_text(&l.kinds()?),
+                    &crate::links::numbered(&build_argv(&l.args_template, TARGET)?),
+                ],
             )
         };
-        let mut prompt = format!(
+        let mut prompt = crate::messages::tr(
             "Save this launcher?
 
 Program:
-  {}
+  {1}
 
 GameLobbies opens this program on its own (no arguments) when you play one of its games and it isn't running, waits until you continue, then starts the game directly from its own file: an .exe or shortcut like a game in your library folders, a ROM with its emulator. Nothing is passed to this program, and the game gets the same checks as when it is started without a launcher.
 
 Any game in your library can then be linked to this launcher without asking again (except another launcher's games, which always ask); it starts the same way, from that game's own file.
 
 Working folder (for the program):
-  {}{kept}
+  {2}{3}
 
-Name: {}
+Name: {4}
 
 If you give the launcher games folders, they are also searched for emulators, which are added to your emulator list with their standard settings. Save it only if you set it up yourself.",
-            crate::validation::escape_for_prompt(&l.executable),
-            crate::validation::escape_for_prompt(&folder),
-            crate::validation::display_text(&l.name, 80)
+            &[
+                &crate::validation::escape_for_prompt(&l.executable),
+                &crate::validation::escape_for_prompt(&folder),
+                &kept,
+                &crate::validation::display_text(&l.name, 80),
+            ],
         );
         if is_command_script(&l.executable) {
             let fingerprint = command_script_fingerprint(&l.executable)
                 .ok_or_else(|| anyhow!("The .cmd file is missing or larger than 1 MB."))?;
-            prompt.push_str(&format!(
-                "\n\nThis .cmd script runs through Windows Command Prompt and can execute commands on your PC. Save only if you wrote or trust it. SHA-256: {fingerprint}"
+            prompt.push_str(&crate::messages::tr(
+                "\n\nThis .cmd script runs through Windows Command Prompt and can execute commands on your PC. Save only if you wrote or trust it. SHA-256: {1}",
+                &[&fingerprint],
             ));
         }
         return Ok(prompt);
     }
     let argv = build_argv(&l.args_template, TARGET)?;
-    let nouns: Vec<&str> = l
+    let nouns: Vec<String> = l
         .kinds()?
         .into_iter()
         .map(|k| match k {
-            TargetKind::File => "file",
-            TargetKind::Folder => "folder",
-            TargetKind::Identifier => "identifier",
+            TargetKind::File => crate::messages::word("file"),
+            TargetKind::Folder => crate::messages::word("folder"),
+            TargetKind::Identifier => crate::messages::word("identifier"),
         })
         .collect();
-    let what = format!("the game's {}", nouns.join(" or "));
+    let what = crate::messages::tr("the game's {1}", &[&join_or(&nouns)]);
     let kinds = kinds_text(&l.kinds()?);
-    Ok(format!(
-        "Save this launcher?\n\nProgram:\n  {}\n\nAny game in your library can then be linked to this launcher without asking again; it runs this command with that game's own {kinds}.\n\nArguments (one per line; {TARGET} is {what}):\n{}\n\nWorking folder:\n  {}\n\nName: {}\n\nGameLobbies runs exactly this whenever you play one of this launcher's games. If you give the launcher games folders, they are also searched for emulators, which are added to your emulator list with their standard settings. Save it only if you set it up yourself.",
-        crate::validation::escape_for_prompt(&l.executable),
-        crate::links::numbered(&argv),
-        crate::validation::escape_for_prompt(&folder),
-        crate::validation::display_text(&l.name, 80)
+    Ok(crate::messages::tr(
+        "Save this launcher?\n\nProgram:\n  {1}\n\nAny game in your library can then be linked to this launcher without asking again; it runs this command with that game's own {2}.\n\nArguments (one per line; {3} is {4}):\n{5}\n\nWorking folder:\n  {6}\n\nName: {7}\n\nGameLobbies runs exactly this whenever you play one of this launcher's games. If you give the launcher games folders, they are also searched for emulators, which are added to your emulator list with their standard settings. Save it only if you set it up yourself.",
+        &[
+            &crate::validation::escape_for_prompt(&l.executable),
+            &kinds,
+            TARGET,
+            &what,
+            &crate::links::numbered(&argv),
+            &crate::validation::escape_for_prompt(&folder),
+            &crate::validation::display_text(&l.name, 80),
+        ],
     ))
 }
 
@@ -1088,8 +1112,9 @@ pub fn assign_prompt_with(
         if is_command_script(&l.executable) {
             let fingerprint = command_script_fingerprint(&l.executable)
                 .ok_or_else(|| anyhow!("The .cmd file is missing or larger than 1 MB."))?;
-            prompt.push_str(&format!(
-                "\n\nThis .cmd script runs through Windows Command Prompt and can execute commands on your PC. Save only if you wrote or trust it. SHA-256: {fingerprint}"
+            prompt.push_str(&crate::messages::tr(
+                "\n\nThis .cmd script runs through Windows Command Prompt and can execute commands on your PC. Save only if you wrote or trust it. SHA-256: {1}",
+                &[&fingerprint],
             ));
         }
         return Ok(prompt);
@@ -1110,11 +1135,20 @@ pub fn assign_prompt_with(
             crate::links::options_note(base, options.len(), &name)
         )
     };
-    Ok(format!(
-        "GameLobbies will run:\n  {}\n\nGames you link to this launcher later run the same way, each with its own {kinds}, without asking again until the launcher's command changes.\n\nArguments (one per line, with the game's {what}):\n{}\n\nWorking folder:\n  {}\n\nFor the game: {title}\nLauncher: {name}\n\nPlay will use {name} from now on.{note} The game's current way to start stays under Play from, and you can remove {name} from the game page at any time.",
-        crate::validation::escape_for_prompt(&l.executable),
-        crate::links::numbered(&argv),
-        crate::validation::escape_for_prompt(&folder),
+    Ok(crate::messages::tr(
+        "GameLobbies will run:\n  {1}\n\nGames you link to this launcher later run the same way, each with its own {2}, without asking again until the launcher's command changes.\n\nArguments (one per line, with the game's {3}):\n{4}\n\nWorking folder:\n  {5}\n\nFor the game: {6}\nLauncher: {7}\n\nPlay will use {8} from now on.{9} The game's current way to start stays under Play from, and you can remove {10} from the game page at any time.",
+        &[
+            &crate::validation::escape_for_prompt(&l.executable),
+            &kinds,
+            &what,
+            &crate::links::numbered(&argv),
+            &crate::validation::escape_for_prompt(&folder),
+            &title,
+            &name,
+            &name,
+            &note,
+            &name,
+        ],
     ))
 }
 
@@ -1130,31 +1164,40 @@ fn open_first_assign_prompt(
     let options = if options.is_empty() {
         String::new()
     } else {
-        format!(
-            "\n\nThe game's launch options (one per line):\n{}",
-            crate::links::numbered(options)
+        crate::messages::tr(
+            "\n\nThe game's launch options (one per line):\n{1}",
+            &[&crate::links::numbered(options)],
         )
     };
     let how = match &facts.start {
-        DirectStart::File => "directly from its own file".to_string(),
+        DirectStart::File => crate::messages::word("directly from its own file"),
         DirectStart::Rom {
             emulator: Some(emulator),
-        } => format!(
-            "directly: its ROM, with the emulator {}",
-            crate::validation::display_text(emulator, 80)
+        } => crate::messages::tr(
+            "directly: its ROM, with the emulator {1}",
+            &[&crate::validation::display_text(emulator, 80)],
         ),
-        DirectStart::Rom { emulator: None } => "directly: its ROM, with the emulator set up for its system (none is set up yet: add one under Settings → Emulators)".to_string(),
+        DirectStart::Rom { emulator: None } => crate::messages::word("directly: its ROM, with the emulator set up for its system (none is set up yet: add one under Settings → Emulators)"),
     };
-    let later = if facts.other_launcher {
+    let later = crate::messages::word(if facts.other_launcher {
         "This file belongs to another launcher's game: it starts directly, outside that launcher. Linking such a game to this launcher always asks first."
     } else {
         "Games you link to this launcher later start the same way, each from its own file, without asking again until the launcher's settings change."
-    };
-    format!(
-        "When you play this game, GameLobbies opens:\n  {}\non its own (no arguments) if it isn't running, and waits until you continue. Then it starts the game {how}:\n  {}{options}\n\nWorking folder (for the launcher):\n  {}\n\n{later}\n\nFor the game: {title}\nLauncher: {name}\n\nPlay will use {name} from now on. The game's current way to start stays under Play from, and you can remove {name} from the game page at any time.",
-        crate::validation::escape_for_prompt(&l.executable),
-        crate::validation::escape_for_prompt(&c.target),
-        crate::validation::escape_for_prompt(&working_folder(l)),
+    });
+    crate::messages::tr(
+        "When you play this game, GameLobbies opens:\n  {1}\non its own (no arguments) if it isn't running, and waits until you continue. Then it starts the game {2}:\n  {3}{4}\n\nWorking folder (for the launcher):\n  {5}\n\n{6}\n\nFor the game: {7}\nLauncher: {8}\n\nPlay will use {9} from now on. The game's current way to start stays under Play from, and you can remove {10} from the game page at any time.",
+        &[
+            &crate::validation::escape_for_prompt(&l.executable),
+            &how,
+            &crate::validation::escape_for_prompt(&c.target),
+            &options,
+            &crate::validation::escape_for_prompt(&working_folder(l)),
+            &later,
+            &title,
+            &name,
+            &name,
+            &name,
+        ],
     )
 }
 

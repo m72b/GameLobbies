@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ClipboardCopy, CloudDownload, FolderOpen, Gamepad2, RefreshCw } from 'lucide-react'
 import type { UpdateInfo, UpdateProgress } from '../shared/types'
+import { dateLocale, t } from '../shared/i18n'
 import packageInfo from '../../package.json'
 
 type Phase = 'idle' | 'checking' | 'installing' | 'restarting'
@@ -17,10 +18,10 @@ function DownloadProgress({ progress }: { progress: UpdateProgress | null }) {
   const total = progress?.total
   const percent = progress && total ? Math.min(100, Math.floor(progress.downloaded / total * 100)) : null
   return <div className="scan-progress" role="status" aria-live="polite">
-    <div className="scan-bar" role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
+    <div className="scan-bar" role="progressbar" aria-label={t('settings.updateDownload')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
       {percent === null ? <span className="indeterminate" /> : <span style={{ width: percent + '%' }} />}
     </div>
-    <div className="scan-line"><b>Downloading update</b><span>{percent !== null ? percent + '%' : progress ? formatBytes(progress.downloaded) : 'Starting…'}</span></div>
+    <div className="scan-line"><b>{t('settings.downloadingUpdate')}</b><span>{percent !== null ? percent + '%' : progress ? formatBytes(progress.downloaded) : t('settings.starting')}</span></div>
   </div>
 }
 
@@ -36,7 +37,7 @@ async function copyText(text: string) {
   area.select()
   const copied = document.execCommand('copy')
   area.remove()
-  if (!copied) throw new Error('The clipboard is not available')
+  if (!copied) throw new Error(t('settings.clipboardUnavailable'))
 }
 
 function SupportCard() {
@@ -47,22 +48,22 @@ function SupportCard() {
     setStatus(null)
     try {
       await copyText(await window.lobby.diagnostics.report())
-      setStatus({ text: 'Copied', error: false })
-    } catch (reason) { setStatus({ text: message(reason, 'Could not copy the diagnostics'), error: true }) }
+      setStatus({ text: t('settings.copied'), error: false })
+    } catch (reason) { setStatus({ text: message(reason, t('settings.diagnosticsCopyFailed')), error: true }) }
     finally { setBusy(false) }
   }
   const openLogs = async () => {
     setStatus(null)
     try { await window.lobby.diagnostics.openLogs() }
-    catch (reason) { setStatus({ text: message(reason, 'Could not open the logs folder'), error: true }) }
+    catch (reason) { setStatus({ text: message(reason, t('settings.logsOpenFailed')), error: true }) }
   }
   return <div className="settings-card">
     <div className="card-heading">
-      <div><h3>Support</h3><p>Copy a report with your versions, library size and recent log lines to include in a bug report. API keys, tokens and your user folder name are left out.</p></div>
+      <div><h3>{t('settings.support')}</h3><p>{t('settings.supportHelp')}</p></div>
     </div>
     <div className="settings-actions">
-      <button type="button" className="secondary-button" disabled={busy} onClick={() => void copyDiagnostics()}><ClipboardCopy size={16} /> Copy diagnostics</button>
-      <button type="button" className="secondary-button" onClick={() => void openLogs()}><FolderOpen size={16} /> Open logs folder</button>
+      <button type="button" className="secondary-button" disabled={busy} onClick={() => void copyDiagnostics()}><ClipboardCopy size={16} /> {t('settings.copyDiagnostics')}</button>
+      <button type="button" className="secondary-button" onClick={() => void openLogs()}><FolderOpen size={16} /> {t('settings.openLogs')}</button>
     </div>
     {status && (status.error
       ? <div className="form-error" role="alert">{status.text}</div>
@@ -88,7 +89,7 @@ export function UpdatesSection({ autoCheck, onAutoCheckChange }: { autoCheck: bo
     setPhase('checking')
     setError('')
     try { setInfo(await window.lobby.updates.check()) }
-    catch (reason) { setError(message(reason, 'Could not check for updates')) }
+    catch (reason) { setError(message(reason, t('settings.updateCheckFailed'))) }
     finally { setPhase(current => current === 'checking' ? 'idle' : current) }
   }
   const install = async () => {
@@ -97,40 +98,40 @@ export function UpdatesSection({ autoCheck, onAutoCheckChange }: { autoCheck: bo
     setProgress(null)
     try { await window.lobby.updates.install() }
     catch (reason) {
-      setError(message(reason, 'The update could not be installed'))
+      setError(message(reason, t('settings.updateInstallFailed')))
       setPhase('idle')
     }
   }
 
-  const date = info?.date ? new Date(info.date).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : ''
+  const date = info?.date ? new Date(info.date).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'long', day: 'numeric' }) : ''
   return <>
     <div className="settings-card">
       <div className="about-mark"><Gamepad2 /></div><h2>GameLobbies</h2>
-      <p>Version {info?.currentVersion ?? packageInfo.version} · Local-first library manager</p>
-      <p>Built with Tauri, Rust, React, TypeScript and SQLite</p>
-      <p>Free and open source under the GNU GPL v3.0. GameLobbies includes no games, ROMs, BIOS files or game artwork; it shows the games you already have.</p>
-      <p>Cover art is provided by the SteamGridDB community and Steam, and stays on this PC. GameLobbies is not affiliated with or endorsed by Valve, Epic Games, GOG, Microsoft, Ubisoft, Electronic Arts, Blizzard, Amazon, itch.io, SteamGridDB or any emulator project. All names, logos and artwork belong to their owners.</p>
+      <p>{t('settings.aboutVersion', { version: info?.currentVersion ?? packageInfo.version })}</p>
+      <p>{t('settings.aboutBuilt')}</p>
+      <p>{t('settings.aboutLicense')}</p>
+      <p>{t('settings.aboutCredits')}</p>
     </div>
-    <div className="settings-card">
+    <div className="settings-card updates-card">
       <div className="card-heading">
-        <div><h3>Updates</h3><p>New versions come from the GameLobbies releases page on GitHub. An update is installed only after its signature is verified, and only when you choose to.</p></div>
+        <div><h3>{t('settings.updates')}</h3><p>{t('settings.updatesHelp')}</p></div>
         <button type="button" className="secondary-button" disabled={busy} onClick={() => void check()}>
-          {phase === 'checking' ? <><RefreshCw size={16} className="spin" /> Checking…</> : <><RefreshCw size={16} /> Check for updates</>}
+          {phase === 'checking' ? <><RefreshCw size={16} className="spin" /> {t('settings.checking')}</> : <><RefreshCw size={16} /> {t('settings.checkForUpdates')}</>}
         </button>
       </div>
       {error && <div className="form-error" role="alert">{error}</div>}
-      {info && !info.available && phase !== 'checking' && <div className="update-status" role="status"><CheckCircle2 size={16} /> You're up to date</div>}
+      {info && !info.available && phase !== 'checking' && <div className="update-status" role="status"><CheckCircle2 size={16} /> {t('settings.upToDate')}</div>}
       {info?.available && <div className="update-available">
-        <div className="update-title"><b>GameLobbies {info.version} is available</b>{date && <span>Released {date}</span>}</div>
-        {info.notes && <div className="update-notes" tabIndex={0} aria-label="Release notes">{info.notes}</div>}
+        <div className="update-title"><b>{t('settings.updateAvailable', { version: info.version ?? '' })}</b>{date && <span>{t('settings.updateReleased', { date })}</span>}</div>
+        {info.notes && <div className="update-notes" tabIndex={0} aria-label={t('settings.releaseNotes')}>{info.notes}</div>}
         {phase === 'installing' && <DownloadProgress progress={progress} />}
-        {phase === 'restarting' && <div className="update-status" role="status"><RefreshCw size={16} className="spin" /> Restarting…</div>}
+        {phase === 'restarting' && <div className="update-status" role="status"><RefreshCw size={16} className="spin" /> {t('settings.restarting')}</div>}
         {phase !== 'installing' && phase !== 'restarting' && <div className="settings-actions">
-          <button type="button" className="primary-button" disabled={busy} onClick={() => void install()}><CloudDownload size={16} /> Download and install</button>
+          <button type="button" className="primary-button" disabled={busy} onClick={() => void install()}><CloudDownload size={16} /> {t('settings.downloadInstall')}</button>
         </div>}
-        <small className="update-hint">GameLobbies closes while the update installs and starts again afterwards. Running play sessions are saved and your library is backed up first.</small>
+        <small className="update-hint">{t('settings.updateHint')}</small>
       </div>}
-      <div className="toggle-row"><div><b>Automatically check for updates</b><small>Check once a day, shortly after GameLobbies starts. Updates are never installed without your click.</small></div><input type="checkbox" checked={autoCheck} onChange={event => onAutoCheckChange(event.target.checked)} /></div>
+      <div className="toggle-row"><div><b>{t('settings.autoCheck')}</b><small>{t('settings.autoCheckHelp')}</small></div><input type="checkbox" checked={autoCheck} onChange={event => onAutoCheckChange(event.target.checked)} /></div>
     </div>
     <SupportCard />
   </>

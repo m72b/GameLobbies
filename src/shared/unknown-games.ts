@@ -1,12 +1,13 @@
 // Helpers for programs noticed as games: ordering and wording.
 
 import type { UnknownGame } from './types'
+import { t } from './i18n.ts'
 
 export function formatPlayed(seconds: number): string {
   const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
-  if (total < 60) return 'less than a minute'
-  if (total < 3600) return Math.floor(total / 60) + ' min'
-  return Math.floor(total / 3600) + 'h ' + Math.floor((total % 3600) / 60) + 'm'
+  if (total < 60) return t('app.playedUnderMinute')
+  if (total < 3600) return t('app.playedMinutes', { minutes: Math.floor(total / 60) })
+  return t('app.playedHours', { hours: String(Math.floor(total / 3600)), minutes: Math.floor((total % 3600) / 60) })
 }
 
 export function orderUnknownGames(list: readonly UnknownGame[]): UnknownGame[] {
@@ -28,36 +29,36 @@ export interface UnknownGameText {
 export function unknownGameText(game: UnknownGame, scanMissed = false): UnknownGameText {
   if (game.kind === 'store') {
     return {
-      heading: game.running ? 'Are you playing ' + game.title + '?' : 'You played ' + game.title + ' for ' + formatPlayed(game.seconds),
+      heading: game.running ? t('app.unknownPlaying', { title: game.title }) : t('app.unknownPlayed', { title: game.title, time: formatPlayed(game.seconds) }),
       detail: scanMissed
-        ? "The scan didn't find it. GameLobbies will keep looking for it."
-        : "This looks like a store game GameLobbies hasn't found yet. Scan your libraries to add it and keep the time.",
+        ? t('app.unknownScanMissed')
+        : t('app.unknownStoreGame'),
       action: 'scan',
-      actionLabel: 'Scan libraries'
+      actionLabel: t('app.scanLibraries')
     }
   }
   if (game.running) {
     return {
-      heading: 'Are you playing ' + game.title + '?',
+      heading: t('app.unknownPlaying', { title: game.title }),
       detail: game.seconds >= 60
-        ? "It isn't in your library. Add it to track its playtime; the " + formatPlayed(game.seconds) + ' so far count too.'
-        : "It isn't in your library. Add it to track its playtime.",
+        ? t('app.unknownAddSoFar', { time: formatPlayed(game.seconds) })
+        : t('app.unknownAddTrack'),
       action: 'add',
-      actionLabel: 'Add to library'
+      actionLabel: t('app.addToLibrary')
     }
   }
   return {
-    heading: 'You played ' + game.title + ' for ' + formatPlayed(game.seconds),
-    detail: "It isn't in your library. Add it to keep this time.",
+    heading: t('app.unknownPlayed', { title: game.title, time: formatPlayed(game.seconds) }),
+    detail: t('app.unknownAddKeep'),
     action: 'add',
-    actionLabel: 'Add to library'
+    actionLabel: t('app.addToLibrary')
   }
 }
 
 export function moreText(more: number): string {
-  return more > 0 ? more + ' more' : ''
+  return more > 0 ? t('app.unknownMore', { count: more }) : ''
 }
 
 export function neverAskNotice(title: string): string {
-  return "GameLobbies won't ask about " + title + ' again. You can undo this in Settings.'
+  return t('app.unknownNeverAsk', { title })
 }

@@ -75,10 +75,9 @@ pub async fn unknown_games_add(
     if localscan::has_odd_chars(&entry.exe) {
         return Err("This program's path has hidden characters and can't be added.".into());
     }
-    let prompt = format!(
-        "Add \"{}\" to your library?\n\nIt will start this program:\n{}",
-        dialog_title(&entry.title),
-        entry.exe
+    let prompt = crate::messages::tr(
+        "Add \"{1}\" to your library?\n\nIt will start this program:\n{2}",
+        &[&dialog_title(&entry.title), &entry.exe],
     );
     if !confirm_natively(&window, "Add game", &prompt, "Add game").await {
         return Ok(None);

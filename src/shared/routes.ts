@@ -1,6 +1,7 @@
 // Helpers for a game's launch routes: labels, titles and lookups. The launch-options check mirrors
 // the backend's `links::args_host`; keep them in step.
 
+import { t } from './i18n.ts'
 import type { CustomLauncher, Game, GameRoute, RouteRef } from './types'
 
 export function isEmulatorRoute(route: Pick<GameRoute, 'sourceId' | 'store' | 'system'>): boolean {
@@ -58,17 +59,17 @@ export const LAUNCH_OPTIONS_HELP = 'https://github.com/m72b/GameLobbies/blob/mai
 export function argsSupport(route: Pick<GameRoute, 'sourceId' | 'store' | 'launchTarget' | 'emulatorId'>, launchers: readonly (Pick<CustomLauncher, 'id' | 'name' | 'executable'> & { startMode?: CustomLauncher['startMode'] })[] = []): ArgsSupport {
   if (route.sourceId.startsWith('launcher:')) {
     const launcher = launchers.find(item => 'launcher:' + item.id === route.sourceId)
-    if (!launcher) return { ok: false, reason: 'This game’s launcher was deleted. Add the game again to another launcher.' }
-    if (!launcher.executable) return { ok: false, reason: `${launcher.name} has no program, so this route can’t have launch options. Its games run directly: set options on the game’s own .exe route instead.` }
+    if (!launcher) return { ok: false, reason: t('folders.argsLauncherDeleted') }
+    if (!launcher.executable) return { ok: false, reason: t('folders.argsNoProgram', { name: launcher.name }) }
     if (launcher.startMode !== 'openFirst') return { ok: true, launcher: launcher.name }
     const own = route.launchTarget.trim()
-    if (!/^[a-z]:[\\/]/i.test(own) ||!/\.exe$/i.test(own)) return { ok: false, reason: `${launcher.name} is opened first, and then the game starts from its own file. Only a game started from its own .exe can have launch options here (not a shortcut, folder or ROM).` }
+    if (!/^[a-z]:[\\/]/i.test(own) ||!/\.exe$/i.test(own)) return { ok: false, reason: t('folders.argsOpenFirst', { name: launcher.name }) }
     return { ok: true }
   }
-  if (route.sourceId === 'rom' || route.emulatorId) return { ok: false, reason: 'ROMs start with their emulator’s arguments. Change them under Settings → Emulators.' }
-  if (route.sourceId !== 'local') return { ok: false, reason: `${route.store} starts this game itself, so GameLobbies can’t pass launch options to it. Set them in ${route.store} instead.` }
+  if (route.sourceId === 'rom' || route.emulatorId) return { ok: false, reason: t('folders.argsRom') }
+  if (route.sourceId !== 'local') return { ok: false, reason: t('folders.argsStore', { store: route.store }) }
   const target = route.launchTarget.trim()
-  if (!/^[a-z]:[\\/]/i.test(target) || !/\.exe$/i.test(target)) return { ok: false, reason: 'Only a game started from its own .exe can have launch options here (not a shortcut, folder or link).' }
+  if (!/^[a-z]:[\\/]/i.test(target) || !/\.exe$/i.test(target)) return { ok: false, reason: t('folders.argsOnlyExe') }
   return { ok: true }
 }
 

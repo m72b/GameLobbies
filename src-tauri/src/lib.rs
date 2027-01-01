@@ -18,10 +18,14 @@ macro_rules! legacy_github_repo {
 
 mod accounts;
 mod achievements;
+mod appearance;
 mod applog;
 mod art;
 mod autostart;
+mod backlog;
 mod backloggd;
+mod beat_times;
+mod blocked;
 mod catalog;
 mod collection_commands;
 mod collections;
@@ -46,12 +50,15 @@ mod links;
 mod local;
 mod local_commands;
 mod localscan;
+mod messages;
 mod notes;
 mod pending_launch;
 mod picks;
 mod platform;
 mod redact;
 mod review;
+mod reviews;
+mod rom_watch;
 mod romhash;
 mod roots;
 mod save_archive;
@@ -222,6 +229,7 @@ pub fn run() {
                 ),
             }
             let startup = db::get_settings(&database.lock())?;
+            messages::set_language_setting(&startup.language);
             let hours = startup.scan_interval_hours;
             match accounts::retire_humble(&mut database.lock()) {
                 Ok(0) => {}
@@ -250,6 +258,7 @@ pub fn run() {
             });
             scan::configure_schedule(app.handle(), hours);
             tracker::start(app.handle());
+            rom_watch::start(app.handle());
             backloggd::start(app.handle());
             save_backup_commands::start(app.handle());
             let mode = tray::init(
@@ -263,11 +272,11 @@ pub fn run() {
                 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
                 app.dialog()
                     .message(notice.message())
-                    .title(if notice.replaced {
+                    .title(messages::word(if notice.replaced {
                         "Library repaired"
                     } else {
                         "Library damaged"
-                    })
+                    }))
                     .kind(if notice.replaced {
                         MessageDialogKind::Info
                     } else {
@@ -282,6 +291,7 @@ pub fn run() {
         .invoke_handler(main_window_only(tauri::generate_handler![
             commands::window_minimize,
             commands::window_toggle_maximize,
+            commands::window_set_fullscreen,
             commands::window_close,
             commands::window_is_maximized,
             commands::app_quit,
@@ -313,6 +323,10 @@ pub fn run() {
             commands::settings_open,
             commands::theme_load,
             commands::theme_reset,
+            appearance::appearance_choose_wallpaper,
+            appearance::appearance_remove_wallpaper,
+            appearance::appearance_choose_logo,
+            appearance::appearance_remove_logo,
             commands::theme_repo_list,
             commands::theme_repo_apply,
             collection_commands::collections_list,
@@ -320,6 +334,19 @@ pub fn run() {
             collection_commands::collections_rename,
             collection_commands::collections_delete,
             collection_commands::collections_set_for_game,
+            backlog::backlog_list,
+            backlog::backlog_get,
+            backlog::backlog_finish_info,
+            backlog::backlog_set_status,
+            backlog::backlog_finish,
+            backlog::backlog_save_completion,
+            backlog::backlog_delete_completion,
+            reviews::review_text_get,
+            reviews::review_text_save,
+            beat_times::beat_times_get,
+            beat_times::beat_times_save,
+            blocked::blocked_games_list,
+            blocked::blocked_games_allow,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_open_logs,
             local_commands::emulators_list,
@@ -336,6 +363,7 @@ pub fn run() {
             local_commands::roots_set_enabled,
             local_commands::roots_remove,
             local_commands::roots_rescan,
+            rom_watch::roots_watch_status,
             local_commands::review_list,
             local_commands::review_resolve,
             local_commands::review_ignored,
@@ -471,6 +499,10 @@ pub fn run() {
             backloggd::backloggd_set_game,
             backloggd::backloggd_past_sessions,
             backloggd::backloggd_add_sessions,
+            backloggd::backloggd_fields,
+            backloggd::backloggd_send_fields,
+            backloggd::backloggd_cancel_fields,
+            backloggd::backloggd_review,
             save_backup_commands::save_backups_get,
             save_backup_commands::save_backups_detect,
             save_backup_commands::save_backups_search,

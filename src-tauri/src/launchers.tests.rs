@@ -687,6 +687,7 @@ fn a_launcher_without_a_program_is_only_a_label() {
         text.contains("no program") && text.contains("run directly"),
         "{text}"
     );
+    assert_eq!(text.matches(&l.name).count(), 2, "{text}");
     let mut args = input.clone();
     args.args_template = "--x {target}".into();
     assert!(accept_renderer_launcher(args, ctx(None, None, &none)).is_err());
@@ -932,8 +933,12 @@ fn backups_round_trip_launchers_and_check_them_again() {
             play_sessions: None,
             game_links: None,
             collections: None,
+            backlog: None,
+            reviews: None,
+            beat_times: None,
             game_achievement_sources: None,
             retro_matches: None,
+            blocked_games: None,
             launchers: Some(list(&conn).unwrap()),
         }
     };
@@ -1575,8 +1580,12 @@ fn rescans_and_backups_keep_assignments() {
             play_sessions: None,
             game_links: None,
             collections: None,
+            backlog: None,
+            reviews: None,
+            beat_times: None,
             game_achievement_sources: None,
             retro_matches: None,
+            blocked_games: None,
             launchers: Some(list(&conn).unwrap()),
         }
     };
@@ -1990,8 +1999,12 @@ fn backups_round_trip_the_start_mode() {
         play_sessions: None,
         game_links: None,
         collections: None,
+        backlog: None,
+        reviews: None,
+        beat_times: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
         launchers: Some(list(&db.lock()).unwrap()),
     };
     let json = serde_json::to_value(&backup).unwrap();

@@ -2,13 +2,14 @@
 // (`npm run test:web`). The backend computes the numbers; this only formats and picks them.
 import type { Game, PlaytimeSource, StoreTime } from './types'
 import type { StoreAddition } from './sessions'
+import { t } from './i18n.ts'
 
 export function formatHours(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 1) return '0 min'
-  if (seconds < 60) return '<1 min'
-  if (seconds < 3600) return Math.round(seconds / 60) + ' min'
+  if (!Number.isFinite(seconds) || seconds < 1) return t('app.hoursNone')
+  if (seconds < 60) return t('app.hoursUnderMinute')
+  if (seconds < 3600) return t('app.hoursMinutes', { minutes: Math.round(seconds / 60) })
   const hours = Math.round(seconds / 360) / 10
-  return (Number.isInteger(hours) ? String(hours) : hours.toFixed(1)) + ' h'
+  return t('app.hoursHours', { hours: Number.isInteger(hours) ? String(hours) : hours.toFixed(1) })
 }
 
 type Timed = Pick<Game, 'id' | 'playtimeSeconds' | 'playtimeMinutes'>
@@ -29,11 +30,11 @@ export function effectiveLastPlayed(game: Pick<Game, 'id' | 'lastPlayed'>, times
 
 export const sourceName = (source: PlaytimeSource | undefined): string => source === 'gog' ? 'GOG' : 'Steam'
 
-export const addedLabel = (seconds: number, source: PlaytimeSource = 'steam'): string => 'Added from ' + sourceName(source) + ' · ' + formatHours(seconds)
+export const addedLabel = (seconds: number, source: PlaytimeSource = 'steam'): string => t('app.addedFrom', { source: sourceName(source), time: formatHours(seconds) })
 
 export function addedTooltip(entry: Pick<StoreAddition, 'storeSeconds' | 'trackedSeconds'> & { source?: PlaytimeSource }): string {
   const name = sourceName(entry.source)
-  return name + ' reports ' + formatHours(entry.storeSeconds) + '. GameLobbies recorded ' + formatHours(entry.trackedSeconds) + '. The difference is added so playtime matches ' + name + '.'
+  return t('app.addedTooltip', { source: name, reported: formatHours(entry.storeSeconds), recorded: formatHours(entry.trackedSeconds) })
 }
 
 export function additionOf(game: Pick<Game, 'id' | 'title'>, store: StoreTime | undefined): StoreAddition | null {

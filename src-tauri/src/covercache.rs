@@ -45,6 +45,7 @@ const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(10 * 60),
     Duration::from_secs(60 * 60),
 ];
+const GONE_RETRY_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 const BATCH_SIZE: usize = 8;
 const BATCH_INTERVAL: Duration = Duration::from_millis(1500);
 pub const SHRINK_ABOVE_BYTES: usize = 1_500_000;
@@ -115,6 +116,12 @@ impl fmt::Display for FetchError {
 }
 
 impl std::error::Error for FetchError {}
+
+impl FetchError {
+    fn is_permanent(&self) -> bool {
+        matches!(self, Self::Http(404 | 410) | Self::TooLarge)
+    }
+}
 
 fn network(e: reqwest::Error) -> FetchError {
     if e.is_redirect() {
@@ -547,6 +554,28 @@ pub struct PassOutcome {
     pub cached: usize,
     pub games_changed: usize,
     pub failed: Vec<String>,
+    pub gone: Vec<String>,
+}
+
+/// Covers whose address gave a lasting error are left alone for a while, also after a restart.
+fn known_gone(conn: &Connection, now: i64) -> Result<HashSet<String>> {
+    conn.execute(
+        "DELETE FROM cover_failures WHERE failedAt<?1 OR failedAt>?2",
+        params![now - GONE_RETRY_MS, now],
+    )?;
+    Ok(conn
+        .prepare("SELECT url FROM cover_failures")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+fn remember_gone(conn: &Connection, url: &str, now: i64) -> Result<()> {
+    conn.execute(
+        "INSERT INTO cover_failures(url,failedAt) VALUES(?1,?2)
+         ON CONFLICT(url) DO UPDATE SET failedAt=excluded.failedAt",
+        params![url, now],
+    )?;
+    Ok(())
 }
 
 pub async fn run_pass(
@@ -563,13 +592,14 @@ pub async fn run_pass(
     {
         let conn = db.lock();
         pending += restore_missing(&conn, covers_dir)?;
+        let gone = known_gone(&conn, crate::types::now_ms())?;
         for url in remote_urls(&conn, allow)? {
             if let Some(file) = existing_file(&conn, covers_dir, &url)? {
                 let changed = commit(&conn, &url, &file)?;
                 outcome.cached += 1;
                 outcome.games_changed += changed;
                 pending += changed;
-            } else if !skip(&url) {
+            } else if !skip(&url) && !gone.contains(&url) {
                 todo.push(url);
             }
         }
@@ -593,7 +623,12 @@ pub async fn run_pass(
             },
             Err(e) => {
                 log::warn!("Could not cache a cover: {e}");
-                outcome.failed.push(url);
+                if e.is_permanent() {
+                    remember_gone(&db.lock(), &url, crate::types::now_ms())?;
+                    outcome.gone.push(url);
+                } else {
+                    outcome.failed.push(url);
+                }
             }
         }
         if pending >= BATCH_SIZE || (pending > 0 && last_emit.elapsed() >= BATCH_INTERVAL) {
@@ -805,11 +840,12 @@ async fn pass_once(app: &AppHandle, state: &AppState) {
                 *attempts.entry(url.clone()).or_default() += 1;
             }
             attempts.retain(|url, n| *n >= MAX_ATTEMPTS || outcome.failed.contains(url));
-            if outcome.cached > 0 || !outcome.failed.is_empty() {
+            if outcome.cached > 0 || !outcome.failed.is_empty() || !outcome.gone.is_empty() {
                 log::info!(
-                    "Cover cache: {} cached, {} failed.",
+                    "Cover cache: {} cached, {} failed, {} can't be loaded and wait a month.",
                     outcome.cached,
-                    outcome.failed.len()
+                    outcome.failed.len(),
+                    outcome.gone.len()
                 );
             }
         }

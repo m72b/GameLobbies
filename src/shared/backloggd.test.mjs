@@ -1,7 +1,7 @@
 // Run with `npm run test:web` (Node strips the TypeScript types of backloggd.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { allPickable, canAddPast, dayCheck, groupPastSessions, pastAddedText, pastStateText, pastTotals, shortDaysText, toggleDay, totalsText, checkPageInput, entryStateText, formatDay, formatMinutes, gameLine, noticeCandidates, orderEntries, pageLink, pickNotice, pruneDismissed, statusLine } from './backloggd.ts'
+import { allPickable, canAddPast, dayCheck, groupPastSessions, pastAddedText, pastStateText, pastTotals, shortDaysText, toggleDay, totalsText, checkPageInput, entryStateText, formatDay, formatMinutes, gameLine, noticeCandidates, orderEntries, pageLink, pickNotice, pruneDismissed, statusLine, durationText, formatWhen, pastDurationText, waitText } from './backloggd.ts'
 
 const entry = (id, extra = {}) => ({ id, gameId: 'g-' + id, title: 'Game ' + id, day: '2026-12-30', minutes: 45, state: 'sent', first: false, statusNotSet: false, updatedAt: 100, ...extra })
 const status = (extra = {}) => ({ state: 'connected', username: 'sam', auto: true, busy: false, entries: [], ...extra })
@@ -184,4 +184,29 @@ test('pastTotals and wording: sessions, days, time and short days', () => {
 test('pastAddedText: singular and plural', () => {
   assert.equal(pastAddedText(3), '3 days will be added to Backloggd')
   assert.equal(pastAddedText(1), '1 day will be added to Backloggd')
+})
+
+test('waitText: a limit or a stop with its time, nothing when it is over', () => {
+  const now = new Date(2026, 6, 1, 10, 0).getTime()
+  const at = new Date(2026, 6, 1, 11, 30).getTime()
+  assert.equal(waitText(status(), now), null)
+  assert.equal(waitText(status({ waitUntil: at, waitReason: 'hour' }), now, 'en-GB'), 'Waiting until 11:30: GameLobbies visits Backloggd at most 6 times an hour.')
+  assert.match(waitText(status({ waitUntil: at, waitReason: 'rateLimited' }), now, 'en-GB'), /fewer visits\. All sending waits until 11:30\./)
+  assert.match(waitText(status({ waitUntil: at, waitReason: 'check' }), now, 'en-GB'), /Even after you answer it/)
+  for (const reason of ['day', 'refused', 'page']) assert.match(waitText(status({ waitUntil: at, waitReason: reason }), now, 'en-GB'), /11:30/)
+  assert.equal(waitText(status({ waitUntil: now, waitReason: 'day' }), now), null)
+  assert.equal(waitText(status({ waitUntil: at, waitReason: 'nonsense' }), now), null)
+  assert.match(formatWhen(new Date(2026, 6, 2, 9, 5).getTime(), now, 'en-GB'), /2 Jul.*09:05/)
+})
+
+test('pastDurationText: visits of up to a batch of days each, after the queue', () => {
+  const now = 1_000_000
+  const ends = [now + 2 * 60_000, now + 5 * 60_000, now + 3 * 3_600_000, now + 3 * 86_400_000]
+  assert.equal(pastDurationText(0, 20, ends, now), null)
+  assert.equal(pastDurationText(5, 20, [], now), null)
+  assert.equal(pastDurationText(20, 20, ends, now), 'They are sent within a few minutes.')
+  assert.equal(pastDurationText(41, 20, ends, now), 'Sending them takes about 3 hours, because GameLobbies spaces out its visits to Backloggd.')
+  assert.match(pastDurationText(1000, 20, ends, now), /about 3 days/)
+  assert.equal(durationText(45 * 60_000), '45 min')
+  assert.equal(durationText(3_600_000), '1 hour')
 })

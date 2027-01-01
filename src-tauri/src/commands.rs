@@ -28,7 +28,8 @@ fn notify_library(app: &AppHandle) {
     let _ = app.emit("library:changed", ());
 }
 
-fn notify_settings(app: &AppHandle, settings: Settings) -> Settings {
+pub(crate) fn notify_settings(app: &AppHandle, settings: Settings) -> Settings {
+    crate::messages::set_language_setting(&settings.language);
     crate::tray::apply_settings(app, &settings);
     let _ = app.emit("settings:changed", &settings);
     settings
@@ -44,7 +45,7 @@ pub(crate) async fn pick_file(
         .dialog()
         .file()
         .set_parent(window)
-        .add_filter(name, extensions)
+        .add_filter(crate::messages::word(name), extensions)
         .pick_file(move |path| {
             let _ = tx.send(path);
         });
@@ -58,12 +59,20 @@ pub fn window_minimize(window: WebviewWindow) -> CmdResult<()> {
 
 #[tauri::command]
 pub fn window_toggle_maximize(window: WebviewWindow) -> CmdResult<()> {
+    if window.is_fullscreen().map_err(err)? {
+        return window.set_fullscreen(false).map_err(err);
+    }
     if window.is_maximized().map_err(err)? {
         window.unmaximize()
     } else {
         window.maximize()
     }
     .map_err(err)
+}
+
+#[tauri::command]
+pub fn window_set_fullscreen(window: WebviewWindow, on: bool) -> CmdResult<()> {
+    window.set_fullscreen(on).map_err(err)
 }
 
 #[tauri::command]
@@ -222,6 +231,9 @@ pub async fn library_save(
             }
         }
         let games = db::save_game(&conn, &patch).map_err(err)?;
+        if patch.routes.is_some() && crate::blocked::lift_present(&conn).map_err(err)? > 0 {
+            crate::blocked::notify(&app);
+        }
         if patch.cover.is_some() || patch.default_cover.is_some() {
             if let Err(e) = covercache::sweep(&conn, &covers) {
                 log::warn!("Could not clean up the cover cache: {e:#}");
@@ -239,15 +251,26 @@ pub async fn library_save(
 }
 
 #[tauri::command]
-pub async fn library_remove(state: State<'_, AppState>, id: String) -> CmdResult<Vec<Game>> {
+pub async fn library_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    block: Option<bool>,
+) -> CmdResult<Vec<Game>> {
+    crate::notes::valid_game_id(&id).map_err(err)?;
+    let block = block.unwrap_or(false);
     let games = {
         let mut sessions = state.tracker.sessions();
-        let games = db::remove_game(&state.db.lock(), &id).map_err(err)?;
+        let games =
+            crate::blocked::remove_game(&state.db.lock(), &id, block, now_ms()).map_err(err)?;
         sessions.forget(&id);
         games
     };
     covercache::clean_up(&state);
     state.tracker.library_changed();
+    if block {
+        crate::blocked::notify(&app);
+    }
     Ok(games)
 }
 
@@ -442,15 +465,26 @@ pub async fn settings_get(state: State<'_, AppState>) -> CmdResult<Settings> {
     db::get_settings(&state.db.lock()).map_err(err)
 }
 
+// The wallpaper and logo files change only through their own commands, so a late save can't bring back a deleted one.
 #[tauri::command]
 pub async fn settings_save(
     app: AppHandle,
     state: State<'_, AppState>,
     settings: Value,
 ) -> CmdResult<Settings> {
-    let patch = validation::settings_patch(&settings).map_err(err)?;
-    let saved = db::put_settings(&state.db.lock(), patch).map_err(err)?;
-    scan::configure_schedule(&app, saved.scan_interval_hours);
+    let mut patch = validation::settings_patch(&settings).map_err(err)?;
+    let (before, saved) = {
+        let conn = state.db.lock();
+        let before = db::get_settings(&conn).map_err(err)?;
+        crate::appearance::keep_pictures(&conn, &mut patch).map_err(err)?;
+        (before, db::put_settings(&conn, patch).map_err(err)?)
+    };
+    if saved.scan_interval_hours != before.scan_interval_hours {
+        scan::configure_schedule(&app, saved.scan_interval_hours);
+    }
+    if saved.watch_folders != before.watch_folders {
+        crate::rom_watch::sync(&app);
+    }
     state.tracker.wake();
     Ok(notify_settings(&app, saved))
 }
@@ -577,12 +611,20 @@ pub async fn backup_export(
                 .filter(|links| !links.is_empty()),
             collections: Some(crate::collections::export_backup(&conn).map_err(err)?)
                 .filter(|collections| !collections.is_empty()),
+            backlog: Some(crate::backlog::export_backup(&conn).map_err(err)?)
+                .filter(|backlog| !backlog.is_empty()),
+            reviews: Some(crate::reviews::export_backup(&conn).map_err(err)?)
+                .filter(|reviews| !reviews.is_empty()),
+            beat_times: Some(crate::beat_times::export_backup(&conn).map_err(err)?)
+                .filter(|times| !times.is_empty()),
             game_achievement_sources: Some(
                 crate::achievements::export_sources(&conn).map_err(err)?,
             )
             .filter(|sources| !sources.is_empty()),
             retro_matches: Some(crate::achievements::retro_db::export_backup(&conn).map_err(err)?)
                 .filter(|matches| !matches.is_empty()),
+            blocked_games: Some(crate::blocked::export_backup(&conn).map_err(err)?)
+                .filter(|entries| !entries.is_empty()),
         }
     };
     std::fs::write(&path, serde_json::to_string_pretty(&backup).map_err(err)?).map_err(err)?;
@@ -603,12 +645,16 @@ pub async fn backup_import(
     let count = db::restore_backup(&mut state.db.lock(), &backup).map_err(err)?;
     state.tracker.library_changed();
     notify_library(&app);
+    crate::blocked::notify(&app);
     covercache::spawn_pass(&app, std::time::Duration::ZERO);
     if backup.launchers.is_some() {
         let _ = app.emit("launchers:changed", ());
     }
+    crate::rom_watch::sync(&app);
     if backup.settings.is_some() {
-        if let Ok(settings) = db::get_settings(&state.db.lock()) {
+        let imported = db::get_settings(&state.db.lock());
+        if let Ok(settings) = imported {
+            scan::configure_schedule(&app, settings.scan_interval_hours);
             notify_settings(&app, settings);
         }
     }

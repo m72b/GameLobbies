@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { EyeOff, Flame, Trophy } from 'lucide-react'
 import { ProviderIcon } from './store-icons'
+import { t } from '../shared/i18n'
 
 export const errorText = (reason: unknown, fallback: string) => reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : fallback
 
@@ -14,7 +15,7 @@ export function Icon({ src, locked, masked }: { src: string | null; locked: bool
 }
 
 export function HardcoreMark() {
-  return <span className="ach-hardcore"><Flame size={14} aria-hidden="true" /> Hardcore</span>
+  return <span className="ach-hardcore"><Flame size={14} aria-hidden="true" /> {t('stats.hardcore')}</span>
 }
 
 export function GameThumb({ src }: { src: string | null }) {

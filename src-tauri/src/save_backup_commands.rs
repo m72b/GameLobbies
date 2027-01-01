@@ -1475,7 +1475,7 @@ pub async fn save_backups_export(
         .file()
         .set_parent(&window)
         .set_file_name(export_name(&snapshot.game_title, snapshot.created_at))
-        .add_filter("Save backup", &["zip"])
+        .add_filter(crate::messages::word("Save backup"), &["zip"])
         .save_file(move |path| {
             let _ = tx.send(path);
         });
