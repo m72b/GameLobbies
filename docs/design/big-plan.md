@@ -9,7 +9,7 @@ Only what is still to do. Finished parts are removed from here; what was built, 
 | --- | --- | --- | --- | --- |
 | 1 | Console view and controller (Part 4), steps 4 to 7 | Large | A second full interface, as version 3. Nothing blocks it | 3.0.0 |
 | 2 | Backloggd import (Part 2b) | Small | One import window, no new data. Waits for a real export file | Next last number |
-| Later | Backloggd: several logs, replays and time to master (Part 2b) | Small | Waits until the first real sends went well | Next last number |
+| Later | Backloggd: several logs, replays and time to master (Part 2b) | Small | The first real send worked; not started | Next last number |
 
 The parts keep their old numbers, so older notes still match.
 
@@ -30,8 +30,6 @@ used. If only part of a large feature is finished but it is useful, it counts as
 Backloggd's status** are built in 2.15.0. How sending works, and what is known about the real form, is in
 `big-plan-progress.md`.
 
-- [ ] **First real send:** the checks under "Backloggd" in `docs/MANUAL-CHECKS.md`, on a game you don't mind changing.
-  The tests only use a simulated page.
 - [ ] **Backloggd import.** Choose a CSV file, see the matches, then confirm. Existing statuses, ratings and notes are
   never overwritten, and games you don't have are listed and skipped. This needs a real export file first, as Backloggd
   has no official export.

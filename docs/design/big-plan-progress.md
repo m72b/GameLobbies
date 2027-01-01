@@ -22,7 +22,7 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 | Messages, dialogs and tray menu made in Rust, translated | Medium | 2.12.0 | Done |
 | Backloggd: fewer visits, limits, Playing on both sides | Medium | 2.13.0 | Done |
 | Console view, stage 1: controller input and test, button icons, full screen | Medium | 2.14.0 | Done, tested with a real controller |
-| Filling in Backloggd (Part 2b) | Medium | 2.15.0 | Done, waits for the first real send |
+| Filling in Backloggd (Part 2b) | Medium | 2.15.0 | Done; you confirmed that sending works on the real site (2027-01-02) |
 | Console view itself (Part 4, steps 4 to 7) | Large | 3.0.0 | Next |
 
 ## Decisions
