@@ -4,7 +4,7 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.9.0] — 2027-01-01
 
 ### Added
 - **Remove and block**: removing a game that came from a store or an account asks **Remove**, **Remove and block** or **Cancel**. A blocked game isn't added again by any sync or scan. It is remembered by the store's own id (PlayStation and Battle.net games also by their name within that store, as their ids can differ), and for a linked game every store entry is blocked. Games from your own folders keep their **Ignored** list.
