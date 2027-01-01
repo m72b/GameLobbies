@@ -1,6 +1,8 @@
 # Big plan: progress
 
-Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1bed8a`).
+Work branch: `feature/big-plan`, pushed to GitHub without a pull request. Started 2027-01-01 from 2.4.0 (`f1bed8a`).
+
+Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is in commit `338d10a`.
 
 ## Status
 
