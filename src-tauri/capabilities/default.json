@@ -61,6 +61,8 @@
     "allow-backlog-delete-completion",
     "allow-review-text-get",
     "allow-review-text-save",
+    "allow-blocked-games-list",
+    "allow-blocked-games-allow",
     "allow-diagnostics-report",
     "allow-diagnostics-open-logs",
     "allow-emulators-list",

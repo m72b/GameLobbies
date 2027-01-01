@@ -1324,6 +1324,7 @@ fn choices_survive_a_backup_and_old_backups_still_import() {
         reviews: None,
         game_achievement_sources: Some(exported.clone()),
         retro_matches: None,
+        blocked_games: None,
     };
     let json = serde_json::to_value(&backup).unwrap();
     assert_eq!(json["gameAchievementSources"][0]["gameId"], "steam:570");

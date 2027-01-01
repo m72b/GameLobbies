@@ -46,6 +46,7 @@ import { SessionHistory } from './session-history'
 import { elapsedSeconds, formatClock, useNow } from './format'
 import { LauncherIcon, useLaunchers } from './launcher-icon'
 import { CollectionsDialog, useCollections } from './collections'
+import { RemoveDialog, type RemoveChoice } from './remove-dialog'
 import { StatusDialog, useStatuses } from './backlog'
 import { STATUS_NAMES, filterStatus, statusCounts, statusFilter, type GameStatus } from '../shared/backlog'
 import { collectionFilter, collectionInitial, countShown, filterCollectionId } from '../shared/collections'
@@ -116,6 +117,7 @@ export default function App() {
   const statuses = useStatuses()
   const reloadStatuses = statuses.reload
   const [statusGameId, setStatusGameId] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<Game | null>(null)
   const [collectionDialog, setCollectionDialog] = useState<{ game: Game | null } | null>(null)
   const playedSeconds = useCallback((game: Game) => effectiveSeconds(game, storeTimes), [storeTimes])
   const duplicates = useDuplicates(games, playedSeconds)
@@ -341,21 +343,25 @@ export default function App() {
       return
     }
     if (action === 'Open install folder') return window.lobby.library.chooseInstallFolder(game.id)
-    if (action === 'Remove' && window.confirm(t('app.removeConfirm', { title: game.title }))) {
-      let deleteBackups = false
-      try {
-        const saves = await window.lobby.saveBackups.get(game.id)
-        deleteBackups = saves.snapshots.length > 0 && window.confirm(removeBackupsPrompt(game.title, saves.snapshots.length, formatBytes(saves.totalBytes)))
-      } catch (error) {
-        notice(t('app.backupsCheckFailed', { reason: error instanceof Error ? error.message : t('app.unknownError') }))
-      }
-      await window.lobby.library.remove(game.id)
-      setOpenId(current => current === game.id ? null : current)
-      await refresh()
-      if (deleteBackups) {
-        try { await window.lobby.saveBackups.deleteGame(game.id); notice(t('app.removedWithBackups', { title: game.title })) }
-        catch (error) { notice(t('app.removedBackupsKept', { title: game.title, reason: error instanceof Error ? error.message : t('app.unknownError') })) }
-      }
+    if (action === 'Remove') setRemoving(game)
+  }
+  const removeGame = async (game: Game, choice: RemoveChoice) => {
+    setRemoving(null)
+    let deleteBackups = false
+    try {
+      const saves = await window.lobby.saveBackups.get(game.id)
+      deleteBackups = saves.snapshots.length > 0 && window.confirm(removeBackupsPrompt(game.title, saves.snapshots.length, formatBytes(saves.totalBytes)))
+    } catch (error) {
+      notice(t('app.backupsCheckFailed', { reason: error instanceof Error ? error.message : t('app.unknownError') }))
+    }
+    try { await window.lobby.library.remove(game.id, choice === 'block') }
+    catch (error) { notice(error instanceof Error ? error.message : t('app.unknownError')); return }
+    setOpenId(current => current === game.id ? null : current)
+    await refresh()
+    if (choice === 'block') notice(t('app.removedBlocked', { title: game.title }))
+    if (deleteBackups) {
+      try { await window.lobby.saveBackups.deleteGame(game.id); notice(t('app.removedWithBackups', { title: game.title })) }
+      catch (error) { notice(t('app.removedBackupsKept', { title: game.title, reason: error instanceof Error ? error.message : t('app.unknownError') })) }
     }
   }
   const scan = async () => {
@@ -457,7 +463,7 @@ export default function App() {
       }
       if (event.key === 'Escape') {
         if (sheet.open) return
-        const dialogOpen = !!(menu || addMenu || adding || editingGame || sgdbGame || linkingGame || linkReview || launcherLinkId || collectionDialog || statusGameId || document.querySelector('.modal-scrim'))
+        const dialogOpen = !!(menu || addMenu || adding || editingGame || sgdbGame || linkingGame || linkReview || launcherLinkId || collectionDialog || statusGameId || removing || document.querySelector('.modal-scrim'))
         if (settingsOpen && !dialogOpen) {
           if (typing) target.blur(); else closeSettings()
           return
@@ -519,7 +525,7 @@ export default function App() {
       observer.disconnect()
       window.removeEventListener('keydown', key)
     }
-  }, [openId, menu, addMenu, adding, editingGame, sgdbGame, linkingGame, linkReview, launcherLinkId, collectionDialog, statusGameId, settingsOpen, statsOpen, achOpen, sheet.open])
+  }, [openId, menu, addMenu, adding, editingGame, sgdbGame, linkingGame, linkReview, launcherLinkId, collectionDialog, statusGameId, removing, settingsOpen, statsOpen, achOpen, sheet.open])
 
   useEffect(() => { applyTheme(settings.theme, settings); return applyMotion(settings.motion, settings.animations) }, [settings])
   useEffect(() => {
@@ -863,6 +869,7 @@ export default function App() {
     {menu && <><div className="menu-dismiss" onMouseDown={() => setMenu(null)} /><div className="context-menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 400) }}>
       {menuOptions.map(option => <button key={option.action} disabled={option.disabled} className={(option.action === 'Remove' ? 'danger ' : '') + (option.disabled ? 'menu-item-disabled' : '')} onClick={() => { if (!option.disabled) void menuAction(option.action, menu.game) }}>{option.label}</button>)}
     </div></>}
+    {removing && <RemoveDialog game={removing} onClose={() => setRemoving(null)} onChoose={choice => void removeGame(removing, choice)} />}
     {statusGame && <StatusDialog game={statusGame} libraryVersion={libraryVersion} onClose={() => setStatusGameId(null)} />}
     {collectionDialog && <CollectionsDialog game={collectionDialog.game && games.find(item => item.id === collectionDialog.game!.id) || null} collections={collections} say={notice} onClose={() => setCollectionDialog(null)} />}
     {historyOpen && <SessionHistory running={running} onClose={() => setHistoryOpen(false)} />}

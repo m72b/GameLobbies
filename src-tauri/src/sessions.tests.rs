@@ -431,6 +431,7 @@ fn library_backups_carry_sessions() {
             reviews: None,
             game_achievement_sources: None,
             retro_matches: None,
+            blocked_games: None,
             launchers: None,
         }
     };

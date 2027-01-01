@@ -894,6 +894,7 @@ fn backups_round_trip_route_names_and_links() {
         reviews: None,
         game_achievement_sources: Some(crate::achievements::export_sources(&conn).unwrap()),
         retro_matches: None,
+        blocked_games: None,
     };
     let json = serde_json::to_value(&backup).unwrap();
     let parsed = validation::backup(&json).unwrap();
@@ -1207,6 +1208,7 @@ fn full_backup(conn: &Connection) -> serde_json::Value {
         reviews: None,
         game_achievement_sources: Some(crate::achievements::export_sources(conn).unwrap()),
         retro_matches: None,
+        blocked_games: None,
     };
     serde_json::to_value(&backup).unwrap()
 }

@@ -222,6 +222,9 @@ pub async fn library_save(
             }
         }
         let games = db::save_game(&conn, &patch).map_err(err)?;
+        if patch.routes.is_some() && crate::blocked::lift_present(&conn).map_err(err)? > 0 {
+            crate::blocked::notify(&app);
+        }
         if patch.cover.is_some() || patch.default_cover.is_some() {
             if let Err(e) = covercache::sweep(&conn, &covers) {
                 log::warn!("Could not clean up the cover cache: {e:#}");
@@ -239,15 +242,26 @@ pub async fn library_save(
 }
 
 #[tauri::command]
-pub async fn library_remove(state: State<'_, AppState>, id: String) -> CmdResult<Vec<Game>> {
+pub async fn library_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    block: Option<bool>,
+) -> CmdResult<Vec<Game>> {
+    crate::notes::valid_game_id(&id).map_err(err)?;
+    let block = block.unwrap_or(false);
     let games = {
         let mut sessions = state.tracker.sessions();
-        let games = db::remove_game(&state.db.lock(), &id).map_err(err)?;
+        let games =
+            crate::blocked::remove_game(&state.db.lock(), &id, block, now_ms()).map_err(err)?;
         sessions.forget(&id);
         games
     };
     covercache::clean_up(&state);
     state.tracker.library_changed();
+    if block {
+        crate::blocked::notify(&app);
+    }
     Ok(games)
 }
 
@@ -598,6 +612,8 @@ pub async fn backup_export(
             .filter(|sources| !sources.is_empty()),
             retro_matches: Some(crate::achievements::retro_db::export_backup(&conn).map_err(err)?)
                 .filter(|matches| !matches.is_empty()),
+            blocked_games: Some(crate::blocked::export_backup(&conn).map_err(err)?)
+                .filter(|entries| !entries.is_empty()),
         }
     };
     std::fs::write(&path, serde_json::to_string_pretty(&backup).map_err(err)?).map_err(err)?;
@@ -618,6 +634,7 @@ pub async fn backup_import(
     let count = db::restore_backup(&mut state.db.lock(), &backup).map_err(err)?;
     state.tracker.library_changed();
     notify_library(&app);
+    crate::blocked::notify(&app);
     covercache::spawn_pass(&app, std::time::Duration::ZERO);
     if backup.launchers.is_some() {
         let _ = app.emit("launchers:changed", ());

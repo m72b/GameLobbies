@@ -936,6 +936,7 @@ fn backups_round_trip_launchers_and_check_them_again() {
             reviews: None,
             game_achievement_sources: None,
             retro_matches: None,
+            blocked_games: None,
             launchers: Some(list(&conn).unwrap()),
         }
     };
@@ -1581,6 +1582,7 @@ fn rescans_and_backups_keep_assignments() {
             reviews: None,
             game_achievement_sources: None,
             retro_matches: None,
+            blocked_games: None,
             launchers: Some(list(&conn).unwrap()),
         }
     };
@@ -1998,6 +2000,7 @@ fn backups_round_trip_the_start_mode() {
         reviews: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
         launchers: Some(list(&db.lock()).unwrap()),
     };
     let json = serde_json::to_value(&backup).unwrap();

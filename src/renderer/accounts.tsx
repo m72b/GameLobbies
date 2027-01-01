@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, LogIn, RefreshCw, ShieldCheck, X } from 'lucide-react'
 import { dateLocale, t } from '../shared/i18n'
-import type { AccountMode, AccountStatus, AccountStore } from '../shared/types'
+import type { AccountMode, AccountStatus, AccountStore, BlockedGame } from '../shared/types'
+import { formatDate } from './format'
 import { accountLine, canSync } from '../shared/accounts'
 import { StoreIcon } from './store-icons'
 import { useKeysUi } from './api-keys'
@@ -100,6 +101,7 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
     <div className="account-main">
       <div className="key-row-title"><b>{status.name}</b><span className={'key-pill ' + (line.state === 'ok' ? 'set' : line.state === 'partial' ? 'partial' : '')}>{line.pill}</span></div>
       <small>{line.label}</small>
+      {isConsole && status.signedIn && status.mode === 'account' && <small>{t('accounts.playstationByHand')}</small>}
       {status.last && status.signedIn && <small className={status.last.ok ? 'account-last' : 'key-row-problem'}>{status.last.ok ? <Check size={14} strokeWidth={1.5} /> : <X size={14} strokeWidth={1.5} />} {status.last.message} · {new Date(status.last.checkedAt).toLocaleString(dateLocale())}</small>}
       {status.notice && !status.notice.ok && <small className="key-row-problem" role="status"><X size={14} strokeWidth={1.5} /> {status.notice.message}</small>}
       {status.store === 'gog' && status.signedIn && status.notice?.ok && status.notice.message.startsWith('Signed in to GOG as ') && <small className="account-last" role="status">{status.notice.message} <button type="button" className="link-button" onClick={() => setConfirming('out')}>{t('accounts.notYou')}</button></small>}{/* i18n-same: compared with the backend's message */}
@@ -124,6 +126,41 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
   </div>
 }
 
+function BlockedGamesCard() {
+  const [entries, setEntries] = useState<BlockedGame[] | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    let live = true
+    const load = () => window.lobby.blocked.list().then(next => { if (live) setEntries(next) }).catch(error => { if (live) setMessage(errorText(error, t('accounts.blockedLoadFailed'))) })
+    void load()
+    const off = window.lobby.blocked.onChanged(() => void load())
+    return () => { live = false; off() }
+  }, [])
+  const allow = async (entry: BlockedGame) => {
+    const key = entry.store + ':' + entry.storeId
+    setBusy(key)
+    try { setEntries(await window.lobby.blocked.allow(entry.store, entry.storeId)); setMessage(t('accounts.allowedAgain', { title: entry.title })) }
+    catch (error) { setMessage(errorText(error, t('accounts.allowFailed'))) }
+    finally { setBusy(null) }
+  }
+  return <div className="settings-card" id="settings-blocked-games">
+    <div className="card-heading"><div><h3>{t('accounts.blockedTitle')}</h3><p>{t('accounts.blockedHelp')}</p></div></div>
+    {entries && entries.length === 0 && <p className="muted-text">{t('accounts.blockedEmpty')}</p>}
+    {entries?.map(entry => {
+      const key = entry.store + ':' + entry.storeId
+      return <div className="account-row" key={key}>
+        <div className="account-main">
+          <div className="key-row-title"><b>{entry.title}</b></div>
+          <small>{t('accounts.blockedLine', { store: entry.storeName || entry.store, date: formatDate(entry.blockedAt) })}</small>
+        </div>
+        <div className="account-actions"><button type="button" className="secondary-button" disabled={busy === key} aria-label={t('accounts.allowAgainName', { title: entry.title })} onClick={() => void allow(entry)}>{t('accounts.allowAgain')}</button></div>
+      </div>
+    })}
+    {message && <small className="muted-text" role="status">{message}</small>}
+  </div>
+}
+
 export function AccountsSection({ accounts, backloggd, onRunSetup }: { accounts: Accounts; backloggd: Backloggd; onRunSetup(): void }) {
   return <>
     <div className="settings-card">
@@ -131,6 +168,7 @@ export function AccountsSection({ accounts, backloggd, onRunSetup }: { accounts:
       {accounts.statuses.map(status => <AccountRow key={status.store} status={status} accounts={accounts} />)}
     </div>
     <BackloggdCard backloggd={backloggd} />
+    <BlockedGamesCard />
     <div className="settings-card">
       <h3>{t('accounts.setupTitle')}</h3>
       <p className="muted-text">{t('accounts.setupHelp')}</p>

@@ -40,7 +40,7 @@ const api: LobbyAPI = {
     cancelLaunch: pendingId => call('library_launch_cancel', { pendingId }),
     pendingLaunch: pendingId => call('library_launch_pending', { pendingId }),
     save: game => call('library_save', { game }),
-    remove: id => call('library_remove', { id }),
+    remove: (id, block) => call('library_remove', { id, block: block ?? false }),
     linkPreview: (gameIds, title) => call('library_link_preview', { gameIds, title: title ?? null }),
     link: (gameIds, choices, reviewId) => call('library_link', { gameIds, choices, reviewId: reviewId ?? null }),
     unlinkPreview: (gameId, route) => call('library_unlink_preview', { gameId, route }),
@@ -138,6 +138,11 @@ const api: LobbyAPI = {
   reviewText: {
     get: gameId => call('review_text_get', { gameId }),
     save: (gameId, text) => call('review_text_save', { gameId, text })
+  },
+  blocked: {
+    list: () => call('blocked_games_list'),
+    allow: (store, storeId) => call('blocked_games_allow', { store, storeId }),
+    onChanged: callback => subscribe('blocked:changed', () => callback())
   },
   backlog: {
     list: () => call('backlog_list'),

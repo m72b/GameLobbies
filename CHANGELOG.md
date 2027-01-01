@@ -4,6 +4,17 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Remove and block**: removing a game that came from a store or an account asks **Remove**, **Remove and block** or **Cancel**. A blocked game isn't added again by any sync or scan. It is remembered by the store's own id (PlayStation and Battle.net games also by their name within that store, as their ids can differ), and for a linked game every store entry is blocked. Games from your own folders keep their **Ignored** list.
+- **Blocked games** in **Settings → Accounts** lists what you blocked, with **Allow again** for each. An allowed game comes back at the next sync or scan.
+- Library backups include the blocked games. After a restore, a game that is in the library is no longer blocked.
+
+### Changed
+- **PlayStation syncs only by hand**: library scans no longer ask PlayStation. It syncs once right after signing in or turning it back on, and then only with **Sync now**. The account row says so.
+- The question before removing a game is now a GameLobbies window instead of a Windows message box.
+
 ## [2.8.1] — 2027-01-01
 
 ### Changed

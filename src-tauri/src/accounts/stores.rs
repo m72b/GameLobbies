@@ -237,9 +237,15 @@ pub async fn sync_store(
     Ok(Some(status))
 }
 
+/// PlayStation syncs only by hand (after signing in, turning it back on and Sync now): its list
+/// also holds apps, so a scan never contacts it.
+pub fn syncs_in_scan(store: AccountStore) -> bool {
+    store != AccountStore::Playstation
+}
+
 pub async fn run_for_scan(app: &AppHandle) -> Vec<String> {
     let mut errors = Vec::new();
-    for store in SYNCED_STORES {
+    for store in SYNCED_STORES.into_iter().filter(|s| syncs_in_scan(*s)) {
         if store_disabled(app, store) {
             continue;
         }

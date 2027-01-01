@@ -199,6 +199,7 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
     crate::collections::migrate(db)?;
     crate::backlog::migrate(db)?;
     crate::reviews::migrate(db)?;
+    crate::blocked::migrate(db)?;
     db.execute(
         "INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
         params!["app", serde_json::to_string(&Settings::default())?],
@@ -611,6 +612,14 @@ pub(crate) fn merge_routes_into(routes: &mut Vec<GameRoute>, incoming: &[GameRou
 }
 
 pub fn upsert_imported_games(db: &mut Connection, games: &[Game]) -> Result<()> {
+    let blocked = crate::blocked::Blocks::load(db)?;
+    let allowed;
+    let games = if blocked.is_empty() {
+        games
+    } else {
+        allowed = crate::blocked::without_blocked(games, &blocked);
+        &allowed
+    };
     let rows = all_rows(db)?;
     let mut by_id: HashMap<String, GameRow> = HashMap::new();
     let mut by_route: HashMap<String, String> = HashMap::new();
@@ -1706,6 +1715,7 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     if let Some(sessions) = &backup.play_sessions {
         crate::sessions::restore(&tx, sessions, now_ms())?;
     }
+    crate::blocked::restore_backup(&tx, backup.blocked_games.as_deref())?;
     tx.commit()?;
     Ok(backup.games.len())
 }

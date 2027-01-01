@@ -91,6 +91,24 @@ fn the_battlenet_window_starts_on_an_allowed_page() {
 }
 
 #[test]
+fn a_library_scan_never_syncs_playstation() {
+    assert!(!syncs_in_scan(AccountStore::Playstation));
+    assert!(syncs_in_scan(AccountStore::Gog) && syncs_in_scan(AccountStore::Battlenet));
+    let source = include_str!("stores.rs");
+    let scan = &source[source.find("pub async fn run_for_scan").unwrap()..];
+    let scan = &scan[..scan.find("\n}").unwrap()];
+    let filter = scan.find(".filter(|s| syncs_in_scan(*s))").unwrap();
+    assert!(filter < scan.find("store_disabled(app, store)").unwrap());
+    assert!(filter < scan.find("sync_store(app, store, false)").unwrap());
+    for by_hand in ["pub async fn set_account", "pub async fn sync_now"] {
+        let body = &source[source.find(by_hand).unwrap()..];
+        let body = &body[..body.find("\n}").unwrap()];
+        assert!(body.contains("sync_store(app, store, true)"), "{by_hand}");
+        assert!(!body.contains("syncs_in_scan"), "{by_hand}");
+    }
+}
+
+#[test]
 fn the_playstation_window_starts_on_sony_and_reads_only_web_np_cookies() {
     let store = AccountStore::Playstation;
     let start = start_url(store).unwrap();

@@ -24,6 +24,7 @@ mod art;
 mod autostart;
 mod backlog;
 mod backloggd;
+mod blocked;
 mod catalog;
 mod collection_commands;
 mod collections;
@@ -336,6 +337,8 @@ pub fn run() {
             backlog::backlog_delete_completion,
             reviews::review_text_get,
             reviews::review_text_save,
+            blocked::blocked_games_list,
+            blocked::blocked_games_allow,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_open_logs,
             local_commands::emulators_list,

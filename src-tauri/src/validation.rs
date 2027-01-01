@@ -126,6 +126,7 @@ const BACKUP_KEYS: &[&str] = &[
     "reviews",
     "gameAchievementSources",
     "retroMatches",
+    "blockedGames",
 ];
 const LAUNCHER_KEYS: &[&str] = &[
     "id",
@@ -1008,6 +1009,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("retroMatches")
         .map(crate::achievements::retro_db::validate_backup)
         .transpose()?;
+    let blocked_games = clean
+        .get("blockedGames")
+        .map(crate::blocked::validate_backup)
+        .transpose()?;
     Ok(Backup {
         games,
         settings,
@@ -1023,6 +1028,7 @@ pub fn backup(value: &Value) -> Result<Backup> {
         reviews,
         game_achievement_sources,
         retro_matches,
+        blocked_games,
     })
 }
 

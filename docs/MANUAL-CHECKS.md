@@ -48,6 +48,14 @@ Use a game folder that has been scanned once with **Rescan**.
 2. Press **Copy from my notes** twice: the notes are added once.
 3. Clear the text: the section says **None**.
 
+## Blocked games
+
+1. Right-click a PlayStation app such as YouTube and choose **Remove**: the window offers **Remove**, **Remove and block** and **Cancel**, focus starts on **Cancel** and Escape closes it. Choose **Remove and block**.
+2. **Settings → Accounts → Blocked games** lists it with PlayStation and today's date. Press **Sync now** on the PlayStation row and **Rescan**, then restart GameLobbies: it stays away, and the sync message doesn't count it as added.
+3. Remove a game from your own game folder: only **Remove** and **Cancel** are offered. A game with save backups still asks about them afterwards.
+4. Export a library backup, press **Allow again**, then **Sync now**: the game is back and the list is empty. Import the backup: the list stays empty because the game is in the library.
+5. Press **Rescan** while watching the log: there is no "PlayStation account" line. The PlayStation row says it syncs only with **Sync now**.
+
 ## Single instance
 
 Run these with a build you made yourself (never with the installed copy of your own library

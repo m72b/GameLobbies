@@ -265,6 +265,7 @@ fn backup_json(conn: &Connection) -> serde_json::Value {
         reviews: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
     };
     serde_json::to_value(&backup).unwrap()
 }

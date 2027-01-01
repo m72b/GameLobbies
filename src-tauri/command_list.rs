@@ -55,6 +55,8 @@ pub const COMMANDS: &[&str] = &[
     "backlog_delete_completion",
     "review_text_get",
     "review_text_save",
+    "blocked_games_list",
+    "blocked_games_allow",
     "diagnostics_report",
     "diagnostics_open_logs",
     "emulators_list",

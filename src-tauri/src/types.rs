@@ -521,6 +521,12 @@ pub struct Backup {
         skip_serializing_if = "Option::is_none"
     )]
     pub retro_matches: Option<Vec<crate::achievements::retro_db::MatchBackup>>,
+    #[serde(
+        default,
+        rename = "blockedGames",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub blocked_games: Option<Vec<crate::blocked::BlockedGame>>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

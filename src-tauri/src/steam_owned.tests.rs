@@ -658,6 +658,7 @@ fn store_playtime_is_not_part_of_backups() {
         reviews: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
     };
     let value = serde_json::to_value(&backup).unwrap();
     assert!(value

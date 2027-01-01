@@ -347,18 +347,19 @@ async fn perform_stores(app: &AppHandle) -> Result<LibraryStats> {
         );
     }
 
-    let imported = c.discovered.len();
     let mut errors = c.errors.clone();
     let app_for_db = app.clone();
-    blocking(move || {
+    let imported = blocking(move || {
         let state = app_for_db.state::<AppState>();
         let mut conn = state.db.lock();
-        db::upsert_imported_games(&mut conn, &c.discovered)?;
+        let discovered =
+            crate::blocked::without_blocked(&c.discovered, &crate::blocked::Blocks::load(&conn)?);
+        db::upsert_imported_games(&mut conn, &discovered)?;
         for (id, games) in &c.installed {
             db::reconcile_installed_source(&mut conn, id, games)?;
         }
         db::put_store_detection(&conn, &c.detected)?;
-        Ok(())
+        Ok(discovered.len())
     })
     .await?;
     match crate::steam_owned::run_for_scan(app).await {

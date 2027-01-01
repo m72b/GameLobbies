@@ -247,6 +247,7 @@ async fn a_changed_or_restored_launcher_asks_again() {
         reviews: None,
         game_achievement_sources: None,
         retro_matches: None,
+        blocked_games: None,
         launchers: Some(all),
     };
     let json = serde_json::to_value(&backup).unwrap();
