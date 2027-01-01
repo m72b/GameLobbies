@@ -4,7 +4,7 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.15.0] — 2027-01-01
 
 ### Added
 - **Log to Backloggd**, next to **Add past sessions…** on the game page: fills in this one game's log on Backloggd. The list shows each field with your value, what Backloggd has now and what will happen. Empty fields start ticked. Anything that replaces another value, and always the review, starts unticked. Rating, dates, hours and platform can be changed for the send. Your usual ticks are remembered, except for the review.
