@@ -97,7 +97,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const { shots, setShots } = useScreenshots(game.id)
   const backlog = useGameBacklog(game.id, libraryVersion)
   const completions = backlog.data?.completions ?? noCompletions
-  const inputState = useGameInput(game.id)
+  const inputState = useGameInput(game.id, libraryVersion)
   const achievementsState = useAchievements(game.id, game.routes.filter(item => ['steam', 'gog-galaxy', 'gog-account'].includes(item.sourceId)).map(item => item.sourceId + ':' + (item.appId ?? '')).join(','))
   const steamView = achievementsState.states.steam?.view
   const gogView = achievementsState.states.gog?.view
@@ -325,9 +325,9 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
           <div><span>{t('game.firstPlayed')}</span><b>{formatDate(stats?.firstPlayed)}</b></div>
         </div>}
         <IgdbAbout view={igdb} wiki={wiki} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
-        <TimeToBeat key={game.id} gameId={game.id} title={igdb.metadata?.name || game.title} igdb={igdb.timeToBeat} />
+        <TimeToBeat key={game.id} gameId={game.id} libraryVersion={libraryVersion} title={igdb.metadata?.name || game.title} igdb={igdb.timeToBeat} />
         <div className="gp-folds">
-          <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} completions={completions} />
+          <GameNotesSection gameId={game.id} libraryVersion={libraryVersion} shots={shots} sets={achievementSets} completions={completions} />
           <SaveBackupsSection key={game.id} gameId={game.id} title={game.title} />
         </div>
       </section>
@@ -335,7 +335,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
       <div className="gp-wall-col">
         <ImageWall game={game} igdb={igdb} shots={shots} onShots={setShots} />
         <AchievementsSection key={game.id} gameId={game.id} title={game.title} state={achievementsState} />
-        <div className="gp-folds"><YourReview gameId={game.id} /></div>
+        <div className="gp-folds"><YourReview gameId={game.id} libraryVersion={libraryVersion} /></div>
       </div>
 
       <aside className="gp-side">
@@ -382,7 +382,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         <LauncherBlock game={game} launchers={launchers} libraryVersion={libraryVersion} onOpenLink={() => actions.linkLauncher(game)} onUnassign={launcherId => actions.unassignLauncher(game, launcherId)} />
         <GenreBlock game={game} view={igdb} wiki={wiki} />
         <GameCollections game={game} collections={collections} onEdit={() => actions.editCollections(game)} />
-        <YourScore gameId={game.id} />
+        <YourScore gameId={game.id} libraryVersion={libraryVersion} />
         <IgdbRatings view={igdb} />
         <ControllerBlock gameId={game.id} state={inputState} />
         <BackloggdGameRow gameId={game.id} title={game.title} onAdded={onBackloggdAdded} hidden={game.hidden} tracked={!settings.trackingExcludedGameIds.includes(game.id)} connected={backloggdConnected} />

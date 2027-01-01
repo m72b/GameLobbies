@@ -320,8 +320,12 @@ fn wallpaper_and_logo_never_touch_each_others_file() {
     use_wallpaper(&conn, &covers, &again).unwrap();
     remove_logo(&conn, &covers).unwrap();
     assert_eq!(files(&covers), std::slice::from_ref(&again));
-    delete_logo(&covers, &again);
-    delete_wallpaper(&covers, "logo-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.png");
+    delete_picture(&covers, &again, Picture::Logo);
+    delete_picture(
+        &covers,
+        "logo-0b6c3a52-6d0e-4f0c-9c55-0f6f2d8f2a11.png",
+        Picture::Wallpaper,
+    );
     assert_eq!(files(&covers), std::slice::from_ref(&again));
 }
 

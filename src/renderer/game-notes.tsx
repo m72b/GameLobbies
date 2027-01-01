@@ -30,16 +30,18 @@ export function formatDay(iso: string) {
   return new Date(y, m - 1, d).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-export function useGameNotes(gameId: string) {
+// Linking and unlinking move these between games, so they are read again when the library changes.
+// `load` goes up with each read; 0 means not loaded.
+export function useGameNotes(gameId: string, libraryVersion: number) {
   const [data, setData] = useState<GameNotes>(empty)
-  const [loaded, setLoaded] = useState(false)
+  const [load, setLoad] = useState(0)
+  useEffect(() => { setData(empty); setLoad(0) }, [gameId])
   useEffect(() => {
     let live = true
-    setData(empty); setLoaded(false)
-    window.lobby.notes.get(gameId).then(next => { if (live) { setData(next); setLoaded(true) } }).catch(() => {})
+    inOrder(() => window.lobby.notes.get(gameId)).then(next => { if (live) { setData(next); setLoad(count => count + 1) } }).catch(() => { if (live) setLoad(0) })
     return () => { live = false }
-  }, [gameId])
-  return { data, setData, loaded }
+  }, [gameId, libraryVersion])
+  return { data, setData, load }
 }
 
 function StarPicker({ value, onChange, disabled }: { value: number | null; onChange(next: number | null): void; disabled?: boolean }) {
@@ -61,16 +63,16 @@ function StarPicker({ value, onChange, disabled }: { value: number | null; onCha
   </div>
 }
 
-export function YourScore({ gameId }: { gameId: string }) {
-  const { data, setData, loaded } = useGameNotes(gameId)
+export function YourScore({ gameId, libraryVersion }: { gameId: string; libraryVersion: number }) {
+  const { data, setData, load } = useGameNotes(gameId, libraryVersion)
   const [error, setError] = useState('')
   useEffect(() => setError(''), [gameId])
   const change = (rating: number | null) => {
     setError('')
-    window.lobby.notes.setRating(gameId, rating).then(next => setData(prev => ({ ...prev, rating: next.rating }))).catch(e => setError(errorText(e)))
+    inOrder(() => window.lobby.notes.setRating(gameId, rating)).then(next => setData(prev => ({ ...prev, rating: next.rating }))).catch(e => setError(errorText(e)))
   }
   return <div className="gp-side-block"><div className="detail-label">{t('game.yourScore')}</div>
-    <StarPicker value={data.rating} onChange={change} disabled={!loaded} />
+    <StarPicker value={data.rating} onChange={change} disabled={!load} />
     <div className="yn-score-line">
       <span className="muted-text">{data.rating === null ? t('game.notRated') : <T id="game.scoreOutOf" values={{ rating: String(data.rating) }} tags={{ b: text => <b className="yn-score">{text}</b> }} />}</span>
       {data.rating !== null && <button className="yn-link" onClick={() => change(null)}>{t('game.clear')}</button>}
@@ -81,21 +83,22 @@ export function YourScore({ gameId }: { gameId: string }) {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-// One save at a time, so an older text can never overwrite a newer one.
+// One read or save at a time, so an older text can never overwrite a newer one.
 let saving: Promise<unknown> = Promise.resolve()
-function inOrder(work: () => Promise<unknown>) {
+export function inOrder<T>(work: () => Promise<T>): Promise<T> {
   const next = saving.then(work, work)
   saving = next.catch(() => {})
   return next
 }
 
 /** Text that saves itself: shortly after typing, when the field is left, and when the page closes. */
-export function useAutoText(gameId: string, loaded: boolean, initial: string, send: (gameId: string, text: string) => Promise<unknown>) {
+export function useAutoText(gameId: string, load: number, initial: string, send: (gameId: string, text: string) => Promise<unknown>) {
   const [text, setText] = useState('')
   const [state, setState] = useState<SaveState>('idle')
   const [error, setError] = useState('')
   // What was typed but not saved yet, with the game it belongs to: the page can already show another one.
   const unsaved = useRef<{ gameId: string; text: string } | null>(null)
+  const sending = useRef(0)
   const timer = useRef<number | undefined>(undefined)
   const shown = useRef(gameId)
   shown.current = gameId
@@ -106,12 +109,15 @@ export function useAutoText(gameId: string, loaded: boolean, initial: string, se
     window.clearTimeout(timer.current)
     unsaved.current = null
     setState('saving')
+    sending.current++
     inOrder(() => send(id, value))
+      .finally(() => { sending.current-- })
       .then(() => { if (shown.current === id && !unsaved.current) { setState('saved'); setError('') } })
       .catch(e => { if (shown.current === id) { unsaved.current ??= { gameId: id, text: value }; setState('error'); setError(errorText(e)) } })
   }, [send])
 
-  useEffect(() => { if (loaded) { setText(initial); unsaved.current = null; setState('idle'); setError('') } }, [gameId, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A new read never replaces text that is still being typed or saved.
+  useEffect(() => { if (load && !unsaved.current && !sending.current) { setText(initial); setState('idle'); setError('') } }, [gameId, load]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => {
     window.clearTimeout(timer.current)
     const last = unsaved.current
@@ -138,12 +144,12 @@ export function useAutoText(gameId: string, loaded: boolean, initial: string, se
 
 const saveNotes = (gameId: string, text: string) => window.lobby.notes.setText(gameId, text)
 
-export function GameNotesSection({ gameId, shots, sets, completions }: { gameId: string; shots: Screenshot[]; sets: AchievementSet[]; completions: Completion[] }) {
-  const { data, setData, loaded } = useGameNotes(gameId)
-  const { text, edit, blur, state, error } = useAutoText(gameId, loaded, data.notes, saveNotes)
+export function GameNotesSection({ gameId, libraryVersion, shots, sets, completions }: { gameId: string; libraryVersion: number; shots: Screenshot[]; sets: AchievementSet[]; completions: Completion[] }) {
+  const { data, setData, load } = useGameNotes(gameId, libraryVersion)
+  const { text, edit, blur, state, error } = useAutoText(gameId, load, data.notes, saveNotes)
 
-  return <><Fold name="notes" title={t('game.notes')} summary={firstLine(text) || (loaded ? t('common.none') : '')} after={error && <div className="form-error" role="alert">{error}</div>}>
-    <textarea className="yn-notes" value={text} maxLength={MAX_NOTES_CHARS} rows={5} disabled={!loaded}
+  return <><Fold name="notes" title={t('game.notes')} summary={firstLine(text) || (load ? t('common.none') : '')} after={error && <div className="form-error" role="alert">{error}</div>}>
+    <textarea className="yn-notes" value={text} maxLength={MAX_NOTES_CHARS} rows={5} disabled={!load}
       placeholder={t('game.notesPlaceholder')} aria-label={t('game.notes')}
       onChange={event => edit(event.target.value)} onBlur={blur} />
     <div className="yn-hint">

@@ -18,6 +18,7 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 | Blocked games, PlayStation sync by hand | Medium | 2.9.0 | Done |
 | Colors for the in-app logo | Medium | 2.10.0 | Done |
 | HowLongToBeat times entered by hand | Medium | 2.11.0 | Done |
+| Fixes from the review before pushing | Small | 2.11.1 | Done |
 | Console view and controller (Part 4) | Large | 3.0.0 | Not started, see Skipped |
 | Backloggd groundwork (Part 2b) | - | none | Not started, see Skipped |
 
@@ -125,7 +126,8 @@ To release a version, use its last commit:
 | 2.8.1 | `419037f` |
 | 2.9.0 | `a94a09e` |
 | 2.10.0 | `5b84023` |
-| 2.11.0 | the commit named "chore(release): 2.11.0" |
+| 2.11.0 | `70d695e` |
+| 2.11.1 | the commit named "chore(release): 2.11.1" |
 
 `ea03ac2` changed only `package.json`, because my script stopped halfway. You asked for no rewritten history, so the
 rest of the bump is in the commit after it.

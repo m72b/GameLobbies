@@ -5,23 +5,23 @@ import { Copy } from 'lucide-react'
 import { MAX_REVIEW_CHARS, withNotes } from '../shared/reviews'
 import { firstLine } from '../shared/folds'
 import { Fold } from './fold'
-import { useAutoText } from './game-notes'
+import { inOrder, useAutoText } from './game-notes'
 import { t } from '../shared/i18n'
 import './game-notes.css'
 
 const save = (gameId: string, text: string) => window.lobby.reviewText.save(gameId, text)
 
-export function YourReview({ gameId }: { gameId: string }) {
-  const [saved, setSaved] = useState<{ gameId: string; text: string } | null>(null)
+export function YourReview({ gameId, libraryVersion }: { gameId: string; libraryVersion: number }) {
+  const [saved, setSaved] = useState<{ gameId: string; text: string; load: number } | null>(null)
   const [message, setMessage] = useState('')
+  useEffect(() => { setSaved(null); setMessage('') }, [gameId])
   useEffect(() => {
     let live = true
-    setSaved(null); setMessage('')
-    window.lobby.reviewText.get(gameId).then(next => { if (live) setSaved({ gameId, text: next.text }) }).catch(caught => { if (live) setMessage(caught instanceof Error ? caught.message : t('game.reviewLoadFailed')) })
+    inOrder(() => window.lobby.reviewText.get(gameId)).then(next => { if (live) setSaved(before => ({ gameId, text: next.text, load: (before?.load ?? 0) + 1 })) }).catch(caught => { if (!live) return; setSaved(null); setMessage(caught instanceof Error ? caught.message : t('game.reviewLoadFailed')) })
     return () => { live = false }
-  }, [gameId])
+  }, [gameId, libraryVersion])
   const loaded = saved?.gameId === gameId
-  const { text, edit, change, blur, state, error } = useAutoText(gameId, loaded, saved?.text ?? '', save)
+  const { text, edit, change, blur, state, error } = useAutoText(gameId, loaded ? saved.load : 0, saved?.text ?? '', save)
   const copyNotes = async () => {
     setMessage('')
     try {

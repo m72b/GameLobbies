@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { BEAT_FIELDS, beatTimeInput, parseBeatTime, shownTimes, type BeatField, type BeatTimes } from '../shared/beat-times'
 import type { IgdbTimeToBeat } from '../shared/types'
 import { t, type TextKey } from '../shared/i18n'
+import { inOrder } from './game-notes'
 import './game-notes.css'
 
 const hltbSearch = (title: string) => 'https://howlongtobeat.com/?q=' + encodeURIComponent(title.slice(0, 200))
@@ -14,63 +15,59 @@ const EMPTY: BeatTimes = { mainSeconds: null, extrasSeconds: null, completeSecon
 type Texts = Record<BeatField, string>
 const textsOf = (times: BeatTimes | null): Texts => ({ mainSeconds: beatTimeInput(times?.mainSeconds ?? null), extrasSeconds: beatTimeInput(times?.extrasSeconds ?? null), completeSeconds: beatTimeInput(times?.completeSeconds ?? null) })
 
-export function TimeToBeat({ gameId, title, igdb }: { gameId: string; title: string; igdb?: IgdbTimeToBeat }) {
-  const [own, setOwn] = useState<{ gameId: string; times: BeatTimes | null } | null>(null)
-  const [loadFailed, setLoadFailed] = useState(false)
+/** Rendered with the game's id as its key, so one instance only ever shows one game. */
+export function TimeToBeat({ gameId, libraryVersion, title, igdb }: { gameId: string; libraryVersion: number; title: string; igdb?: IgdbTimeToBeat }) {
+  const [own, setOwn] = useState<BeatTimes | null | undefined>(undefined)
+  const [loadError, setLoadError] = useState('')
   const [texts, setTexts] = useState<Texts | null>(null)
   const [start, setStart] = useState<Texts | null>(null)
   const [problems, setProblems] = useState<Partial<Record<BeatField, string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const current = useRef(gameId)
   const firstField = useRef<HTMLInputElement>(null)
   const actionButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
   const id = useId()
-  current.current = gameId
 
+  // Linking and unlinking move the times between games, so they are read again when the library changes.
+  // What is being typed stays.
   useEffect(() => {
     let live = true
-    setOwn(null); setLoadFailed(false); setTexts(null); setError(''); setProblems({})
-    window.lobby.beatTimes.get(gameId)
-      .then(times => { if (live) setOwn({ gameId, times }) })
-      .catch(caught => { if (live) { setLoadFailed(true); setError(errorText(caught, t('game.beatTimesLoadFailed'))) } })
+    inOrder(() => window.lobby.beatTimes.get(gameId))
+      .then(times => { if (live) { setOwn(times); setLoadError('') } })
+      .catch(caught => { if (live) { setOwn(null); setLoadError(errorText(caught, t('game.beatTimesLoadFailed'))) } })
     return () => { live = false }
-  }, [gameId])
+  }, [gameId, libraryVersion])
 
   const editing = texts !== null
+  useEffect(() => { if (editing) firstField.current?.focus() }, [editing])
   useEffect(() => {
-    if (editing) firstField.current?.focus()
-    else if (returnFocus.current) { returnFocus.current = false; actionButton.current?.focus() }
+    if (!editing && returnFocus.current) { returnFocus.current = false; actionButton.current?.focus() }
   }, [editing, own])
 
-  const ownTimes = own?.gameId === gameId ? own.times : null
-  const loaded = own?.gameId === gameId || loadFailed
-  if (!loaded) return null
-  const shown = shownTimes(ownTimes, igdb)
+  if (own === undefined) return null
+  const shown = shownTimes(own, igdb)
 
   const write = async (times: BeatTimes) => {
-    const forGame = gameId
     setBusy(true); setError('')
     try {
-      const saved = await window.lobby.beatTimes.save(forGame, times)
-      if (current.current !== forGame) return
+      const saved = await inOrder(() => window.lobby.beatTimes.save(gameId, times))
       returnFocus.current = true
-      setOwn({ gameId: forGame, times: saved }); setTexts(null); setStart(null); setProblems({})
+      setOwn(saved); setTexts(null); setStart(null); setProblems({})
     } catch (caught) {
-      if (current.current === forGame) setError(errorText(caught, t('game.beatTimesSaveFailed')))
+      setError(errorText(caught, t('game.beatTimesSaveFailed')))
     } finally {
-      if (current.current === forGame) setBusy(false)
+      setBusy(false)
     }
   }
-  const open = () => { const first = textsOf(ownTimes); setTexts(first); setStart(first); setProblems({}); setError('') }
+  const open = () => { const first = textsOf(own); setTexts(first); setStart(first); setProblems({}); setError('') }
   const cancel = () => { returnFocus.current = true; setTexts(null); setStart(null); setProblems({}); setError('') }
   const submit = () => {
-    if (!texts || busy) return
+    if (!texts || busy || loadError) return
     const next: BeatTimes = { ...EMPTY }
     const found: Partial<Record<BeatField, string>> = {}
     for (const field of BEAT_FIELDS) {
-      if (start && texts[field] === start[field]) { next[field] = ownTimes?.[field] ?? null; continue }
+      if (start && texts[field] === start[field]) { next[field] = own?.[field] ?? null; continue }
       const result = parseBeatTime(texts[field])
       if (result.ok) next[field] = result.seconds
       else found[field] = t(result.reason === 'range' ? 'game.beatTimeRange' : 'game.beatTimeBad')
@@ -97,10 +94,10 @@ export function TimeToBeat({ gameId, title, igdb }: { gameId: string; title: str
           </label>)}
         </div>
         <div className="muted-text gp-ttb-note" id={id + 'hint'}>{t('game.beatTimesHint')}</div>
-        {error && <div className="form-error" role="alert">{error}</div>}
+        {(loadError || error) && <div className="form-error" role="alert">{loadError || error}</div>}
         <div className="yn-form-actions">
           <button type="button" className="secondary-button" onClick={cancel}>{t('common.cancel')}</button>
-          <button type="submit" className="primary-button" disabled={busy}>{t('common.save')}</button>
+          <button type="submit" className="primary-button" disabled={busy || !!loadError}>{t('common.save')}</button>
         </div>
       </form>
       : <>
@@ -109,14 +106,14 @@ export function TimeToBeat({ gameId, title, igdb }: { gameId: string; title: str
           : <div className="gp-ttb-tiles">
             {shown.values.map((value, index) => { const label = t(LABELS[BEAT_FIELDS[index]]); return <div key={label} className={'gp-ttb-tile' + (value ? '' : ' is-missing')}><span>{label}</span><b><bdi dir="ltr">{value ?? '–'}</bdi></b></div> })}
           </div>}
-        {error && <div className="form-error" role="alert">{error}</div>}
+        {(loadError || error) && <div className="form-error" role="alert">{loadError || error}</div>}
         <div className="account-actions gp-ttb-actions">
           {shown.source === 'own'
             ? <>
               <button ref={actionButton} type="button" className="secondary-button" disabled={busy} onClick={open}>{t('common.edit')}</button>
               <button type="button" className="secondary-button" disabled={busy} onClick={() => void write(EMPTY)}>{t('common.remove')}</button>
             </>
-            : !loadFailed && <button ref={actionButton} type="button" className="secondary-button" onClick={open}>{t('game.enterBeatTimes')}</button>}
+            : !loadError && <button ref={actionButton} type="button" className="secondary-button" onClick={open}>{t('game.enterBeatTimes')}</button>}
           <a className="external-link gp-ttb-link" href={hltbSearch(title)}>{t('game.searchHltb')}</a>
         </div>
       </>}

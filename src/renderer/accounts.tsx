@@ -140,7 +140,7 @@ function BlockedGamesCard() {
   const allow = async (entry: BlockedGame) => {
     const key = entry.store + ':' + entry.storeId
     setBusy(key)
-    try { setEntries(await window.lobby.blocked.allow(entry.store, entry.storeId)); setMessage(t('accounts.allowedAgain', { title: entry.title })) }
+    try { setEntries(await window.lobby.blocked.allow(entry.store, entry.storeId)); setMessage(t(entry.store === 'playstation' ? 'accounts.allowedAgainSync' : 'accounts.allowedAgain', { title: entry.title })) }
     catch (error) { setMessage(errorText(error, t('accounts.allowFailed'))) }
     finally { setBusy(null) }
   }

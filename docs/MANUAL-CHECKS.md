@@ -67,6 +67,7 @@ Use a game folder that has been scanned once with **Rescan**.
 4. **Remove**: IGDB's times (or the short line) come back without a question.
 5. In Arabic, type `٤٦`: it is saved as 46 hours and the time reads left to right.
 6. Watch the network (for example with a proxy): nothing goes to howlongtobeat.com until you press the search link.
+7. Give one game times, notes, a score and a review, and another game none. Link them from the empty game's page, keeping that game: its open page shows all four at once. Unlink them: the page is empty again. Type in the form while a scan finishes: the text and the cursor stay.
 
 ## Blocked games
 

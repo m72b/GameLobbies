@@ -82,10 +82,10 @@ Games you already have (installed games found on this PC, or a game of the same 
 
 ### Removing and blocking store games
 
-When you remove a game that came from a store or an account, GameLobbies asks **Remove**, **Remove and block** or **Cancel**. A removed store game comes back at the next sync or scan. **Remove and block** keeps it away: no account sync, Steam import or store scan adds it again. This is meant for entries such as the YouTube or music apps in a PlayStation library. Games from your own folders and launchers, and links added by hand, offer only **Remove**; folders have their own **Ignored** list.
+When you remove a game that came from a store or an account, GameLobbies asks **Remove**, **Remove and block** or **Cancel**. A removed store game comes back at the next sync or scan (a PlayStation game with **Sync now**, because scans don't contact PlayStation). **Remove and block** keeps it away: no account sync, Steam import or store scan adds it again. This is meant for entries such as the YouTube or music apps in a PlayStation library. Games from your own folders and launchers, and links added by hand, offer only **Remove**; folders have their own **Ignored** list.
 
 - A blocked game is remembered by its store and the store's own id, so the same game in another store is still added. PlayStation and Battle.net can list one game under different ids, so there GameLobbies also recognizes it by its name. For a linked game, each of its store entries is blocked.
-- **Settings → Accounts → Blocked games** lists each blocked game with its store and the date. **Allow again** removes it from the list; it comes back at the next sync or scan.
+- **Settings → Accounts → Blocked games** lists each blocked game with its store and the date. **Allow again** removes it from the list; it comes back at the next sync or scan, and a PlayStation game with **Sync now**.
 - The list is part of library backups. After you restore a backup, a game that is in the library is no longer blocked, so the list never shows a game you have.
 
 ## Store libraries

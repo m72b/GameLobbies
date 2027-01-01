@@ -3,7 +3,7 @@
 
 use crate::db;
 use crate::state::AppState;
-use crate::types::{AppBackground, AppLogo, Settings};
+use crate::types::Settings;
 use anyhow::{anyhow, bail, Result};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use regex::Regex;
@@ -45,6 +45,21 @@ impl Picture {
         match self {
             Self::Wallpaper => "wallpaper",
             Self::Logo => "logo",
+        }
+    }
+
+    fn setting(self) -> &'static str {
+        match self {
+            Self::Wallpaper => "background",
+            Self::Logo => "logo",
+        }
+    }
+
+    /// The choice that takes over when the picture is removed.
+    fn default_kind(self) -> &'static str {
+        match self {
+            Self::Wallpaper => "theme",
+            Self::Logo => "accent",
         }
     }
 
@@ -187,48 +202,67 @@ fn delete_picture(covers_dir: &Path, name: &str, picture: Picture) {
     }
 }
 
-fn delete_wallpaper(covers_dir: &Path, name: &str) {
-    delete_picture(covers_dir, name, Picture::Wallpaper);
-}
-
-fn delete_logo(covers_dir: &Path, name: &str) {
-    delete_picture(covers_dir, name, Picture::Logo);
-}
-
-fn store(conn: &rusqlite::Connection, background: &AppBackground) -> Result<Settings> {
+/// Points the setting at `name`, or at no picture when it is empty. Returns the old file name too.
+fn save_picture(
+    conn: &rusqlite::Connection,
+    name: &str,
+    picture: Picture,
+) -> Result<(Settings, String)> {
+    let mut chosen = json!(db::get_settings(conn)?)[picture.setting()].take();
+    let old = chosen["image"].as_str().unwrap_or_default().to_string();
+    if !name.is_empty() {
+        chosen["kind"] = "image".into();
+    } else if chosen["kind"] == "image" {
+        chosen["kind"] = picture.default_kind().into();
+    }
+    chosen["image"] = name.into();
     let mut patch = Map::new();
-    patch.insert("background".into(), json!(background));
-    db::put_settings(conn, patch)
+    patch.insert(picture.setting().into(), chosen);
+    Ok((db::put_settings(conn, patch)?, old))
 }
 
 // The new setting is saved before the old picture goes, and a picture whose setting could not be saved is
 // taken away again, so a failure never leaves the setting without its file.
+fn use_picture(
+    conn: &rusqlite::Connection,
+    covers_dir: &Path,
+    name: &str,
+    picture: Picture,
+) -> Result<Settings> {
+    match save_picture(conn, name, picture) {
+        Ok((settings, old)) => {
+            if old != name {
+                delete_picture(covers_dir, &old, picture);
+            }
+            Ok(settings)
+        }
+        Err(e) => {
+            delete_picture(covers_dir, name, picture);
+            Err(e)
+        }
+    }
+}
+
+fn remove_picture(
+    conn: &rusqlite::Connection,
+    covers_dir: &Path,
+    picture: Picture,
+) -> Result<Settings> {
+    let (settings, old) = save_picture(conn, "", picture)?;
+    delete_picture(covers_dir, &old, picture);
+    Ok(settings)
+}
+
 pub fn use_wallpaper(
     conn: &rusqlite::Connection,
     covers_dir: &Path,
     name: &str,
 ) -> Result<Settings> {
-    let saved = db::get_settings(conn).and_then(|current| {
-        let old = current.background.image.clone();
-        let next = AppBackground {
-            kind: "image".into(),
-            image: name.into(),
-            ..current.background
-        };
-        store(conn, &next).map(|settings| (settings, old))
-    });
-    match saved {
-        Ok((settings, old)) => {
-            if old != name {
-                delete_wallpaper(covers_dir, &old);
-            }
-            Ok(settings)
-        }
-        Err(e) => {
-            delete_wallpaper(covers_dir, name);
-            Err(e)
-        }
-    }
+    use_picture(conn, covers_dir, name, Picture::Wallpaper)
+}
+
+pub fn use_logo(conn: &rusqlite::Connection, covers_dir: &Path, name: &str) -> Result<Settings> {
+    use_picture(conn, covers_dir, name, Picture::Logo)
 }
 
 /// Settings that come from the window or a backup can't change which wallpaper or logo file is in use.
@@ -248,74 +282,11 @@ pub fn keep_pictures(
 }
 
 pub fn remove_wallpaper(conn: &rusqlite::Connection, covers_dir: &Path) -> Result<Settings> {
-    let current = db::get_settings(conn)?.background;
-    let old = current.image.clone();
-    let kind = if current.kind == "image" {
-        "theme".into()
-    } else {
-        current.kind.clone()
-    };
-    let settings = store(
-        conn,
-        &AppBackground {
-            kind,
-            image: String::new(),
-            ..current
-        },
-    )?;
-    delete_wallpaper(covers_dir, &old);
-    Ok(settings)
-}
-
-fn store_logo(conn: &rusqlite::Connection, logo: &AppLogo) -> Result<Settings> {
-    let mut patch = Map::new();
-    patch.insert("logo".into(), json!(logo));
-    db::put_settings(conn, patch)
-}
-
-// Same order as the wallpaper: save the setting, then delete the old file; a failed save removes the new file.
-pub fn use_logo(conn: &rusqlite::Connection, covers_dir: &Path, name: &str) -> Result<Settings> {
-    let saved = db::get_settings(conn).and_then(|current| {
-        let old = current.logo.image.clone();
-        let next = AppLogo {
-            kind: "image".into(),
-            image: name.into(),
-            ..current.logo
-        };
-        store_logo(conn, &next).map(|settings| (settings, old))
-    });
-    match saved {
-        Ok((settings, old)) => {
-            if old != name {
-                delete_logo(covers_dir, &old);
-            }
-            Ok(settings)
-        }
-        Err(e) => {
-            delete_logo(covers_dir, name);
-            Err(e)
-        }
-    }
+    remove_picture(conn, covers_dir, Picture::Wallpaper)
 }
 
 pub fn remove_logo(conn: &rusqlite::Connection, covers_dir: &Path) -> Result<Settings> {
-    let current = db::get_settings(conn)?.logo;
-    let old = current.image.clone();
-    let kind = if current.kind == "image" {
-        "accent".into()
-    } else {
-        current.kind.clone()
-    };
-    let settings = store_logo(
-        conn,
-        &AppLogo {
-            kind,
-            image: String::new(),
-            ..current
-        },
-    )?;
-    delete_logo(covers_dir, &old);
-    Ok(settings)
+    remove_picture(conn, covers_dir, Picture::Logo)
 }
 
 type CmdResult<T> = std::result::Result<T, String>;
