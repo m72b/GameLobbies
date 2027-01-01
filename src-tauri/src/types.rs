@@ -267,6 +267,8 @@ pub struct Settings {
     pub achievement_notifications: bool,
     #[serde(default = "default_grid_density")]
     pub grid_density: String,
+    #[serde(default = "default_language")]
+    pub language: String,
     #[serde(default = "default_accent_color")]
     pub accent_color: String,
     #[serde(default)]
@@ -309,6 +311,12 @@ fn default_accent_color() -> String {
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
 pub const GRID_DENSITY_CHOICES: &[&str] = &["comfortable", "default", "compact"];
+
+pub const LANGUAGE_CHOICES: [&str; 5] = ["system", "en", "ar", "es", "fr"];
+
+fn default_language() -> String {
+    "system".into()
+}
 
 fn default_grid_density() -> String {
     "default".to_string()
@@ -355,6 +363,7 @@ impl Default for Settings {
             wikimedia_enabled: true,
             achievement_notifications: true,
             grid_density: default_grid_density(),
+            language: default_language(),
             accent_color: default_accent_color(),
             background: AppBackground::default(),
             backlog_auto_playing: true,

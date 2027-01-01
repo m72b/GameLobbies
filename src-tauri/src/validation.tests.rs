@@ -475,6 +475,23 @@ fn settings_and_emulator_enforce_bounds_and_known_fields() {
 }
 
 #[test]
+fn the_language_is_a_known_one_and_old_settings_follow_windows() {
+    for ok in crate::types::LANGUAGE_CHOICES {
+        assert_eq!(
+            settings_patch(&json!({ "language": ok })).unwrap()["language"],
+            ok
+        );
+    }
+    for bad in [json!("de"), json!(""), json!(1), json!(["en"])] {
+        assert!(settings_patch(&json!({ "language": bad })).is_err());
+    }
+    let mut old = serde_json::to_value(crate::types::Settings::default()).unwrap();
+    old.as_object_mut().unwrap().remove("language");
+    let old: crate::types::Settings = serde_json::from_value(old).unwrap();
+    assert_eq!(old.language, "system");
+}
+
+#[test]
 fn grid_density_is_one_of_three_names_and_old_settings_get_default() {
     for ok in ["comfortable", "default", "compact"] {
         assert_eq!(

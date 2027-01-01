@@ -89,6 +89,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "wikimediaEnabled",
     "achievementNotifications",
     "gridDensity",
+    "language",
     "accentColor",
     "background",
     "backlogAutoPlaying",
@@ -671,6 +672,14 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
             .is_some_and(|d| crate::types::GRID_DENSITY_CHOICES.contains(&d))
         {
             bail!("gridDensity must be \"comfortable\", \"default\" or \"compact\".");
+        }
+    }
+    if let Some(v) = map.get("language") {
+        if !v
+            .as_str()
+            .is_some_and(|l| crate::types::LANGUAGE_CHOICES.contains(&l))
+        {
+            bail!("language must be \"system\", \"en\", \"ar\", \"es\" or \"fr\".");
         }
     }
     if let Some(v) = map.get("accentColor") {

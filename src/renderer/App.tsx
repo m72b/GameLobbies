@@ -11,6 +11,7 @@ import type { CustomLauncher, Game, LauncherTargetKind, RunningGame, Settings, S
 import { effectiveLastPlayed, effectiveSeconds } from '../shared/store-time'
 import { defaultSettings } from '../shared/defaults'
 import { applyTheme, effectiveTheme } from './theme'
+import { applyLanguage, useLanguage } from './language'
 import { coverSrc, coverStyle } from './cover'
 import { CoverLayer, useCover } from './poster'
 import { CoverTiles, LoadMore, pickerCovers, useSgdbPages } from './cover-picker'
@@ -78,6 +79,8 @@ export default function App() {
   const [games, setGames] = useState<Game[]>([])
   const [storeTimes, setStoreTimes] = useState<Record<string, StoreTime>>({})
   const [settings, setSettings] = useState<Settings>(defaultSettings)
+  useLanguage()
+  useEffect(() => { if (settings !== defaultSettings) void applyLanguage(settings.language).catch(() => undefined) }, [settings])
   const [query, setQuery] = useState('')
   const [store, setStore] = useState('All Games')
   const [view, setView] = useState<View>('All Games')

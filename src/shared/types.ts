@@ -31,6 +31,7 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   wikimediaEnabled: boolean
   achievementNotifications: boolean
   gridDensity: 'comfortable' | 'default' | 'compact'
+  language: 'system' | 'en' | 'ar' | 'es' | 'fr'
   accentColor: string
   background: AppBackground
   backlogAutoPlaying: boolean
