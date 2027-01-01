@@ -4,7 +4,7 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.2.0] — 2027-01-01
 
 ### Added
 - **Collections**: group games into collections of your own and use them as tags. Make them from the side menu or **Settings → Collections**, add a game from its menu or its page (**Add to collection…**), see one by picking it in the side menu, and see a game's collections on its page. A game can be in several collections, they follow linking, unlinking and removing games, and they are part of the library backup. Sorting, search and drag order keep working inside a collection.
