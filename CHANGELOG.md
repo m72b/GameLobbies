@@ -4,6 +4,17 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Changed
+- Backloggd logging visits the site much less. Visits are at least 3 minutes apart, with at most 6 in any hour and 24 in any day, counted in the library so a restart or a clock change doesn't reset them. When a limit is reached, **Settings → Accounts** shows **Waiting until …** and the waiting days go by themselves later. A visit still opens only Backloggd's home page and the game's page and saves up to 20 waiting days of the game at once.
+- A session is sent 15 minutes after the game was closed (was 90 seconds), so playing again right away goes into the same entry and the same visit.
+- If Backloggd answers with too many visits (429) or a refusal (403), or shows a check or an unexpected page, all sending stops for 2 hours (or as long as Backloggd asks) or 6 hours, doubling with each further stop up to 7 days. The hidden window is closed after every visit and is no longer opened again by itself to wait for a check or a sign-in.
+- **Add past sessions…** says roughly how long sending the picked days takes.
+
+### Added
+- When GameLobbies sets a game to **Playing** on Backloggd, the game also shows **Playing** in GameLobbies if it had no status or was in the backlog (and **Move backlog games to Playing** is on). Other statuses are never changed. For linked games the kept game gets it; a removed game is left out.
+
 ## [2.12.0] — 2027-01-01
 
 ### Changed

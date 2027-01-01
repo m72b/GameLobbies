@@ -246,6 +246,37 @@ fn playing_a_backlog_game_makes_it_playing_unless_turned_off() {
 }
 
 #[test]
+fn playing_on_backloggd_changes_only_no_status_and_the_backlog() {
+    let db = db::Db::memory().unwrap();
+    let conn = db.lock();
+    add(&conn, "a", &[("steam", "1")]);
+    assert!(playing_on_backloggd(&conn, "a").unwrap());
+    assert_eq!(status(&conn, "a").as_deref(), Some("playing"));
+    set_status(&conn, "a", Some("backlog")).unwrap();
+    assert!(playing_on_backloggd(&conn, "a").unwrap());
+    assert_eq!(status(&conn, "a").as_deref(), Some("playing"));
+    assert!(!playing_on_backloggd(&conn, "a").unwrap());
+    for outcome in OUTCOMES {
+        finish(
+            &conn,
+            "a",
+            &CompletionInput {
+                outcome: outcome.into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(!playing_on_backloggd(&conn, "a").unwrap());
+        assert_eq!(status(&conn, "a").as_deref(), Some(outcome));
+    }
+    set_status(&conn, "a", None).unwrap();
+    let patch = validation::settings_patch(&json!({ "backlogAutoPlaying": false })).unwrap();
+    db::put_settings(&conn, patch).unwrap();
+    assert!(!playing_on_backloggd(&conn, "a").unwrap());
+    assert_eq!(status(&conn, "a"), None);
+}
+
+#[test]
 fn removing_a_game_forgets_it_and_its_data_keeps_it_from_being_cleaned_up() {
     let db = db::Db::memory().unwrap();
     let conn = db.lock();

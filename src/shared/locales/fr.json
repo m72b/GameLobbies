@@ -89,6 +89,13 @@
   "accounts.blConnectedAs": "Connecté en tant que {name}.",
   "accounts.blConnected": "Connecté.",
   "accounts.blSignInAgain": "Backloggd vous demande de vous reconnecter.",
+  "accounts.blWaitHour": "En attente jusqu’à {time} : GameLobbies consulte Backloggd au plus 6 fois par heure.",
+  "accounts.blWaitDay": "En attente jusqu’à {time} : GameLobbies consulte Backloggd au plus 24 fois par jour.",
+  "accounts.blWaitRateLimited": "Backloggd a demandé moins de visites. Tout envoi attend jusqu’à {time}.",
+  "accounts.blWaitRefused": "Backloggd a refusé une visite. Tout envoi attend jusqu’à {time}.",
+  "accounts.blWaitCheck": "Backloggd a affiché une vérification ou une question pour vous. Même après votre réponse, l’envoi attend jusqu’à {time}.",
+  "accounts.blWaitPage": "Backloggd a affiché une page inattendue. Tout envoi attend jusqu’à {time}.",
+  "accounts.blWaitKept": "Rien n’est perdu : les jours en attente sont envoyés d’eux-mêmes ensuite.",
   "accounts.blEnterAddress": "Saisissez l’adresse du jeu sur Backloggd.",
   "accounts.blTooLong": "C’est trop long pour une adresse Backloggd.",
   "accounts.blNoSpaces": "Une adresse ne contient pas d’espaces. Copiez-la depuis votre navigateur.",
@@ -106,6 +113,8 @@
   "accounts.blPastNote": "Chaque jour devient une entrée avec tout le temps choisi pour ce jour. Ce temps s’ajoute à ce que Backloggd affiche déjà pour ce jour. Ne choisissez pas des jours que vous y avez déjà enregistrés vous-même.",
   "accounts.blPastStartNote": "Une date de début existante n’est pas modifiée. Si le jeu n’en a pas, le premier jour ajouté devient sa date de début. Il passe en « En cours » seulement si vous y avez joué ces 30 derniers jours.",
   "accounts.blPastHint": "Plusieurs jours sont enregistrés ensemble. Gardez GameLobbies ouvert jusqu’à ce qu’ils soient marqués comme enregistrés.",
+  "accounts.blPastSoon": "Ils sont envoyés en quelques minutes.",
+  "accounts.blPastTakes": "L’envoi prend environ {duration}, car GameLobbies espace ses visites sur Backloggd.",
   "accounts.blOnBackloggd": "Sur Backloggd",
   "accounts.blWaitingSend": "En attente d’envoi",
   "accounts.blTooOld": "Trop ancien",
@@ -120,6 +129,11 @@
     "one": "{count} jour",
     "many": "{count} de jours",
     "other": "{count} jours"
+  },
+  "accounts.blHours": {
+    "one": "{count} heure",
+    "many": "{count} d’heures",
+    "other": "{count} heures"
   },
   "accounts.blSessionsOnDays": "{sessions} sur {days}",
   "accounts.blShortDays": {

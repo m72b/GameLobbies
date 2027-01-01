@@ -89,6 +89,13 @@
   "accounts.blConnectedAs": "متصل باسم {name}.",
   "accounts.blConnected": "متصل.",
   "accounts.blSignInAgain": "يحتاج Backloggd إلى تسجيل دخولك مجددًا.",
+  "accounts.blWaitHour": "في الانتظار حتى {time}: يزور GameLobbies موقع Backloggd 6 مرات في الساعة على الأكثر.",
+  "accounts.blWaitDay": "في الانتظار حتى {time}: يزور GameLobbies موقع Backloggd 24 مرة في اليوم على الأكثر.",
+  "accounts.blWaitRateLimited": "طلب Backloggd زيارات أقل. يتوقف كل الإرسال حتى {time}.",
+  "accounts.blWaitRefused": "رفض Backloggd إحدى الزيارات. يتوقف كل الإرسال حتى {time}.",
+  "accounts.blWaitCheck": "عرض Backloggd خطوة تحقق أو سؤالًا لك. حتى بعد إكماله، ينتظر الإرسال حتى {time}.",
+  "accounts.blWaitPage": "عرض Backloggd صفحة لم يتوقعها GameLobbies. يتوقف كل الإرسال حتى {time}.",
+  "accounts.blWaitKept": "لن يضيع شيء: تُرسل الأيام المنتظرة تلقائيًا بعد ذلك.",
   "accounts.blEnterAddress": "أدخل عنوان اللعبة على Backloggd.",
   "accounts.blTooLong": "هذا أطول من أن يكون عنوان Backloggd.",
   "accounts.blNoSpaces": "العنوان لا يحتوي على مسافات. انسخه من المتصفح.",
@@ -106,6 +113,8 @@
   "accounts.blPastNote": "يصبح كل يوم إدخالًا واحدًا بكل الوقت الذي تحدده له. يُضاف الوقت إلى ما يعرضه Backloggd لذلك اليوم. لا تختر أيامًا سجّلتها هناك بنفسك.",
   "accounts.blPastStartNote": "لا يتغير تاريخ البدء الموجود. إذا لم يكن للعبة تاريخ بدء، يصبح أقدم يوم تضيفه تاريخ بدئها. وتُضبط على «ألعبها الآن» فقط إذا لعبتها في آخر 30 يومًا.",
   "accounts.blPastHint": "تُحفظ عدة أيام معًا. أبقِ GameLobbies مفتوحًا حتى تظهر مُسجَّلة.",
+  "accounts.blPastSoon": "تُرسل خلال دقائق قليلة.",
+  "accounts.blPastTakes": "يستغرق إرسالها نحو {duration}، لأن GameLobbies يباعد بين زياراته لموقع Backloggd.",
   "accounts.blOnBackloggd": "على Backloggd",
   "accounts.blWaitingSend": "بانتظار الإرسال",
   "accounts.blTooOld": "قديمة جدًا",
@@ -126,6 +135,14 @@
     "few": "{count} أيام",
     "many": "{count} يومًا",
     "other": "{count} يوم"
+  },
+  "accounts.blHours": {
+    "zero": "{count} ساعة",
+    "one": "ساعة واحدة",
+    "two": "ساعتان",
+    "few": "{count} ساعات",
+    "many": "{count} ساعة",
+    "other": "{count} ساعة"
   },
   "accounts.blSessionsOnDays": "{sessions} في {days}",
   "accounts.blShortDays": {

@@ -201,8 +201,11 @@ export interface BackloggdStatus {
   auto: boolean
   busy: boolean
   message?: string
+  waitUntil?: number
+  waitReason?: BackloggdWait
   entries: BackloggdEntry[]
 }
+export type BackloggdWait = 'hour' | 'day' | 'rateLimited' | 'refused' | 'check' | 'page'
 export interface BackloggdGame { page?: string; source: 'user' | 'igdb' | 'none'; excluded: boolean }
 export interface BackloggdAPI {
   status(): Promise<BackloggdStatus>
@@ -215,12 +218,14 @@ export interface BackloggdAPI {
   resolve(id: string, logged: boolean): Promise<BackloggdStatus>
   game(gameId: string): Promise<BackloggdGame>
   setGame(gameId: string, page: string | null, excluded: boolean): Promise<BackloggdGame>
-  pastSessions(gameId: string): Promise<{ sessions: PastSession[] }>
+  pastSessions(gameId: string): Promise<PastSessions>
   addSessions(gameId: string, ids: number[]): Promise<BackloggdStatus>
   onChanged(callback: (status: BackloggdStatus) => void): () => void
 }
 export type PastSessionState = 'available' | 'waiting' | 'sent' | 'tooShort' | 'tooOld'
 export interface PastSession { id: number; startedAt: number; endedAt: number; seconds: number;  day: string; state: PastSessionState }
+/** `ends[n]` is when `n + 1` more visits to Backloggd would be done, after the work that already waits; each visit sends up to `batch` days. */
+export interface PastSessions { sessions: PastSession[]; batch: number; ends: number[] }
 export type SetupStore = 'steam' | 'epic' | 'gog' | 'xbox' | 'battlenet' | 'playstation' | 'ea' | 'ubisoft' | 'itch'
 export type SetupChoice = 'signin' | 'installed' | 'skip'
 export interface SetupState { version: number; completedAt?: number; skippedAt?: number; choices: Partial<Record<SetupStore, SetupChoice>> }

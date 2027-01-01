@@ -5,10 +5,11 @@
 // only after the request that fills it finished; the day's time from before and the new total are
 // stored before anything is typed, and nothing reaches Backloggd before the editor's Save click.
 
-use super::plan::{self, FirstEvidence, NeedReason, Resolution, Status, Verdict};
+use super::plan::{self, FirstEvidence, NeedReason, Resolution, Status, Stop, Verdict};
 use super::script::{self, Op, Point};
 use serde_json::{json, Value};
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const POLL_MS: u64 = 250;
 const CLICK_WAIT_MS: u64 = 8_000;
@@ -29,6 +30,7 @@ pub trait Host: Sync {
     fn sleep(&self, ms: u64) -> impl Future<Output = ()> + Send;
     fn persist(&self, day: &str, before: i64, target: i64) -> Result<(), String>;
     fn still_owed(&self, day: &str) -> bool;
+    fn refused(&self) -> Option<Stop>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +54,7 @@ pub enum Outcome {
         target: i64,
         first: bool,
         status_not_set: bool,
+        playing_set: bool,
         page: String,
     },
     AlreadyLogged {
@@ -79,6 +82,7 @@ pub enum Outcome {
     Redirect {
         slug: String,
     },
+    Stopped(Stop),
     Cancelled,
 }
 
@@ -107,6 +111,8 @@ fn failed(message: &'static str, step: &'static str, page: Option<&str>) -> Outc
     }
 }
 
+static STRUCTURE_LOGGED: AtomicBool = AtomicBool::new(false);
+
 fn polls(ms: u64) -> u64 {
     (ms / POLL_MS).max(1)
 }
@@ -124,11 +130,13 @@ impl<H: Host> Ctx<'_, H> {
         parse: fn(&str) -> Result<T, script::ScriptError>,
         step: &'static str,
     ) -> Step<T> {
+        self.objection()?;
         let raw = self
             .h
             .script(op, arg)
             .await
             .map_err(|e| stop(e, step, self.page.as_deref()))?;
+        self.objection()?;
         parse(&raw).map_err(|e| {
             log::info!(
                 "Backloggd: {step}: unusable page answer to {} ({e:?}).",
@@ -140,6 +148,19 @@ impl<H: Host> Ctx<'_, H> {
                 page: self.page.clone(),
             }
         })
+    }
+
+    fn objection(&self) -> Step<()> {
+        match self.h.refused() {
+            Some(reason) => {
+                log::info!(
+                    "Backloggd: the site refused GameLobbies ({}).",
+                    reason.as_str()
+                );
+                Err(Outcome::Stopped(reason))
+            }
+            None => Ok(()),
+        }
     }
 
     async fn click(&self, name: &str, day: Option<&str>, step: &'static str) -> Step<bool> {
@@ -279,6 +300,10 @@ impl<H: Host> Ctx<'_, H> {
     }
 
     async fn log_structure(&self, why: &str) {
+        if STRUCTURE_LOGGED.swap(true, Ordering::SeqCst) {
+            log::info!("Backloggd: {why}.");
+            return;
+        }
         match self
             .read(Op::Structure, json!({}), script::structure, "status")
             .await
@@ -315,7 +340,10 @@ pub async fn run<H: Host>(h: &H, job: &JobInput) -> Vec<(String, Outcome)> {
     match run_steps(h, job).await {
         Ok(list) => list,
         Err(outcome) => {
-            let all = matches!(outcome, Outcome::Needs(_) | Outcome::Redirect { .. });
+            let all = matches!(
+                outcome,
+                Outcome::Needs(_) | Outcome::Redirect { .. } | Outcome::Stopped(_)
+            );
             std::iter::once(job.day.clone())
                 .chain(job.more.iter().map(|(d, _)| d.clone()))
                 .map(|d| {
@@ -369,7 +397,8 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     let mut ctx = Ctx { h, page: None };
     let (path, user) = ctx.open(plan::HOME, true, "home page").await?;
     if !plan::same_page("/", &path) {
-        return Err(failed("Backloggd showed another page.", "home page", None));
+        log::info!("Backloggd: the home page showed another page.");
+        return Err(Outcome::Stopped(Stop::Page));
     }
     if user.as_deref() != Some(job.user.as_str()) {
         log::info!("Backloggd: signed in to another account than the connected one.");
@@ -629,9 +658,11 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
     };
     let final_status = plan::read_status(&now.status);
     log::info!("Backloggd: status before saving: {final_status:?}.");
-    if wanted.set_playing && !now.status.active.iter().any(|w| w == "playing") {
+    let playing_now = now.status.active.iter().any(|w| w == "playing");
+    if wanted.set_playing && !playing_now {
         plan.status_not_set = true;
     }
+    let playing_set = wanted.set_playing && !playing_failed && playing_now;
     let told = stored
         .iter()
         .map(|(d, _, _)| d.clone())
@@ -690,6 +721,7 @@ async fn run_steps<H: Host>(h: &H, job: &JobInput) -> Step<Vec<(String, Outcome)
                             target: *target,
                             first: plan.first && *d == earliest,
                             status_not_set: plan.status_not_set && earliest_saved,
+                            playing_set: playing_set && earliest_saved,
                             page: page.clone(),
                         },
                     ));

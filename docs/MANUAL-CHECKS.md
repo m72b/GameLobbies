@@ -150,6 +150,16 @@ Use an account you can afford to test with, and a game you haven't logged. Stop 
 7. Turn off the network, play, turn it back on. The entry is logged later, for the day it was played.
 8. On a game's page choose **Add past sessions…**, pick two days from different months, one of them with two sessions. Each day gets one entry with its whole time, everything else on the game's page stays, and the days then show **On Backloggd** in the list.
 
+## Backloggd limits (2.13.0)
+
+Same test account. Watch the log lines that start with `Backloggd`.
+
+1. Play a game for two minutes, close it, start it again at once for two more minutes and close it. Nothing is sent until 15 minutes after the second close; then one visit logs both sessions as one day.
+2. In **Add past sessions…** pick 30 days: the dialog says roughly how long sending takes. Add them. The first 20 go in one visit, the rest at least 3 minutes later.
+3. Add past days for 8 games. After 6 visits in an hour the card shows **Waiting until …** at the time of the next allowed visit. Close and start GameLobbies: the same time is shown, and the days go by themselves afterwards.
+4. With **Settings → Playtime and stats → Move backlog games to Playing** on, play a game that has no status in GameLobbies and is new on Backloggd. After it is logged, GameLobbies shows it as **Playing**. A game set to Shelved here stays Shelved.
+5. If Backloggd ever shows a check: the card says sending waits, the hidden window is closed and is not opened again by itself.
+
 ## PlayStation account
 
 Use your own PlayStation account and an installer build. Stop at the first wrong result; the log lines start with PlayStation.

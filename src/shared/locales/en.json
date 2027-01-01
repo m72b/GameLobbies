@@ -89,6 +89,13 @@
   "accounts.blConnectedAs": "Connected as {name}.",
   "accounts.blConnected": "Connected.",
   "accounts.blSignInAgain": "Backloggd needs you to sign in again.",
+  "accounts.blWaitHour": "Waiting until {time}: GameLobbies visits Backloggd at most 6 times an hour.",
+  "accounts.blWaitDay": "Waiting until {time}: GameLobbies visits Backloggd at most 24 times a day.",
+  "accounts.blWaitRateLimited": "Backloggd asked for fewer visits. All sending waits until {time}.",
+  "accounts.blWaitRefused": "Backloggd refused a visit. All sending waits until {time}.",
+  "accounts.blWaitCheck": "Backloggd showed a check or a question for you. Even after you answer it, sending waits until {time}.",
+  "accounts.blWaitPage": "Backloggd showed a page GameLobbies didn't expect. All sending waits until {time}.",
+  "accounts.blWaitKept": "Nothing is lost: waiting days are sent by themselves after that.",
   "accounts.blEnterAddress": "Enter the address of the game on Backloggd.",
   "accounts.blTooLong": "That is too long to be a Backloggd address.",
   "accounts.blNoSpaces": "An address has no spaces. Copy it from your browser.",
@@ -106,6 +113,8 @@
   "accounts.blPastNote": "Each day becomes one entry with all the time you pick for it. The time is added to what Backloggd already shows for that day. Don't pick days you already logged there yourself.",
   "accounts.blPastStartNote": "An existing start date isn't changed. If the game has none, the earliest day you add becomes its start date. It is set to Playing only if you played it in the last 30 days.",
   "accounts.blPastHint": "Several days are saved together. Keep GameLobbies open until they show as logged.",
+  "accounts.blPastSoon": "They are sent within a few minutes.",
+  "accounts.blPastTakes": "Sending them takes about {duration}, because GameLobbies spaces out its visits to Backloggd.",
   "accounts.blOnBackloggd": "On Backloggd",
   "accounts.blWaitingSend": "Waiting to be sent",
   "accounts.blTooOld": "Too long ago",
@@ -118,6 +127,10 @@
   "accounts.blDays": {
     "one": "{count} day",
     "other": "{count} days"
+  },
+  "accounts.blHours": {
+    "one": "{count} hour",
+    "other": "{count} hours"
   },
   "accounts.blSessionsOnDays": "{sessions} on {days}",
   "accounts.blShortDays": {

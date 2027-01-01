@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use url::Url;
 
 pub const MIN_DAY_SECONDS: i64 = 60;
-pub const SETTLE_MS: i64 = 90_000;
+pub const SETTLE_MS: i64 = 15 * 60_000;
 pub const MAX_AUTO_ATTEMPTS: i64 = 3;
 pub const MAX_UNKNOWN_ATTEMPTS: i64 = 4;
 pub const MAX_SLUG: usize = 100;
@@ -178,8 +178,172 @@ pub fn entry_backoff_ms(attempts: i64) -> i64 {
     (5 * 60_000i64 * 4i64.pow(step as u32)).min(24 * 3_600_000)
 }
 
+pub const HOUR_MS: i64 = 3_600_000;
+pub const DAY_MS: i64 = 24 * HOUR_MS;
+pub const MIN_GAP_MS: i64 = 3 * 60_000;
+pub const MAX_GAP_MS: i64 = 6 * HOUR_MS;
+pub const VISITS_PER_HOUR: usize = 6;
+pub const VISITS_PER_DAY: usize = 24;
+pub const MAX_PAUSE_MS: i64 = 7 * DAY_MS;
+pub const VISIT_MS: i64 = 2 * 60_000;
+
 pub fn job_gap_ms(failures: u32) -> i64 {
-    (30_000i64 << failures.min(6)).min(30 * 60_000)
+    (MIN_GAP_MS << failures.min(8)).min(MAX_GAP_MS)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wait {
+    Gap,
+    Hour,
+    Day,
+    Pause,
+}
+
+/// When the next visit to Backloggd may start. `visits` are the start times of earlier visits;
+/// one in the future (the clock was moved back) counts as now.
+pub fn next_visit(visits: &[i64], now: i64, failures: u32, pause_until: i64) -> (i64, Wait) {
+    let mut times: Vec<i64> = visits.iter().map(|v| (*v).min(now)).collect();
+    times.sort_unstable();
+    let mut at = now;
+    let mut why = Wait::Gap;
+    if let Some(last) = times.last() {
+        at = at.max(last + job_gap_ms(failures));
+    }
+    loop {
+        let limited = |window: i64, most: usize| -> Option<i64> {
+            let inside: Vec<i64> = times.iter().copied().filter(|t| *t > at - window).collect();
+            (inside.len() >= most).then(|| inside[inside.len() - most] + window)
+        };
+        if let Some(t) = limited(DAY_MS, VISITS_PER_DAY) {
+            at = t;
+            why = Wait::Day;
+        } else if let Some(t) = limited(HOUR_MS, VISITS_PER_HOUR) {
+            at = t;
+            why = Wait::Hour;
+        } else {
+            break;
+        }
+    }
+    if pause_until > at {
+        return (pause_until, Wait::Pause);
+    }
+    (at, why)
+}
+
+/// When each of `count` more visits would end, after `queued` visits of work already waiting.
+pub fn visit_ends(
+    visits: &[i64],
+    now: i64,
+    failures: u32,
+    pause_until: i64,
+    queued: usize,
+    count: usize,
+) -> Vec<i64> {
+    let mut times: Vec<i64> = visits.iter().map(|v| (*v).min(now)).collect();
+    let mut out = Vec::with_capacity(count);
+    let mut clock = now;
+    for n in 0..queued + count {
+        let (at, _) = next_visit(&times, clock, failures, pause_until);
+        times.push(at);
+        clock = at;
+        if n >= queued {
+            out.push(at + VISIT_MS);
+        }
+    }
+    out
+}
+
+/// Why Backloggd's work stopped by itself for a while: the site refused it or showed a page
+/// GameLobbies did not expect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    RateLimited { retry_after_ms: Option<i64> },
+    Refused,
+    Check,
+    Page,
+}
+
+impl Stop {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::RateLimited { .. } => "rateLimited",
+            Self::Refused => "refused",
+            Self::Check => "check",
+            Self::Page => "page",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "rateLimited" => Some(Self::RateLimited {
+                retry_after_ms: None,
+            }),
+            "refused" => Some(Self::Refused),
+            "check" => Some(Self::Check),
+            "page" => Some(Self::Page),
+            _ => None,
+        }
+    }
+
+    fn base_ms(self) -> i64 {
+        match self {
+            Self::RateLimited { .. } => 2 * HOUR_MS,
+            Self::Refused | Self::Check | Self::Page => 6 * HOUR_MS,
+        }
+    }
+}
+
+/// How long all Backloggd work waits after a stop. `strikes` counts stops in a row, this one
+/// included; each doubles the wait. A longer Retry-After from the site is honored.
+pub fn pause_ms(stop: Stop, strikes: u32) -> i64 {
+    let step = strikes.clamp(1, 12) - 1;
+    let grown = (stop.base_ms() << step).min(MAX_PAUSE_MS);
+    match stop {
+        Stop::RateLimited {
+            retry_after_ms: Some(asked),
+        } => grown.max(asked.clamp(0, MAX_PAUSE_MS)),
+        _ => grown,
+    }
+}
+
+/// A response from Backloggd that refuses GameLobbies: 429 or 403 for the page itself or one of
+/// its requests. Only the status and Retry-After (in seconds) are read.
+pub fn refusal(json: &str) -> Option<Stop> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let kind = v.get("type").and_then(serde_json::Value::as_str)?;
+    if !matches!(kind, "Document" | "XHR" | "Fetch") {
+        return None;
+    }
+    let response = v.get("response")?;
+    let url = Url::parse(response.get("url")?.as_str()?).ok()?;
+    if !matches!(url.host(), Some(url::Host::Domain(h)) if HOSTS.contains(&h)) {
+        return None;
+    }
+    match response.get("status").and_then(serde_json::Value::as_f64)? as i64 {
+        429 => {
+            let retry_after_ms = response
+                .get("headers")
+                .and_then(serde_json::Value::as_object)
+                .and_then(|headers| {
+                    headers
+                        .iter()
+                        .find(|(name, _)| name.eq_ignore_ascii_case("retry-after"))
+                })
+                .and_then(|(_, value)| value.as_str())
+                .and_then(|value| {
+                    let value = value.trim();
+                    (!value.is_empty()
+                        && value.len() <= 9
+                        && value.bytes().all(|c| c.is_ascii_digit()))
+                    .then(|| value.parse::<i64>().ok())
+                    .flatten()
+                })
+                .map(|seconds| seconds.saturating_mul(1000).min(MAX_PAUSE_MS));
+            Some(Stop::RateLimited { retry_after_ms })
+        }
+        403 => Some(Stop::Refused),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

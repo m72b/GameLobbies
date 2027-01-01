@@ -56,6 +56,47 @@ export function statusLine(status: BackloggdStatus): string {
   }
 }
 
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+
+export function formatWhen(ms: number, now = Date.now(), locale?: string): string {
+  const when = new Date(ms)
+  const today = new Date(now)
+  const sameDay = when.getFullYear() === today.getFullYear() && when.getMonth() === today.getMonth() && when.getDate() === today.getDate()
+  const options: Intl.DateTimeFormatOptions = sameDay
+    ? { hour: '2-digit', minute: '2-digit' }
+    : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+  return when.toLocaleString(locale ?? dateLocale(), options)
+}
+
+const WAIT_TEXTS = {
+  hour: 'accounts.blWaitHour',
+  day: 'accounts.blWaitDay',
+  rateLimited: 'accounts.blWaitRateLimited',
+  refused: 'accounts.blWaitRefused',
+  check: 'accounts.blWaitCheck',
+  page: 'accounts.blWaitPage'
+} as const
+
+export function waitText(status: BackloggdStatus | null, now = Date.now(), locale?: string): string | null {
+  if (!status?.waitUntil || !status.waitReason || status.waitUntil <= now) return null
+  const key = WAIT_TEXTS[status.waitReason]
+  return key ? t(key, { time: formatWhen(status.waitUntil, now, locale) }) : null
+}
+
+export function durationText(ms: number): string {
+  if (ms < HOUR_MS) return formatMinutes(Math.max(1, Math.round(ms / MINUTE_MS)))
+  if (ms < 48 * HOUR_MS) return t('accounts.blHours', { count: String(Math.round(ms / HOUR_MS)) })
+  return t('accounts.blDays', { count: String(Math.round(ms / (24 * HOUR_MS))) })
+}
+
+export function pastDurationText(days: number, batch: number, ends: readonly number[], now = Date.now()): string | null {
+  if (days <= 0 || ends.length === 0) return null
+  const visits = Math.ceil(days / Math.max(1, batch))
+  const ms = ends[Math.min(visits, ends.length) - 1] - now
+  return ms <= 10 * MINUTE_MS ? t('accounts.blPastSoon') : t('accounts.blPastTakes', { duration: durationText(ms) })
+}
+
 export type PageCheck = { ok: true; page: string } | { ok: false; problem: string }
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/i

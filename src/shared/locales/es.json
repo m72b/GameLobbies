@@ -89,6 +89,13 @@
   "accounts.blConnectedAs": "Conectado como {name}.",
   "accounts.blConnected": "Conectado.",
   "accounts.blSignInAgain": "Backloggd necesita que inicies sesión de nuevo.",
+  "accounts.blWaitHour": "En espera hasta {time}: GameLobbies visita Backloggd como mucho 6 veces por hora.",
+  "accounts.blWaitDay": "En espera hasta {time}: GameLobbies visita Backloggd como mucho 24 veces al día.",
+  "accounts.blWaitRateLimited": "Backloggd pidió menos visitas. Todos los envíos esperan hasta {time}.",
+  "accounts.blWaitRefused": "Backloggd rechazó una visita. Todos los envíos esperan hasta {time}.",
+  "accounts.blWaitCheck": "Backloggd mostró una comprobación o una pregunta para ti. Aunque respondas, los envíos esperan hasta {time}.",
+  "accounts.blWaitPage": "Backloggd mostró una página que GameLobbies no esperaba. Todos los envíos esperan hasta {time}.",
+  "accounts.blWaitKept": "No se pierde nada: los días en espera se envían solos después.",
   "accounts.blEnterAddress": "Escribe la dirección del juego en Backloggd.",
   "accounts.blTooLong": "Es demasiado larga para ser una dirección de Backloggd.",
   "accounts.blNoSpaces": "Una dirección no tiene espacios. Cópiala desde tu navegador.",
@@ -106,6 +113,8 @@
   "accounts.blPastNote": "Cada día se convierte en una entrada con todo el tiempo que elijas. El tiempo se suma al que Backloggd ya muestra para ese día. No elijas días que ya registraste tú allí.",
   "accounts.blPastStartNote": "Una fecha de inicio existente no cambia. Si el juego no tiene ninguna, el día más antiguo que añadas pasa a ser su fecha de inicio. Solo se pone en Jugando si lo jugaste en los últimos 30 días.",
   "accounts.blPastHint": "Varios días se guardan juntos. Mantén GameLobbies abierto hasta que aparezcan como registrados.",
+  "accounts.blPastSoon": "Se envían en unos minutos.",
+  "accounts.blPastTakes": "Enviarlos tarda alrededor de {duration}, porque GameLobbies espacia sus visitas a Backloggd.",
   "accounts.blOnBackloggd": "En Backloggd",
   "accounts.blWaitingSend": "Pendiente de enviar",
   "accounts.blTooOld": "Demasiado antigua",
@@ -120,6 +129,11 @@
     "one": "{count} día",
     "many": "{count} de días",
     "other": "{count} días"
+  },
+  "accounts.blHours": {
+    "one": "{count} hora",
+    "many": "{count} de horas",
+    "other": "{count} horas"
   },
   "accounts.blSessionsOnDays": "{sessions} en {days}",
   "accounts.blShortDays": {

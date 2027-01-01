@@ -7,7 +7,7 @@ import { backloggdSearchUrl } from '../shared/sessions'
 import { t } from '../shared/i18n'
 import { useLanguage } from './language'
 import { formatTime } from './format'
-import { allPickable, canAddPast, dayCheck, groupPastSessions, pastHint, pastNote, pastStartNote, pastStateText, pastTotals, shortDaysText, toggleDay, totalsText } from '../shared/backloggd'
+import { allPickable, canAddPast, dayCheck, groupPastSessions, pastDurationText, pastHint, pastNote, pastStartNote, pastStateText, pastTotals, shortDaysText, toggleDay, totalsText, waitText } from '../shared/backloggd'
 import { checkPageInput, checkText, entryStateText, formatDay, formatMinutes, gameLine, orderEntries, pageLink, pickNotice, pruneDismissed, statusLine, statusNotSetText } from '../shared/backloggd'
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
@@ -102,6 +102,7 @@ export function BackloggdCard({ backloggd }: { backloggd: Backloggd }) {
   const { status, busy } = backloggd
   const [confirming, setConfirming] = useState(false)
   const entries = useMemo(() => status ? orderEntries(status.entries) : [], [status])
+  const wait = waitText(status)
   useEffect(() => { if (status?.state !== 'connected') setConfirming(false) }, [status?.state])
   return <div className="settings-card" id="settings-backloggd">
     <div className="card-heading"><div><h3>Backloggd</h3>{/* i18n-same */}
@@ -131,6 +132,7 @@ export function BackloggdCard({ backloggd }: { backloggd: Backloggd }) {
       <button type="button" className="primary-button" disabled={busy} onClick={() => void backloggd.show()}>{t('accounts.blOpen')}</button>
     </div>}
     {(status?.state === 'connected' || status?.state === 'needsYou') && <>
+      {wait && <p className="muted-text" role="status">{wait} {t('accounts.blWaitKept')}</p>}
       <label className="toggle-row"><span><b>{t('accounts.blAuto')}</b><small>{t('accounts.blAutoHelp')}</small></span>
         <input type="checkbox" checked={status.auto} disabled={busy} onChange={event => void backloggd.setAuto(event.target.checked)} /></label>
       <div className="account-actions">
@@ -257,6 +259,7 @@ const PastRow = memo(function PastRow({ session, checked, onToggle }: { session:
 
 function PastSessionsDialog({ gameId, title, onClose, onAdded }: { gameId: string; title: string; onClose(): void; onAdded(status: BackloggdStatus, days: number): void }) {
   const [sessions, setSessions] = useState<PastSession[] | null>(null)
+  const [plan, setPlan] = useState<{ batch: number; ends: number[] }>({ batch: 1, ends: [] })
   const [error, setError] = useState('')
   const [loadProblem, setLoadProblem] = useState('')
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set())
@@ -275,7 +278,7 @@ function PastSessionsDialog({ gameId, title, onClose, onAdded }: { gameId: strin
   useEffect(() => {
     let live = true
     void window.lobby.backloggd.pastSessions(gameId)
-      .then(result => { if (live) setSessions(result.sessions) })
+      .then(result => { if (live) { setSessions(result.sessions); setPlan({ batch: result.batch, ends: result.ends }) } })
       .catch(caught => { if (live) setLoadProblem(errorText(caught, t('accounts.blLoadFailed'))) })
     return () => { live = false }
   }, [gameId])
@@ -283,6 +286,7 @@ function PastSessionsDialog({ gameId, title, onClose, onAdded }: { gameId: strin
   const totals = useMemo(() => pastTotals(sessions ?? [], selected), [sessions, selected])
   const toggleOne = useCallback((id: number) => setSelected(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next }), [])
   const short = shortDaysText(totals)
+  const takes = pastDurationText(totals.days - totals.shortDays.length, plan.batch, plan.ends)
   const add = async () => {
     setSending(true); setError('')
     try {
@@ -325,6 +329,7 @@ function PastSessionsDialog({ gameId, title, onClose, onAdded }: { gameId: strin
         <div className="bl-past-sum">
           <b>{totalsText(totals)}</b>
           {short && <small className="inline-warning" role="status">{short}</small>}
+          {takes && <small className="muted-text">{takes}</small>}
           <small className="muted-text">{pastHint()}</small>
         </div>
         <div className="modal-actions">

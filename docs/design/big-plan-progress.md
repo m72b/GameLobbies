@@ -19,6 +19,8 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 | Colors for the in-app logo | Medium | 2.10.0 | Done |
 | HowLongToBeat times entered by hand | Medium | 2.11.0 | Done |
 | Fixes from the review before pushing | Small | 2.11.1 | Done |
+| Messages, dialogs and tray menu made in Rust, translated | Medium | 2.12.0 | Done |
+| Backloggd: fewer visits, limits, Playing on both sides | Medium | 2.13.0 | Done |
 | Console view and controller (Part 4) | Large | 3.0.0 | Not started, see Skipped |
 | Backloggd groundwork (Part 2b) | - | none | Not started, see Skipped |
 
@@ -69,7 +71,19 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 - **HowLongToBeat (2.11.0):** GameLobbies never contacts the site. For linked games the kept game's times count as a
   whole; the other game's times come back when you unlink.
 
+- **Messages made in Rust (2.12.0):** the plan wanted a name for each message. Instead the English text itself is looked
+  up, so almost no backend code changed, logs stay English and saved messages are translated when shown.
+- **Backloggd (2.13.0):** at most 6 visits an hour and 24 a day, 3 minutes apart, and a session goes 15 minutes after the
+  game closed. A refusal or a check stops all sending for hours. The goal is a light, honest client: nothing imitates a
+  person or gets past a check.
+- **Use Backloggd's status** isn't built: today's reading can't tell a finished status for certain. It waits for the form.
+- **Console view:** on hold, for version 3.
+
 ## Independent reviews
+- **Backloggd limits (2.13.0):** one serious problem found and fixed: after the clock was moved back, sending waited until
+  the clock caught up.
+- **Messages made in Rust (2.12.0):** checked by the coordinator, not by a separate reviewer. One missing launcher name in
+  a question and one language check that never ran were fixed.
 
 - **Wallpaper import (2.5.0):** three problems found and fixed: a slow import could be undone by a color
   clicked meanwhile, restoring a backup could leave an unused picture on disk, and some light-on-dark
@@ -127,7 +141,9 @@ To release a version, use its last commit:
 | 2.9.0 | `a94a09e` |
 | 2.10.0 | `5b84023` |
 | 2.11.0 | `70d695e` |
-| 2.11.1 | the commit named "chore(release): 2.11.1" |
+| 2.11.1 | `cbf1934` |
+| 2.12.0 | `18c1d14` |
+| 2.13.0 | the commit named "chore(release): 2.13.0" |
 
 `ea03ac2` changed only `package.json`, because my script stopped halfway. You asked for no rewritten history, so the
 rest of the bump is in the commit after it.

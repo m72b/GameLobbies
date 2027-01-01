@@ -335,6 +335,17 @@ pub fn played(conn: &Connection, game_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Backloggd set a new game to Playing: it shows Playing here too, if it has no status or is in the
+/// backlog, unless automatic Playing is turned off. No other status is ever changed.
+pub fn playing_on_backloggd(conn: &Connection, game_id: &str) -> Result<bool> {
+    let open = matches!(status_of(conn, game_id)?.as_deref(), None | Some("backlog"));
+    if !open || !db::get_settings(conn)?.backlog_auto_playing {
+        return Ok(false);
+    }
+    put_status(conn, game_id, "playing")?;
+    Ok(true)
+}
+
 pub fn forget_game(conn: &Connection, game_id: &str) -> Result<()> {
     conn.execute("DELETE FROM game_status WHERE gameId=?", [game_id])?;
     conn.execute("DELETE FROM game_completions WHERE gameId=?", [game_id])?;

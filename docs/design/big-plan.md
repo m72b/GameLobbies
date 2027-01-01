@@ -7,10 +7,8 @@ Only what is still to do. Finished parts are removed from here; what was built, 
 
 | Order | Feature | Size | Why | Version |
 | --- | --- | --- | --- | --- |
-| Later | Filling in Backloggd (Part 2b) | Medium | Changes what is sent to an outside site | Next middle number |
-| Later | Backloggd import (Part 2b, step 10) | Small | One import window, no new data | Next last number |
-| Now | Messages made in Rust, translated (rest of Part 3) | Medium | Every message, dialog and the tray menu | 2.12.0 |
-| Now | Backloggd: send less, and match statuses (Part 2b) | Medium | Changes how the outside site is contacted | 2.13.0 |
+| 1 | Filling in Backloggd (Part 2b) | Medium | Changes what is sent to an outside site. Waits for your check of the real form | Next middle number |
+| 2 | Backloggd import (Part 2b, step 10) | Small | One import window, no new data. Waits for a real export file | Next last number |
 | On hold | Console view and controller (Part 4) | Large | A second full interface. Its own focus later, as version 3 | 3.0.0 |
 
 The parts keep their old numbers, so older notes still match.
@@ -128,8 +126,6 @@ The finish panel uses the same list for its last question. That panel opens only
 
 ### Keeping both sides matched
 
-- New games are already set to **Playing** on Backloggd after the first session. GameLobbies then shows
-  **Playing** too, if the game has no status or is in the Backlog.
 - When GameLobbies reads another status while logging, such as Completed, the game page offers **Use
   Backloggd's status**. It never changes yours by itself.
 - Setting Backlog or Playing by hand changes only GameLobbies. **Add full information** can send it.
@@ -148,7 +144,7 @@ Steps 1 to 3 are built.
    in `SEL`, every answer checked, nothing saved before **Save**. Today the script reads only the hours
    and minutes of a day. It would now also read the fields above, and
    only for a game whose window or finish panel you opened, or whose review you refreshed.
-7. **Send it safely.** Only ticked fields are sent, all in one save. Each send is its own entry in the
+7. **Send it safely.** The limits on visits from 2.13.0 apply to everything here too. Only ticked fields are sent, all in one save. Each send is its own entry in the
    activity list, with the same pauses, **Retry** and **Needs you** states. Waiting days of that
    game are sent first. After saving, the editor is read again; a field that didn't take is named instead of reported as done. Sending the same values again
    sets the same values, so nothing is added twice.
@@ -186,11 +182,6 @@ Steps 1 to 3 are built.
 
 All screens are translated into Arabic, Spanish and French. All three stay marked **Beta**.
 
-- [ ] **Messages made in Rust** (step 3, about 700 texts). Rust sends a message name, its values and the English text.
-  Screens show the translation, or the English text if there is none. Start with the common ones: starting games,
-  scans, accounts and backups. Messages saved in the library, such as the last scan result, are saved by name. Errors
-  can be translated in `lobby-api.ts`, as they all pass through it. Logs and diagnostics stay in English.
-- [ ] **Windows dialogs, the tray menu and share text** are made in Rust too, so Rust reads the same language files.
 - [ ] **Review by fluent speakers** (step 7). You read Arabic and found it good enough for Beta. Spanish and French
   still need a reader.
 - Possible later: achievement texts in other languages from Steam, and a translated installer, user guide, changelog

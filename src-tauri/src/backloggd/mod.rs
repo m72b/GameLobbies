@@ -5,8 +5,11 @@
 // stored as the attempt in flight; an attempt with an unknown outcome is settled by reading the day
 // back (new total: done, old total: send again, anything else: ask the user). Nothing is written
 // before Save. Whole minutes only, never taken back, never for hidden or excluded games.
-// One job at a time, spaced out, with growing pauses after failures. A page that is not Backloggd's
-// stops everything (`needsYou`); nothing is ever solved or clicked on it. The password is typed by
+// One job (one visit: the home page, the game's page and at most one Save) at a time, within the
+// limits of `plan::next_visit`, counted in the database so a restart doesn't reset them, with
+// growing pauses after failures. A 429 or 403 from the site, a check or an unexpected page stops
+// all work for hours (`plan::pause_ms`); a check also shows `needsYou`, and nothing is ever solved
+// or clicked on it. The window is closed after every visit; no page is loaded without work to send. The password is typed by
 // the user into Backloggd's page only; login fields, page text, cookies and the user name are
 // never read or logged. Automation is not disguised. Every selector the page script relies on is
 // in `SEL` (page.js).
@@ -58,8 +61,8 @@ struct Inner {
     phase: Phase,
     message: Option<String>,
     busy: bool,
-    failures: u32,
-    last_job_end: i64,
+    waiting: Option<(i64, plan::Wait)>,
+    refusal: Option<plan::Stop>,
     loads: u64,
     window_seq: u64,
     blank_ok: bool,
@@ -83,8 +86,8 @@ impl Default for BackloggdState {
                 phase: Phase::Disconnected,
                 message: None,
                 busy: false,
-                failures: 0,
-                last_job_end: 0,
+                waiting: None,
+                refusal: None,
                 loads: 0,
                 window_seq: 0,
                 blank_ok: true,
@@ -150,7 +153,27 @@ pub struct BackloggdStatus {
     pub busy: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wait_until: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wait_reason: Option<&'static str>,
     pub entries: Vec<BackloggdEntry>,
+}
+
+/// What the card says about work that waits: a stop of all work, or a limit while days are due.
+fn wait_of(
+    pause: store::Pause,
+    waiting: Option<(i64, plan::Wait)>,
+    now: i64,
+) -> Option<(i64, &'static str)> {
+    if let Some(reason) = pause.reason.filter(|_| pause.until > now) {
+        return Some((pause.until, reason.as_str()));
+    }
+    match waiting {
+        Some((until, plan::Wait::Hour)) if until > now => Some((until, "hour")),
+        Some((until, plan::Wait::Day)) if until > now => Some((until, "day")),
+        _ => None,
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -202,18 +225,22 @@ fn phase_name(phase: Phase) -> &'static str {
 
 fn status_of(app: &AppHandle) -> anyhow::Result<BackloggdStatus> {
     let state = app.state::<BackloggdState>();
-    let (phase, message, busy, batch) = {
+    let (phase, message, busy, batch, waiting) = {
         let inner = lock(&state.inner);
         (
             inner.phase,
             inner.message.clone(),
             inner.busy,
             inner.batch.clone(),
+            inner.waiting,
         )
     };
     let app_state = app.state::<AppState>();
     let conn = app_state.db.lock();
     let account = store::account(&conn)?;
+    let now = now_ms();
+    let wait = wait_of(store::pause(&conn, now)?, waiting, now)
+        .filter(|_| !busy && account.connected_at.is_some());
     let entries = match account.username.as_deref() {
         Some(user) => store::recent(&conn, user, MAX_ENTRIES)?
             .into_iter()
@@ -232,6 +259,8 @@ fn status_of(app: &AppHandle) -> anyhow::Result<BackloggdStatus> {
         auto: account.auto,
         busy,
         message,
+        wait_until: wait.map(|(until, _)| until),
+        wait_reason: wait.map(|(_, reason)| reason),
         entries,
     })
 }
@@ -302,7 +331,7 @@ async fn tick(app: &AppHandle) {
     let state = app.state::<BackloggdState>();
     let running = running_games(app);
     let now = now_ms();
-    let (changed, next, auto) = {
+    let (changed, next, auto, allowed) = {
         let app_state = app.state::<AppState>();
         let conn = app_state.db.lock();
         let changed = match store::refresh(&conn, localtime::local_day, now) {
@@ -321,22 +350,32 @@ async fn tick(app: &AppHandle) {
         } else {
             None
         };
-        (changed, next, auto)
+        let allowed = match store::next_visit(&conn, now) {
+            Ok(allowed) => allowed,
+            Err(e) => {
+                log::error!("Backloggd: could not read the limits: {e:#}");
+                (now + plan::MAX_GAP_MS, plan::Wait::Gap)
+            }
+        };
+        (changed, next, auto, allowed)
     };
-    if changed {
+    let waiting = next.as_ref().map(|_| allowed).filter(|(at, _)| *at > now);
+    let wait_changed = {
+        let mut inner = lock(&state.inner);
+        let changed = inner.waiting != waiting;
+        inner.waiting = waiting;
+        changed
+    };
+    if changed || wait_changed {
         notify(app);
     }
     let Some(row) = next else {
         return;
     };
-    let gap = {
-        let inner = lock(&state.inner);
-        plan::job_gap_ms(inner.failures) - (now - inner.last_job_end)
-    };
-    if gap > 0 {
+    if let Some((at, why)) = waiting {
         log::debug!(
-            "Backloggd: next day in {} s (automatic: {auto}).",
-            gap / 1000
+            "Backloggd: next visit in {} s ({why:?}; automatic: {auto}).",
+            (at - now) / 1000
         );
         return;
     }
@@ -365,10 +404,29 @@ async fn run_one(app: &AppHandle, row: store::EntryRow) {
             return;
         }
     };
+    let allowed = {
+        let app_state = app.state::<AppState>();
+        let conn = app_state.db.lock();
+        match store::next_visit(&conn, now) {
+            Ok((at, _)) if at <= now => store::record_visit(&conn, now).map(|_| true),
+            Ok(_) => Ok(false),
+            Err(e) => Err(e),
+        }
+    };
+    match allowed {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(e) => {
+            log::error!("Backloggd: could not count the visit: {e:#}");
+            return;
+        }
+    }
     let generation = state.generation();
     {
         let mut inner = lock(&state.inner);
         inner.busy = true;
+        inner.waiting = None;
+        inner.refusal = None;
         inner.batch = plans.iter().map(|p| p.entry_id).collect();
     }
     notify(app);
@@ -422,16 +480,14 @@ async fn run_one(app: &AppHandle, row: store::EntryRow) {
             }
         }
     };
-    apply(app, &plans, results);
+    let refusal = lock(&state.inner).refusal.take();
+    apply(app, &plans, results, refusal);
     {
         let mut inner = lock(&state.inner);
         inner.busy = false;
         inner.batch.clear();
-        inner.last_job_end = now_ms();
     }
-    if !matches!(state.phase(), Phase::NeedsYou(_)) {
-        driver::close(app);
-    }
+    driver::close(app);
     notify(app);
     wake(app);
 }
@@ -440,15 +496,59 @@ fn job_timeout(days: usize) -> Duration {
     JOB_TIMEOUT + Duration::from_secs(30 * days.saturating_sub(1) as u64)
 }
 
-fn apply(app: &AppHandle, plans: &[store::JobPlan], results: Vec<(String, job::Outcome)>) {
-    let state = app.state::<BackloggdState>();
-    let failed = results.is_empty()
-        || results.iter().any(|(_, o)| {
+/// What a finished visit means for all Backloggd work: stop for a while, how many failures in a
+/// row there were, and whether the sign-in is needed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct VisitResult {
+    pub stop: Option<plan::Stop>,
+    pub failed: bool,
+    pub saved: bool,
+    pub need: Option<NeedReason>,
+}
+
+pub(crate) fn visit_result(
+    results: &[(String, job::Outcome)],
+    refusal: Option<plan::Stop>,
+) -> VisitResult {
+    let need = results.iter().find_map(|(_, o)| match o {
+        job::Outcome::Needs(reason) => Some(*reason),
+        _ => None,
+    });
+    let stopped = results.iter().find_map(|(_, o)| match o {
+        job::Outcome::Stopped(stop) => Some(*stop),
+        _ => None,
+    });
+    let stop = refusal
+        .or(stopped)
+        .or((need == Some(NeedReason::Page)).then_some(plan::Stop::Check));
+    VisitResult {
+        stop,
+        failed: stop.is_some()
+            || results.is_empty()
+            || results.iter().any(|(_, o)| {
+                matches!(
+                    o,
+                    job::Outcome::Failed { .. } | job::Outcome::Unknown { .. }
+                )
+            }),
+        saved: results.iter().any(|(_, o)| {
             matches!(
                 o,
-                job::Outcome::Failed { .. } | job::Outcome::Unknown { .. }
+                job::Outcome::Saved { .. } | job::Outcome::AlreadyLogged { .. }
             )
-        });
+        }),
+        need,
+    }
+}
+
+fn apply(
+    app: &AppHandle,
+    plans: &[store::JobPlan],
+    results: Vec<(String, job::Outcome)>,
+    refusal: Option<plan::Stop>,
+) {
+    let state = app.state::<BackloggdState>();
+    let verdict = visit_result(&results, refusal);
     for (day, outcome) in &results {
         match outcome {
             job::Outcome::Failed { step, .. } => {
@@ -466,27 +566,81 @@ fn apply(app: &AppHandle, plans: &[store::JobPlan], results: Vec<(String, job::O
             _ => {}
         }
     }
-    let result = store::apply_batch(
-        &app.state::<AppState>().db.lock(),
-        plans,
-        &results,
-        now_ms(),
-    );
-    if let Err(e) = result {
-        log::error!("Backloggd: could not store the outcome: {e:#}");
+    let now = now_ms();
+    let playing: Vec<i64> = plans
+        .iter()
+        .filter(|p| {
+            results.iter().any(|(d, o)| {
+                *d == p.day
+                    && matches!(
+                        o,
+                        job::Outcome::Saved {
+                            playing_set: true,
+                            ..
+                        }
+                    )
+            })
+        })
+        .map(|p| p.entry_id)
+        .collect();
+    let changed_games = {
+        let app_state = app.state::<AppState>();
+        let conn = app_state.db.lock();
+        let before: HashSet<String> = playing
+            .iter()
+            .filter_map(|id| store::entry_games(&conn, *id).ok())
+            .flatten()
+            .filter(|g| {
+                crate::backlog::status_of(&conn, g).is_ok_and(|s| s.as_deref() != Some("playing"))
+            })
+            .collect();
+        if let Err(e) = store::apply_batch(&conn, plans, &results, now) {
+            log::error!("Backloggd: could not store the outcome: {e:#}");
+        }
+        if let Err(e) = record_verdict(&conn, &verdict, now) {
+            log::error!("Backloggd: could not store the pause: {e:#}");
+        }
+        before
+            .into_iter()
+            .filter(|g| {
+                crate::backlog::status_of(&conn, g).is_ok_and(|s| s.as_deref() == Some("playing"))
+            })
+            .collect::<Vec<_>>()
+    };
+    for game in changed_games {
+        log::info!("Backloggd: the game now shows Playing here too.");
+        let _ = app.emit("backlog:changed", serde_json::json!({ "gameId": game }));
     }
-    let need = results.iter().find_map(|(_, o)| match o {
-        job::Outcome::Needs(reason) => Some(*reason),
-        _ => None,
-    });
-    if let Some(reason) = need {
+    if let Some(reason) = verdict.need {
         log::info!("Backloggd: the user is needed ({reason:?}).");
         state.set_phase(Phase::NeedsYou(reason), None);
-        spawn_watch(app, reason == NeedReason::SignedOut);
-        return;
     }
-    let mut inner = lock(&state.inner);
-    inner.failures = if failed { inner.failures + 1 } else { 0 };
+}
+
+fn record_verdict(
+    conn: &rusqlite::Connection,
+    verdict: &VisitResult,
+    now: i64,
+) -> anyhow::Result<()> {
+    if let Some(stop) = verdict.stop {
+        let until = store::stop(conn, stop, now)?;
+        log::info!(
+            "Backloggd: all work stops for {} min ({}).",
+            (until - now) / 60_000,
+            stop.as_str()
+        );
+    } else if verdict.saved {
+        store::clear_strikes(conn)?;
+    }
+    let failures = store::failures(conn)?;
+    store::set_failures(
+        conn,
+        if verdict.failed {
+            failures.saturating_add(1)
+        } else {
+            0
+        },
+    )
 }
 
 fn window_closed(app: &AppHandle, seq: u64) {
@@ -947,6 +1101,21 @@ pub struct PastSession {
 #[serde(rename_all = "camelCase")]
 pub struct PastSessions {
     pub sessions: Vec<PastSession>,
+    pub batch: usize,
+    pub ends: Vec<i64>,
+}
+
+/// When `n + 1` more visits would be done, for each n, after the work that already waits.
+fn visit_ends(conn: &rusqlite::Connection, now: i64) -> anyhow::Result<Vec<i64>> {
+    let auto = store::account(conn)?.auto;
+    Ok(plan::visit_ends(
+        &store::visits(conn, now)?,
+        now,
+        store::failures(conn)?,
+        store::pause(conn, now)?.until,
+        store::queued_visits(conn, now, auto)?,
+        store::MAX_PAST.div_ceil(store::MAX_BATCH),
+    ))
 }
 
 fn choose_refusal(
@@ -1000,7 +1169,11 @@ pub async fn backloggd_past_sessions(app: AppHandle, game_id: String) -> CmdResu
             state: s.state.as_str(),
         })
         .collect();
-    Ok(PastSessions { sessions })
+    Ok(PastSessions {
+        sessions,
+        batch: store::MAX_BATCH,
+        ends: visit_ends(&conn, now).map_err(err)?,
+    })
 }
 
 #[tauri::command]

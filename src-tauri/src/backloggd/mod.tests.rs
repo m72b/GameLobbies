@@ -1,5 +1,6 @@
 use super::job::{self, DriveError, Host, JobInput, Outcome};
 use super::plan::*;
+use super::plan::{verdict, visit_ends, Verdict};
 use super::script::{self, Op, Point};
 use super::store;
 use super::*;
@@ -103,8 +104,9 @@ fn owed_minutes_carry_remainders_exactly() {
 
 #[test]
 fn pauses_and_states_are_bounded() {
-    assert_eq!(job_gap_ms(0), 30_000);
-    assert_eq!(job_gap_ms(50), 30 * 60_000);
+    assert_eq!(job_gap_ms(0), 3 * 60_000);
+    assert_eq!(job_gap_ms(1), 6 * 60_000);
+    assert_eq!(job_gap_ms(50), 6 * H);
     assert_eq!(entry_backoff_ms(1), 5 * 60_000);
     assert!(entry_backoff_ms(100) <= 24 * H);
     assert!(settled(false, Some(JULY_1 - SETTLE_MS), JULY_1));
@@ -667,6 +669,8 @@ struct Site {
     calls: u32,
     lag: bool,
     stale: Option<CalSnap>,
+    refuse: Option<(u32, Stop)>,
+    navigations: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -1003,6 +1007,7 @@ impl Host for Sim<'_> {
     async fn navigate(&self, url: String) -> Result<(), DriveError> {
         let mut s = self.site();
         s.tick()?;
+        s.navigations += 1;
         let mut path = Url::parse(&url).unwrap().path().to_string();
         if let Some(to) = s.moved.get(&slug_of_path(&path)) {
             path = to.clone();
@@ -1018,6 +1023,12 @@ impl Host for Sim<'_> {
     }
     fn on_allowed_host(&self) -> bool {
         self.site().on_host
+    }
+    fn refused(&self) -> Option<Stop> {
+        let s = self.site();
+        s.refuse
+            .filter(|(after, _)| s.calls > *after)
+            .map(|(_, stop)| stop)
     }
     async fn sleep(&self, _ms: u64) {
         tokio::task::yield_now().await;
@@ -1120,6 +1131,7 @@ async fn a_first_play_from_backlog_is_logged_as_playing_and_started() {
             target: 45,
             first: true,
             status_not_set: false,
+            playing_set: true,
             page: page_url("hades")
         }
     );
@@ -2548,6 +2560,7 @@ fn outcome_name(o: &Outcome) -> &'static str {
         Outcome::Failed { .. } => "failed",
         Outcome::Unknown { .. } => "unknown",
         Outcome::Redirect { .. } => "redirect",
+        Outcome::Stopped(_) => "stopped",
         Outcome::Cancelled => "cancelled",
     }
 }
@@ -2975,7 +2988,7 @@ impl World {
     }
 
     async fn job(&mut self, mut rng: Option<&mut Rng>) -> bool {
-        self.now += 120_000;
+        self.now += SETTLE_MS + 30_000;
         if rng.is_some() {
             self.answer_checks(rng.as_deref_mut());
         }
@@ -3997,6 +4010,7 @@ fn a_batch_stores_every_day_it_can() {
         target: 10,
         first: false,
         status_not_set: false,
+        playing_set: false,
         page: page_url("hades"),
     };
     let results = vec![
@@ -4092,4 +4106,544 @@ fn the_same_add_right_after_the_first_is_harmless() {
     let listed: HashMap<i64, store::PastSession> =
         past(&conn, now).into_iter().map(|s| (s.id, s)).collect();
     assert!(add_result(0, &[id], &listed).is_err());
+}
+
+const M: i64 = 60_000;
+
+#[test]
+fn visits_are_spaced_and_limited_per_hour_and_day() {
+    let now = JULY_1 + 10 * D;
+    assert_eq!(next_visit(&[], now, 0, 0), (now, Wait::Gap));
+    assert_eq!(next_visit(&[now - M], now, 0, 0), (now + 2 * M, Wait::Gap));
+    assert_eq!(next_visit(&[now - M], now, 2, 0), (now + 11 * M, Wait::Gap));
+    let hour: Vec<i64> = (0..6).map(|i| now - 50 * M + i * 10 * M).collect();
+    assert_eq!(next_visit(&hour, now, 0, 0), (now + 10 * M, Wait::Hour));
+    let day: Vec<i64> = (0..24).map(|i| now - 30 * M - i * H).collect();
+    assert_eq!(next_visit(&day, now, 0, 0), (now + 30 * M, Wait::Day));
+    assert_eq!(next_visit(&[], now, 0, now + H), (now + H, Wait::Pause));
+    assert_eq!(next_visit(&[], now, 0, now - 1), (now, Wait::Gap));
+
+    let evening = JULY_1 + 20 * H;
+    let across: Vec<i64> = (0..24).map(|i| evening + i * 30 * M).collect();
+    let morning = JULY_1 + D + 8 * H;
+    assert_eq!(day_at_offset(morning, 0), "2026-07-02");
+    assert_eq!(
+        next_visit(&across, morning, 0, 0),
+        (evening + D, Wait::Day),
+        "a new calendar day does not reset the limit"
+    );
+
+    let future: Vec<i64> = (0..6).map(|i| now + 5 * H + i * M).collect();
+    assert_eq!(
+        next_visit(&future, now, 0, 0),
+        (now + H, Wait::Hour),
+        "visits after a clock moved back count as now"
+    );
+}
+
+#[test]
+fn pauses_after_a_stop_are_long_grow_and_honor_retry_after() {
+    let limited = |ms| Stop::RateLimited { retry_after_ms: ms };
+    assert_eq!(pause_ms(Stop::Check, 1), 6 * H);
+    assert_eq!(pause_ms(Stop::Check, 2), 12 * H);
+    assert_eq!(pause_ms(Stop::Refused, 1), 6 * H);
+    assert_eq!(pause_ms(Stop::Page, 50), 7 * D);
+    assert_eq!(pause_ms(limited(None), 1), 2 * H);
+    assert_eq!(pause_ms(limited(None), 3), 8 * H);
+    assert_eq!(pause_ms(limited(Some(M)), 1), 2 * H);
+    assert_eq!(pause_ms(limited(Some(5 * H)), 1), 5 * H);
+    assert_eq!(pause_ms(limited(Some(i64::MAX)), 1), 7 * D);
+    for stop in [limited(None), Stop::Refused, Stop::Check, Stop::Page] {
+        assert_eq!(
+            Stop::parse(stop.as_str()).map(|s| s.as_str()),
+            Some(stop.as_str())
+        );
+    }
+}
+
+#[test]
+fn only_a_429_or_403_from_backloggd_itself_is_a_refusal() {
+    let response = |kind: &str, url: &str, status: u16, headers: Value| {
+        json!({ "type": kind, "response": { "url": url, "status": status, "headers": headers } })
+            .to_string()
+    };
+    assert_eq!(
+        refusal(&response(
+            "Document",
+            "https://backloggd.com/",
+            429,
+            json!({ "Retry-After": "120" })
+        )),
+        Some(Stop::RateLimited {
+            retry_after_ms: Some(120_000)
+        })
+    );
+    assert_eq!(
+        refusal(&response(
+            "XHR",
+            "https://www.backloggd.com/log/",
+            429,
+            json!({ "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" })
+        )),
+        Some(Stop::RateLimited {
+            retry_after_ms: None
+        })
+    );
+    assert_eq!(
+        refusal(&response(
+            "Fetch",
+            "https://backloggd.com/games/hades/",
+            403,
+            json!({})
+        )),
+        Some(Stop::Refused)
+    );
+    for (kind, url, status) in [
+        ("Image", "https://backloggd.com/a.png", 429),
+        ("Document", "https://cdn.example.com/", 403),
+        ("Document", "https://backloggd.com.example.com/", 429),
+        ("Document", "https://backloggd.com/", 500),
+        ("Document", "https://backloggd.com/", 404),
+    ] {
+        assert_eq!(
+            refusal(&response(kind, url, status, json!({}))),
+            None,
+            "{kind} {url} {status}"
+        );
+    }
+    assert_eq!(refusal("not json"), None);
+}
+
+#[test]
+fn limits_and_pauses_are_kept_in_the_library_and_survive_a_clock_moved_back() {
+    let database = db();
+    let conn = database.lock();
+    let now = JULY_1 + 10 * D;
+    for i in 0..6 {
+        store::record_visit(&conn, now - 50 * M + i * 10 * M).unwrap();
+    }
+    assert_eq!(
+        store::next_visit(&conn, now).unwrap(),
+        (now + 10 * M, Wait::Hour)
+    );
+    let back = now - D;
+    assert_eq!(
+        store::next_visit(&conn, back).unwrap(),
+        (back + H, Wait::Hour)
+    );
+    store::record_visit(&conn, back).unwrap();
+    assert!(store::visits(&conn, now).unwrap().is_empty());
+    let count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM backloggd_visits WHERE at>?",
+            [back],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 0, "visits after a clock moved back are moved to now");
+
+    let until = store::stop(&conn, Stop::Check, now).unwrap();
+    assert_eq!(until, now + 6 * H);
+    assert_eq!(
+        store::pause(&conn, now).unwrap(),
+        store::Pause {
+            until,
+            reason: Some(Stop::Check)
+        }
+    );
+    assert_eq!(store::next_visit(&conn, now).unwrap(), (until, Wait::Pause));
+    assert_eq!(
+        store::stop(&conn, Stop::Page, now + 7 * H).unwrap(),
+        now + 19 * H
+    );
+    store::clear_strikes(&conn).unwrap();
+    assert_eq!(
+        store::stop(&conn, Stop::Refused, now + 20 * H).unwrap(),
+        now + 26 * H
+    );
+    assert_eq!(store::pause(&conn, now + 27 * H).unwrap().reason, None);
+    let early = now - 30 * D;
+    assert!(store::pause(&conn, early).unwrap().until <= early + MAX_PAUSE_MS);
+    store::set_failures(&conn, 3).unwrap();
+    assert_eq!(store::failures(&conn).unwrap(), 3);
+}
+
+#[test]
+fn a_clock_moved_back_by_a_year_never_blocks_sending_for_good() {
+    let database = db();
+    let conn = database.lock();
+    let ahead = JULY_1 + 365 * D;
+    for i in 0..6 {
+        store::record_visit(&conn, ahead + i * M).unwrap();
+    }
+    store::stop(&conn, Stop::Refused, ahead).unwrap();
+    assert_eq!(
+        store::next_visit(&conn, JULY_1).unwrap(),
+        (JULY_1 + MAX_PAUSE_MS, Wait::Pause)
+    );
+    let later = JULY_1 + MAX_PAUSE_MS;
+    assert_eq!(store::next_visit(&conn, later).unwrap().0, later);
+
+    let database = db();
+    let conn = database.lock();
+    for i in 0..6 {
+        store::record_visit(&conn, ahead + i * M).unwrap();
+    }
+    let (at, why) = store::next_visit(&conn, JULY_1).unwrap();
+    assert_eq!((at, why), (JULY_1 + H, Wait::Hour));
+    assert_eq!(
+        store::next_visit(&conn, JULY_1 + 30 * M).unwrap().0,
+        JULY_1 + H
+    );
+    assert_eq!(store::next_visit(&conn, at).unwrap().0, at);
+}
+
+fn on_day(o: Outcome) -> Vec<(String, Outcome)> {
+    vec![("2026-07-01".to_string(), o)]
+}
+
+fn saved_outcome() -> Outcome {
+    Outcome::Saved {
+        before: 0,
+        target: 10,
+        first: false,
+        status_not_set: false,
+        playing_set: false,
+        page: page_url("hades"),
+    }
+}
+
+#[test]
+fn what_stops_all_work_and_what_only_fails_a_day() {
+    let r = visit_result(&on_day(saved_outcome()), None);
+    assert_eq!(
+        (r.stop, r.failed, r.saved, r.need),
+        (None, false, true, None)
+    );
+    let r = visit_result(&on_day(saved_outcome()), Some(Stop::Refused));
+    assert_eq!((r.stop, r.failed), (Some(Stop::Refused), true));
+    assert_eq!(
+        visit_result(&on_day(Outcome::Needs(NeedReason::Page)), None).stop,
+        Some(Stop::Check)
+    );
+    assert_eq!(
+        visit_result(&on_day(Outcome::Stopped(Stop::Page)), None).stop,
+        Some(Stop::Page)
+    );
+    for reason in [NeedReason::SignedOut, NeedReason::OtherAccount] {
+        let r = visit_result(&on_day(Outcome::Needs(reason)), None);
+        assert_eq!((r.stop, r.need, r.failed), (None, Some(reason), false));
+    }
+    let failed = Outcome::Failed {
+        message: "x",
+        step: "day",
+        page: None,
+    };
+    let r = visit_result(&on_day(failed), None);
+    assert_eq!((r.stop, r.failed), (None, true));
+}
+
+#[test]
+fn stops_in_a_row_wait_longer_and_a_save_starts_over() {
+    let database = db();
+    let conn = database.lock();
+    let now = JULY_1;
+    let check = visit_result(&on_day(Outcome::Needs(NeedReason::Page)), None);
+    record_verdict(&conn, &check, now).unwrap();
+    let first = store::pause(&conn, now).unwrap().until;
+    record_verdict(&conn, &check, first).unwrap();
+    let second = store::pause(&conn, first).unwrap().until;
+    assert_eq!((first - now, second - first), (6 * H, 12 * H));
+    assert_eq!(store::failures(&conn).unwrap(), 2);
+    store::record_visit(&conn, second).unwrap();
+    assert_eq!(
+        store::next_visit(&conn, second).unwrap(),
+        (second + job_gap_ms(2), Wait::Gap)
+    );
+    record_verdict(&conn, &visit_result(&on_day(saved_outcome()), None), second).unwrap();
+    assert_eq!(store::failures(&conn).unwrap(), 0);
+    record_verdict(&conn, &check, second).unwrap();
+    assert_eq!(store::pause(&conn, second).unwrap().until - second, 6 * H);
+}
+
+#[test]
+fn the_card_says_until_when_work_waits() {
+    let now = JULY_1;
+    let none = store::Pause::default();
+    let check = store::Pause {
+        until: now + H,
+        reason: Some(Stop::Check),
+    };
+    assert_eq!(wait_of(check, None, now), Some((now + H, "check")));
+    assert_eq!(
+        wait_of(none, Some((now + H, Wait::Hour)), now),
+        Some((now + H, "hour"))
+    );
+    assert_eq!(
+        wait_of(none, Some((now + D, Wait::Day)), now),
+        Some((now + D, "day"))
+    );
+    assert_eq!(wait_of(none, Some((now + M, Wait::Gap)), now), None);
+    let over = store::Pause {
+        until: now - 1,
+        reason: Some(Stop::Page),
+    };
+    assert_eq!(wait_of(over, None, now), None);
+}
+
+#[tokio::test]
+async fn a_refusal_stops_the_visit_and_is_never_reported_as_sent() {
+    let limited = Stop::RateLimited {
+        retry_after_ms: None,
+    };
+    let mut s = site();
+    s.refuse = Some((0, limited));
+    let (outcome, s, persisted) = run(s, &input(10)).await;
+    assert_eq!(outcome, Outcome::Stopped(limited));
+    assert!(s.clicks.is_empty() && persisted.is_none() && s.profile.is_empty());
+    assert_eq!(s.navigations, 1, "no other page is loaded");
+
+    let (_, clean, _) = run(site(), &input(10)).await;
+    assert!(clean.calls > 20);
+    for after in 0..clean.calls {
+        let mut s = site();
+        s.refuse = Some((after, Stop::Refused));
+        let (outcome, s, _) = run(s, &input(10)).await;
+        assert!(
+            !matches!(outcome, Outcome::Saved { .. }),
+            "{after}: {outcome:?}"
+        );
+        if s.saved_clicked {
+            assert!(
+                matches!(outcome, Outcome::Unknown { .. }),
+                "{after}: {outcome:?}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    outcome,
+                    Outcome::Stopped(Stop::Refused) | Outcome::Unknown { .. }
+                ),
+                "{after}: {outcome:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn several_sessions_and_days_of_one_game_go_in_one_visit_and_one_save() {
+    let now = JULY_1 + 20 * D;
+    let database = library(
+        "hades",
+        &[
+            (JULY_1 + H, 600),
+            (JULY_1 + 3 * H, 900),
+            (JULY_1 + 5 * H, 300),
+            (JULY_1 + D + H, 1200),
+            (JULY_1 + 2 * D + H, 600),
+        ],
+        JULY_1,
+    );
+    assert_eq!(store::entries(&database.lock(), "player").unwrap().len(), 3);
+    assert_eq!(
+        store::queued_visits(&database.lock(), now, true).unwrap(),
+        1
+    );
+    let mut profile = Profile::new();
+    let results = send_batch(&database, &mut profile, now, true, |_| {}).await;
+    let s = last_site();
+    assert_eq!(results.len(), 3, "{results:?}");
+    assert_eq!(s.navigations, 2, "the home page and the game's page");
+    assert_eq!(s.clicks.iter().filter(|c| *c == "save").count(), 1);
+    assert_eq!(minutes(&profile, "player", "hades", "2026-07-01"), 30);
+    assert_eq!(profile.values().sum::<i64>(), 60);
+    assert_eq!(
+        store::queued_visits(&database.lock(), now, true).unwrap(),
+        0
+    );
+}
+
+#[test]
+fn a_game_closed_a_moment_ago_waits_so_its_next_session_goes_with_it() {
+    let end = JULY_1 + H + 600_000;
+    let database = library("hades", &[(JULY_1 + H, 600)], JULY_1);
+    let conn = database.lock();
+    let none = HashSet::new();
+    assert!(store::next_job(&conn, end + 10 * M, &none, true)
+        .unwrap()
+        .is_none());
+    add_session(&conn, "a", end + 10 * M, 300);
+    refresh(&conn, end + 16 * M);
+    assert!(store::next_job(&conn, end + 16 * M, &none, true)
+        .unwrap()
+        .is_none());
+    let row = store::next_job(&conn, end + 31 * M, &none, true)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.pending, 15);
+    assert_eq!(store::entries(&conn, "player").unwrap().len(), 1);
+}
+
+#[test]
+fn adding_many_past_days_tells_roughly_how_long_it_takes() {
+    let now = JULY_1;
+    let ends = visit_ends(&[], now, 0, 0, 0, 10);
+    assert_eq!(ends[0], now + VISIT_MS);
+    assert_eq!(ends[1], now + 3 * M + VISIT_MS);
+    assert!(ends[5] < now + H && ends[6] >= now + H, "{ends:?}");
+    assert_eq!(visit_ends(&[], now, 0, 0, 3, 1), vec![ends[3]]);
+    assert_eq!(
+        visit_ends(&[], now, 0, now + 6 * H, 0, 1),
+        vec![now + 6 * H + VISIT_MS]
+    );
+    let many = visit_ends(&[], now, 0, 0, 0, 50);
+    assert!(many[49] > now + 2 * D);
+    assert!(many.windows(2).all(|w| w[0] < w[1]));
+}
+
+#[tokio::test]
+async fn waiting_work_survives_a_restart_and_goes_once_the_pause_is_over() {
+    let now = JULY_1 + 2 * D;
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let check = visit_result(&on_day(Outcome::Needs(NeedReason::Page)), None);
+    record_verdict(&database.lock(), &check, now).unwrap();
+    {
+        let conn = database.lock();
+        let row = store::next_job(&conn, now + H, &HashSet::new(), true)
+            .unwrap()
+            .unwrap();
+        assert_eq!((row.state, row.pending), (EntryState::Waiting, 30));
+        assert_eq!(
+            store::next_visit(&conn, now + H).unwrap(),
+            (now + 6 * H, Wait::Pause)
+        );
+        assert_eq!(
+            store::next_visit(&conn, now + 6 * H).unwrap().0,
+            now + 6 * H
+        );
+    }
+    let mut profile = Profile::new();
+    send_batch(&database, &mut profile, now + 6 * H, true, |_| {}).await;
+    assert_eq!(profile.values().sum::<i64>(), 30);
+}
+
+#[tokio::test]
+async fn a_new_game_set_to_playing_on_backloggd_shows_playing_here_too() {
+    let now = JULY_1 + 2 * D;
+    let status = |database: &crate::db::Db, id: &str| {
+        crate::backlog::status_of(&database.lock(), id).unwrap()
+    };
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let mut profile = Profile::new();
+    let results = send_batch(&database, &mut profile, now, true, |_| {}).await;
+    assert!(
+        matches!(
+            results[0].1,
+            Outcome::Saved {
+                playing_set: true,
+                ..
+            }
+        ),
+        "{results:?}"
+    );
+    assert_eq!(status(&database, "a").as_deref(), Some("playing"));
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    crate::backlog::set_status(&database.lock(), "a", Some("backlog")).unwrap();
+    send_batch(&database, &mut Profile::new(), now, true, |_| {}).await;
+    assert_eq!(status(&database, "a").as_deref(), Some("playing"));
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let done = crate::backlog::CompletionInput {
+        outcome: "shelved".into(),
+        ..Default::default()
+    };
+    crate::backlog::finish(&database.lock(), "a", &done).unwrap();
+    let results = send_batch(&database, &mut Profile::new(), now, true, |_| {}).await;
+    assert!(matches!(
+        results[0].1,
+        Outcome::Saved {
+            playing_set: true,
+            ..
+        }
+    ));
+    assert_eq!(status(&database, "a").as_deref(), Some("shelved"));
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let results = send_batch(&database, &mut Profile::new(), now, true, |s| {
+        s.known = true;
+        s.active = vec!["played".into()];
+    })
+    .await;
+    assert!(matches!(
+        results[0].1,
+        Outcome::Saved {
+            playing_set: false,
+            ..
+        }
+    ));
+    assert_eq!(
+        status(&database, "a"),
+        None,
+        "Backloggd's Played is left alone"
+    );
+
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let results = send_batch(&database, &mut Profile::new(), now, true, |s| {
+        s.playing_works = false;
+    })
+    .await;
+    assert!(matches!(
+        results[0].1,
+        Outcome::Saved {
+            playing_set: false,
+            status_not_set: true,
+            ..
+        }
+    ));
+    assert_eq!(status(&database, "a"), None);
+}
+
+#[tokio::test]
+async fn playing_follows_a_linked_game_and_a_removed_game_is_left_out() {
+    let now = JULY_1 + 2 * D;
+    let database = library("hades", &[(JULY_1 + H, 1800)], JULY_1);
+    let entry = only_entry(&database.lock()).id;
+    {
+        let conn = database.lock();
+        add_game(&conn, "k");
+        conn.execute(
+            "INSERT INTO game_links(memberId,gameId,linkedAt,snapshot) VALUES('a','k',0,'{}')",
+            [],
+        )
+        .unwrap();
+        conn.execute("DELETE FROM games WHERE id='a'", []).unwrap();
+        conn.execute(
+            "UPDATE backloggd_ledger SET entryId=? WHERE gameId='a'",
+            [entry],
+        )
+        .unwrap();
+        assert_eq!(store::entry_games(&conn, entry).unwrap(), ["k"]);
+        let saved = Outcome::Saved {
+            before: 0,
+            target: 10,
+            first: false,
+            status_not_set: false,
+            playing_set: true,
+            page: page_url("hades"),
+        };
+        conn.execute(
+            "UPDATE backloggd_entries SET beforeMinutes=0,targetMinutes=10,state='sending' WHERE id=?",
+            [entry],
+        )
+        .unwrap();
+        store::apply_outcome(&conn, entry, &saved, now).unwrap();
+        assert_eq!(
+            crate::backlog::status_of(&conn, "k").unwrap().as_deref(),
+            Some("playing")
+        );
+        conn.execute("DELETE FROM game_links", []).unwrap();
+        conn.execute("DELETE FROM games WHERE id='k'", []).unwrap();
+        assert!(store::entry_games(&conn, entry).unwrap().is_empty());
+    }
 }

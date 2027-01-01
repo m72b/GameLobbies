@@ -209,6 +209,10 @@ impl Host for WindowHost {
         tokio::time::sleep(Duration::from_millis(ms)).await;
     }
 
+    fn refused(&self) -> Option<plan::Stop> {
+        lock(&self.app.state::<BackloggdState>().inner).refusal
+    }
+
     fn still_owed(&self, day: &str) -> bool {
         let Some(plan) = self.plans.iter().find(|p| p.day == day) else {
             return false;
@@ -389,6 +393,7 @@ fn harden_webview2(
                 continue;
             };
             let page_log = page_log.clone();
+            let refusal_app = app.clone();
             let mut token = 0i64;
             let _ = receiver.add_DevToolsProtocolEventReceived(
                 &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
@@ -396,6 +401,12 @@ fn harden_webview2(
                         let mut json = windows_core::PWSTR::null();
                         args.ParameterObjectAsJson(&mut json)?;
                         let json = take_pwstr(json);
+                        if event == "Network.responseReceived" {
+                            if let Some(stop) = plan::refusal(&json) {
+                                let state = refusal_app.state::<BackloggdState>();
+                                lock(&state.inner).refusal.get_or_insert(stop);
+                            }
+                        }
                         if let Some(line) = lock(&page_log).line(event, &json) {
                             log::info!("Backloggd page: {}", plan::redact(&line));
                         }

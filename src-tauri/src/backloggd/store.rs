@@ -2,7 +2,8 @@
 // `backloggd_account`, `backloggd_ledger` (one row per tracked session, never deleted, so merging,
 // editing or restoring sessions can't make time count again), `backloggd_entries` (per account,
 // unit and day; an entry with an attempt in flight is settled only by reading its day back or by
-// the user) and `backloggd_games`.
+// the user), `backloggd_games` and `backloggd_visits` (when each visit to the site started, for
+// the limits; kept two days).
 
 use super::job::Outcome;
 use super::plan::{self, EntryState, GameInfo, Live, Unit};
@@ -20,7 +21,8 @@ pub fn migrate(db: &Connection) -> Result<()> {
          CREATE TABLE IF NOT EXISTS backloggd_entries(id INTEGER PRIMARY KEY,account TEXT NOT NULL,unit TEXT NOT NULL,day TEXT NOT NULL,gameId TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',sentMinutes INTEGER NOT NULL DEFAULT 0,pendingMinutes INTEGER NOT NULL DEFAULT 0,state TEXT NOT NULL DEFAULT 'waiting',beforeMinutes INTEGER,targetMinutes INTEGER,first INTEGER NOT NULL DEFAULT 0,statusNotSet INTEGER NOT NULL DEFAULT 0,message TEXT,attempts INTEGER NOT NULL DEFAULT 0,nextAt INTEGER NOT NULL DEFAULT 0,forced INTEGER NOT NULL DEFAULT 0,updatedAt INTEGER NOT NULL,UNIQUE(account,unit,day));
          CREATE INDEX IF NOT EXISTS backloggd_entries_updated ON backloggd_entries(updatedAt,id);
          CREATE TABLE IF NOT EXISTS backloggd_games(gameId TEXT PRIMARY KEY,page TEXT,excluded INTEGER NOT NULL DEFAULT 0,since INTEGER NOT NULL DEFAULT 0,updatedAt INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS backloggd_moves(fromSlug TEXT PRIMARY KEY,toSlug TEXT NOT NULL,updatedAt INTEGER NOT NULL);",
+         CREATE TABLE IF NOT EXISTS backloggd_moves(fromSlug TEXT PRIMARY KEY,toSlug TEXT NOT NULL,updatedAt INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS backloggd_visits(id INTEGER PRIMARY KEY,at INTEGER NOT NULL);",
     )?;
     let columns: HashSet<String> = db
         .prepare("SELECT name FROM pragma_table_info('backloggd_ledger')")?
@@ -138,6 +140,123 @@ pub fn disconnect(db: &Connection, now: i64) -> Result<()> {
     }
     tx.commit()?;
     Ok(())
+}
+
+fn number(db: &Connection, key: &str) -> Result<i64> {
+    Ok(get_value(db, key)?
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0))
+}
+
+/// The start of a visit is stored before the first page loads, so a crash or restart still
+/// counts it. A start in the future (the clock was moved back) is moved to now.
+pub fn record_visit(db: &Connection, now: i64) -> Result<()> {
+    db.execute("UPDATE backloggd_visits SET at=?1 WHERE at>?1", [now])?;
+    db.execute(
+        "DELETE FROM backloggd_visits WHERE at<=?",
+        [now - 2 * plan::DAY_MS],
+    )?;
+    db.execute("INSERT INTO backloggd_visits(at) VALUES(?)", [now])?;
+    Ok(())
+}
+
+pub fn visits(db: &Connection, now: i64) -> Result<Vec<i64>> {
+    let mut stmt = db.prepare("SELECT MIN(at,?1) FROM backloggd_visits WHERE at>?2")?;
+    let rows = stmt
+        .query_map(params![now, now - plan::DAY_MS], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pause {
+    pub until: i64,
+    pub reason: Option<plan::Stop>,
+}
+
+/// A pause never lasts longer than the longest one from now, even after the clock moved back.
+pub fn pause(db: &Connection, now: i64) -> Result<Pause> {
+    let until = number(db, "pauseUntil")?.min(now + plan::MAX_PAUSE_MS);
+    Ok(Pause {
+        until,
+        reason: (until > now)
+            .then(|| get_value(db, "pauseReason"))
+            .transpose()?
+            .flatten()
+            .and_then(|r| plan::Stop::parse(&r)),
+    })
+}
+
+pub fn failures(db: &Connection) -> Result<u32> {
+    Ok(number(db, "failures")?.clamp(0, 100) as u32)
+}
+
+pub fn set_failures(db: &Connection, failures: u32) -> Result<()> {
+    set_value(db, "failures", &failures.to_string())
+}
+
+/// Stops all Backloggd work for a while; stops in a row wait longer.
+pub fn stop(db: &Connection, reason: plan::Stop, now: i64) -> Result<i64> {
+    let tx = db.unchecked_transaction()?;
+    let strikes = (number(&tx, "strikes")?.clamp(0, 100) + 1) as u32;
+    let until = now + plan::pause_ms(reason, strikes);
+    let until = until.max(pause(&tx, now)?.until);
+    set_value(&tx, "strikes", &strikes.to_string())?;
+    set_value(&tx, "pauseUntil", &until.to_string())?;
+    set_value(&tx, "pauseReason", reason.as_str())?;
+    tx.commit()?;
+    Ok(until)
+}
+
+pub fn clear_strikes(db: &Connection) -> Result<()> {
+    remove_value(db, "strikes")
+}
+
+/// Times left in the future by a clock that was moved back are written back as now. Only reading them
+/// as now would move them along with the clock, and the wait would never end.
+pub fn next_visit(db: &Connection, now: i64) -> Result<(i64, plan::Wait)> {
+    db.execute("UPDATE backloggd_visits SET at=?1 WHERE at>?1", [now])?;
+    let longest = now + plan::MAX_PAUSE_MS;
+    if number(db, "pauseUntil")? > longest {
+        set_value(db, "pauseUntil", &longest.to_string())?;
+    }
+    Ok(plan::next_visit(
+        &visits(db, now)?,
+        now,
+        failures(db)?,
+        pause(db, now)?.until,
+    ))
+}
+
+/// Roughly how many visits the work already waiting needs: a day with an attempt in flight goes
+/// alone, other days of one page go together.
+pub fn queued_visits(db: &Connection, now: i64, auto: bool) -> Result<usize> {
+    let mut per_unit: HashMap<Unit, usize> = HashMap::new();
+    let mut alone = 0;
+    for e in due(db, now + 30 * plan::DAY_MS, &HashSet::new(), auto)? {
+        if e.in_flight() {
+            alone += 1;
+        } else {
+            *per_unit.entry(e.unit).or_default() += 1;
+        }
+    }
+    Ok(alone
+        + per_unit
+            .values()
+            .map(|n| n.div_ceil(MAX_BATCH))
+            .sum::<usize>())
+}
+
+/// The library games whose play an entry sent, a linked game counting as the game it is part of.
+pub fn entry_games(db: &Connection, entry_id: i64) -> Result<Vec<String>> {
+    let mut stmt = db.prepare(
+        "SELECT DISTINCT COALESCE(k.gameId,l.gameId) FROM backloggd_ledger l LEFT JOIN game_links k ON k.memberId=l.gameId
+         WHERE l.entryId=?1 AND EXISTS(SELECT 1 FROM games g WHERE g.id=COALESCE(k.gameId,l.gameId)) ORDER BY 1",
+    )?;
+    let rows = stmt
+        .query_map([entry_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1080,6 +1199,7 @@ fn apply_outcome_with(
             target,
             first,
             status_not_set,
+            playing_set,
             ..
         } => {
             anyhow::ensure!(
@@ -1087,6 +1207,11 @@ fn apply_outcome_with(
                 "the outcome is not the stored attempt"
             );
             credit(&tx, id, now)?;
+            if *playing_set {
+                for game in entry_games(&tx, id)? {
+                    crate::backlog::playing_on_backloggd(&tx, &game)?;
+                }
+            }
             if !status_not_set && settled {
                 tx.execute(
                     "UPDATE backloggd_entries SET statusNotSet=0,message=NULL WHERE account=?1 AND unit=?2 AND statusNotSet<>0",
@@ -1158,7 +1283,8 @@ fn apply_outcome_with(
         Outcome::Redirect { slug } if !e.in_flight() && plan::valid_slug(slug) => {
             redirect(&tx, &e, slug, now)?;
         }
-        Outcome::Redirect { .. } | Outcome::Needs(_) | Outcome::Cancelled => {}
+        Outcome::Redirect { .. } | Outcome::Needs(_) | Outcome::Stopped(_) | Outcome::Cancelled => {
+        }
     }
     tx.commit()?;
     Ok(())
