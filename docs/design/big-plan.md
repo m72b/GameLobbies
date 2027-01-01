@@ -1,6 +1,6 @@
 # GameLobbies: the big plan
 
-Status: planned, nothing in this file is built. Checked against 2.3.0 (`219bf8d`).
+Status: in progress, see `big-plan-progress.md`. Built: the LobbiesUI rename (2.4.1). Checked against 2.3.0 (`219bf8d`).
 
 This is the one place for planned features. It replaces the separate plans for appearance, ROM
 folder watching, and console view.

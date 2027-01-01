@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). From 2.4.1 on, the size of a change decides its version: a **small** change (a fix, a rename or one small addition) raises the last number, a **medium** one (a new feature with its own settings, data or screens) the middle number, and a **large** one (a change to the whole app or a whole new way to use it) the first number.
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.4.1] — 2027-01-01
 
 ### Changed
 - The theme loader in **Settings → Appearance** is now called **LobbiesUI** instead of MyUI. Themes work as before.
