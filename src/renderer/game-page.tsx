@@ -25,12 +25,13 @@ import { AchievementsSection, timelineSets, useAchievements } from './achievemen
 import { SessionHistory } from './session-history'
 import { SaveBackupsSection } from './save-backups'
 import { BackloggdGameRow } from './backloggd'
+import { GameCollections } from './collections'
 import { formatRange } from '../shared/sessions'
 import { addedTooltip, additionOf, mergeActivity } from '../shared/store-time'
 import { SteamAddedText, SteamTag } from './steam-added'
 import { elapsedSeconds, formatClock, formatDate, formatSession, formatTime, formatTotal, useNow } from './format'
 import { LaunchOptionsDialog, RouteToolPanel, type RouteTool } from './route-tools'
-import type { ArgsPreview, BackloggdStatus, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
+import type { ArgsPreview, BackloggdStatus, Collection, CustomLauncher, EmulatorCatalog, EmulatorProfile, Game, GamePageArt, GameRoute, PlaySession, PlayStats, RunningGame, Settings, UnlinkPreview } from '../shared/types'
 
 export interface GamePageActions {
   back(): void
@@ -45,6 +46,7 @@ export interface GamePageActions {
   remove(game: Game): void
   setEmulator(game: Game, routeIndex: number, emulatorId: string | null): Promise<void>
   linkLauncher(game: Game): void
+  editCollections(game: Game): void
   unassignLauncher(game: Game, launcherId: string): Promise<void>
   renameRoute(game: Game, routeIndex: number, name: string): Promise<void>
   setRouteArgs(game: Game, routeIndex: number, args: string): Promise<void>
@@ -56,7 +58,7 @@ export interface GamePageActions {
 
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
-export function GamePage({ game, index, settings, launchers, running, libraryVersion, actions, origin, backloggdConnected, onBackloggdAdded }: { origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
+export function GamePage({ collections, game, index, settings, launchers, running, libraryVersion, actions, origin, backloggdConnected, onBackloggdAdded }: { collections: Collection[]; origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
   const pageRef = useRef<HTMLDivElement>(null)
   const openedFrom = useRef(origin ?? null)
   useLayoutEffect(() => (pageRef.current ? zoomIn(pageRef.current, openedFrom.current) : undefined), [])
@@ -182,6 +184,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
     ['Find details on Wikidata', () => setWikiPicking(true)],
     ['Link other games…', () => actions.link(game)],
     ...(launchers.length > 0 ? [['Link to launcher…', () => actions.linkLauncher(game)] as [string, () => void]] : []),
+    ['Add to collection…', () => actions.editCollections(game)],
     [game.hidden ? 'Unhide' : 'Hide', () => actions.toggleHidden(game)],
     ['Open install folder', () => actions.openFolder(game)],
     ['Remove from library', () => actions.remove(game)]
@@ -355,6 +358,7 @@ export function GamePage({ game, index, settings, launchers, running, libraryVer
         </div>
         <LauncherBlock game={game} launchers={launchers} libraryVersion={libraryVersion} onOpenLink={() => actions.linkLauncher(game)} onUnassign={launcherId => actions.unassignLauncher(game, launcherId)} />
         <GenreBlock game={game} view={igdb} wiki={wiki} />
+        <GameCollections game={game} collections={collections} onEdit={() => actions.editCollections(game)} />
         <YourScore gameId={game.id} />
         <IgdbRatings view={igdb} />
         <ControllerBlock gameId={game.id} state={inputState} />

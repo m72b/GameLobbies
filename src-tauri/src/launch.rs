@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-const LAUNCH_SCHEMES: [&str; 9] = [
+const LAUNCH_SCHEMES: [&str; 10] = [
     "steam",
     "com.epicgames.launcher",
     "goggalaxy",
@@ -24,12 +24,20 @@ const LAUNCH_SCHEMES: [&str; 9] = [
     "uplay",
     "xbox",
     "ms-xbox-gamepass",
+    "googleplaygames",
 ];
 
 pub const OWNED_ONLY_PREFIX: &str = "owned-only:";
 
 pub fn is_owned_only(target: &str) -> bool {
     target.starts_with(OWNED_ONLY_PREFIX)
+}
+
+pub fn owned_only_message(title: &str, store: &str, target: &str) -> String {
+    if target.starts_with("owned-only:playstation:") {
+        return format!("{title} is a PlayStation console game, so it can't be started on this PC. Play it on your PS4 or PS5.");
+    }
+    format!("{title} can't be started from GameLobbies: it is owned on {store} but has no launcher link. Install and start it from the store's own app or website.")
 }
 
 pub const MAX_TEMPLATE_TOKENS: usize = 128;
@@ -821,7 +829,7 @@ pub async fn launch_game(
     }
     let target = route.launch_target.as_str();
     if is_owned_only(target) {
-        bail!("{} can't be started from GameLobbies: it is owned on {} but has no launcher link. Install and start it from the store's own app or website.", game.title, route.store);
+        bail!(owned_only_message(&game.title, &route.store, target));
     }
     match store_launch(target)? {
         StoreLaunch::Link(uri) => shell_open(uri).await?,

@@ -23,6 +23,8 @@ mod art;
 mod autostart;
 mod backloggd;
 mod catalog;
+mod collection_commands;
+mod collections;
 mod commands;
 mod covercache;
 mod db;
@@ -70,6 +72,7 @@ mod steamgriddb;
 mod storage;
 mod taken;
 mod theme;
+mod theme_repo;
 mod tracker;
 mod tray;
 mod types;
@@ -310,6 +313,13 @@ pub fn run() {
             commands::settings_open,
             commands::theme_load,
             commands::theme_reset,
+            commands::theme_repo_list,
+            commands::theme_repo_apply,
+            collection_commands::collections_list,
+            collection_commands::collections_create,
+            collection_commands::collections_rename,
+            collection_commands::collections_delete,
+            collection_commands::collections_set_for_game,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_open_logs,
             local_commands::emulators_list,
@@ -352,8 +362,6 @@ pub fn run() {
             launcher_commands::launchers_link,
             launcher_commands::launchers_assign_check,
             launcher_commands::launchers_unassign,
-            commands::plugins_list,
-            commands::plugins_install,
             commands::backup_export,
             commands::backup_import,
             notes::notes_get,
@@ -465,6 +473,7 @@ pub fn run() {
             backloggd::backloggd_add_sessions,
             save_backup_commands::save_backups_get,
             save_backup_commands::save_backups_detect,
+            save_backup_commands::save_backups_search,
             save_backup_commands::save_backups_browse_folder,
             save_backup_commands::save_backups_use_candidate,
             save_backup_commands::save_backups_set_mapping,

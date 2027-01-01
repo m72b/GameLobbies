@@ -1,15 +1,18 @@
 // Settings page and its sections.
 
 import { Fragment, useEffect, useState } from 'react'
-import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Puzzle, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
+import { ArrowLeft, Blocks, CircleHelp, CircleUserRound, Cloud, FolderSearch, Gamepad2, Keyboard, KeyRound, Library, ListChecks, Paintbrush, Rocket, RotateCcw, Settings2, SlidersHorizontal, Star } from 'lucide-react'
 import type { IgdbBulkProgress, IgnoredPath, MotionPreference, Settings, SettingsSection, SteamGridDbStyle, StoreId, StoreStatus } from '../shared/types'
 import { steamGridDbStyles } from '../shared/types'
+import { gridDensities, gridDensityLabels, type GridDensity } from '../shared/density'
 import { osPrefersReducedMotion } from './motion'
 import { StoreIcon } from './store-icons'
 import { EmulatorsSection, LibraryFoldersSection, useLocalScan } from './library-settings'
 import { ReviewSection } from './review-panel'
 import { LaunchersSection } from './launcher-settings'
 import { UpdatesSection } from './updates-section'
+import { ThemeRepository } from './theme-repository'
+import { CollectionsSettings, type Collections } from './collections'
 import { SaveBackupsSettings } from './save-backups-settings'
 import { IgdbAttribution } from './igdb-details'
 import { ApiKeysSection, KeyStatusLine, type ApiKeys } from './api-keys'
@@ -27,10 +30,9 @@ const sections = [
   ['Appearance', 'Poster size and motion, cover art from SteamGridDB, and themes', SlidersHorizontal],
   ['Startup and behavior', 'Choose how the app opens and closes', Settings2],
   ['Playtime and stats', 'Playtime tracking, game details from IGDB, and the cover cache', Star],
-  ['Collections and tags', 'Organize the library into collections', Blocks],
+  ['Collections', 'Group games into collections of your own and use them as tags', Blocks],
   ['Backup and sync', 'Export your library and back up game saves', Cloud],
   ['Keyboard shortcuts', 'Browse available keyboard controls', Keyboard],
-  ['Plugins / Add-ons', 'Install declarative community library plugins', Puzzle],
   ['About and updates', 'Version, project information and updates', CircleHelp]
 ] as const
 
@@ -84,9 +86,10 @@ function IgnoredPrograms({ say }: { say(text: string): void }) {
 export type SettingsPage = Section
 export const defaultPage: SettingsPage = 'Libraries'
 
-export function SettingsView({ settings, onSettings, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
+export function SettingsView({ settings, onSettings, collections, say, keys, accounts, backloggd, onRunSetup, page: section, onPage: setSection, anchor, onAnchorDone, onClose }: {
   settings: Settings
   onSettings(next: Settings): void
+  collections: Collections
   say(text: string): void
   keys: ApiKeys
   accounts: Accounts
@@ -107,10 +110,8 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
     return () => media!.removeEventListener?.('change', change)
   }, [])
   const setSettings = onSettings
-  const [plugins, setPlugins] = useState<any[]>([])
   const localScan = useLocalScan()
   const [themeUrl, setThemeUrl] = useState('')
-  const [repoUrl, setRepoUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [stores, setStores] = useState<StoreStatus[]>([])
   const [sgdbFetching, setSgdbFetching] = useState(false)
@@ -119,7 +120,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
   useEffect(() => {
     const offIgdb = window.lobby.igdb.onProgress(setIgdbProgress)
     void Promise.all([
-      window.lobby.plugins.list().then(setPlugins),
       window.lobby.library.stores().then(setStores).catch(() => undefined),
       window.lobby.igdb.progress().then(next => { if (next.total > 0 || next.running) setIgdbProgress(next) }).catch(() => undefined)
     ])
@@ -173,11 +173,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
     if (path) say('Backup saved to ' + path)
   }
   const importBackup = async () => say('Imported ' + await window.lobby.backup.import() + ' games')
-  const installPlugin = async () => {
-    const list = await window.lobby.plugins.install()
-    setPlugins(list)
-    say('Plugin manifest added')
-  }
   const toggleStore = (id: StoreId, enabled: boolean) => {
     const current = settings.disabledStores ?? []
     const next = enabled ? current.filter(item => item !== id) : [...current.filter(item => item !== id), id]
@@ -243,7 +238,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             <div className="toggle-row"><div><b>Animations</b><small>Enable poster hover motion</small></div><input type="checkbox" checked={settings.animations} onChange={event => void save({ animations: event.target.checked })} /></div>
             <label className="setting-row"><span><b>Reduce motion</b><small className="setting-help">Full always animates. Follow Windows uses its animation setting. Reduced keeps only short fades. Off turns all animation off.</small></span><select value={settings.motion} aria-label="Reduce motion" onChange={event => void save({ motion: event.target.value as MotionPreference })}><option value="full">Full (always animate)</option><option value="system">Follow Windows</option><option value="reduced">Reduced</option><option value="off">Off (no animation)</option></select></label>
             {settings.motion === 'system' && osReduced && <p className="setting-note" role="note">Windows animation effects are off, so GameLobbies reduces motion. Choose Full to always animate.</p>}
-            <div className="feature-row"><span>Grid density</span><span className="coming-soon">Coming soon</span></div>
+            <label className="setting-row"><span><b>Grid density</b><small className="setting-help">How much room there is between posters and under their titles. Default follows your theme.</small></span><select value={settings.gridDensity} aria-label="Grid density" onChange={event => void save({ gridDensity: event.target.value as GridDensity })}>{gridDensities.map(item => <option key={item} value={item}>{gridDensityLabels[item]}</option>)}</select></label>
           </div>
           <div className="settings-card" id="settings-cover-art">
           <div className="sgdb-card plain">
@@ -269,7 +264,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             <div className="settings-actions"><button className="primary-button" disabled={busy || !themeUrl.trim()} onClick={() => void doTheme()}><Paintbrush size={16} />{busy ? 'Loading…' : 'Load theme'}</button><button className="secondary-button" onClick={() => void resetTheme()}><RotateCcw size={16} /> Reset to default</button></div>
             {settings.themeName && settings.themeUrl && <div className="remote-tag">Remote theme · {settings.themeName}</div>}
           </div>
-          <div className="settings-card"><h3>Theme repository</h3><p>Theme repository browsing is not available yet</p><label className="field-label">Repository index URL<input value={repoUrl} onChange={event => setRepoUrl(event.target.value)} placeholder="Coming soon" disabled /></label><span className="coming-soon">Coming soon</span></div>
+          <ThemeRepository settings={settings} onSettings={setSettings} say={say} />
         </>}
 
         {section === 'Startup and behavior' && <div className="settings-card">
@@ -325,10 +320,7 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
           </div>
         </>}
 
-        {section === 'Collections and tags' && <div className="settings-card">
-          <h3>Collections</h3><p>Collection creation and tags are not available yet</p>
-          <button className="secondary-button coming-soon-control" disabled>Manage collections · Coming soon</button>
-        </div>}
+        {section === 'Collections' && <CollectionsSettings collections={collections} say={say} />}
 
         {section === 'Backup and sync' && <>
           <div className="settings-card">
@@ -343,12 +335,6 @@ export function SettingsView({ settings, onSettings, say, keys, accounts, backlo
             ['Ctrl + K', 'Focus search'], ['Ctrl + ,', 'Open Settings'], ['Enter', 'Launch focused game'], ['Escape', 'Close Settings, a sheet, detail or modal'],
             ['Arrow keys', 'Move grid focus and scroll'], ['Right click', 'Open game menu']
           ].map(([key, action]) => <div className="feature-row" key={key}><kbd>{key}</kbd><span>{action}</span></div>)}
-        </div>}
-
-        {section === 'Plugins / Add-ons' && <div className="settings-card">
-          <div className="card-heading"><div><h3>Community plugins</h3><p>Install declarative JSON manifests. Plugin JavaScript is not downloaded or executed.</p></div><button className="secondary-button" onClick={() => void installPlugin()}><Puzzle size={16} /> Add manifest</button></div>
-          {plugins.map(plugin => <div className="feature-row" key={plugin.id}>{plugin.name}<span className="status-pill">v{plugin.version}</span></div>)}
-          <a className="external-link" href="https://playnite.link/addons.html">Browse the Playnite add-on catalog</a>
         </div>}
 
         {section === 'About and updates' && <UpdatesSection autoCheck={settings.autoCheckUpdates} onAutoCheckChange={enabled => void save({ autoCheckUpdates: enabled })} />}

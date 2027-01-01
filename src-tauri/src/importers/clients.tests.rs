@@ -532,3 +532,54 @@ fn a_disconnected_drive_stops_the_scan_and_broken_files_are_reported() {
     assert!(!present(client("humble"), Path::new(r"\\server\share\x")).unwrap());
     assert!(!present(client("humble"), Path::new("relative")).unwrap());
 }
+
+fn play_shortcut(link: &str, padding: usize) -> Vec<u8> {
+    let mut bytes = vec![0x4c, 0, 0, 0, 0x01, 0x14, 0x02, 0];
+    bytes.resize(76 + padding, 0);
+    bytes.extend(link.encode_utf16().flat_map(u16::to_le_bytes));
+    bytes.extend([0, 0]);
+    bytes
+}
+
+#[test]
+fn google_play_games_come_from_their_shortcuts() {
+    let t = Temp::new();
+    let shortcut = |name: &str, bytes: Vec<u8>| {
+        std::fs::write(t.file(&format!("Play/{name}"), ""), bytes).unwrap();
+    };
+    let link = "googleplaygames://launch/?id=com.Example.clash_game&lid=1&pid=1";
+    shortcut("Clash Game.lnk", play_shortcut(link, 0));
+    shortcut("Clash Game copy.lnk", play_shortcut(link, 0));
+    shortcut(
+        "كملنا - Odd.lnk",
+        play_shortcut(
+            "googleplaygames://launch/?id=com.example.odd&lid=1&pid=1",
+            1,
+        ),
+    );
+    shortcut("Google Play Games.lnk", play_shortcut("C:\\x.exe", 0));
+    shortcut("Notes.txt", play_shortcut(link, 0));
+    shortcut("Broken.lnk", b"L".to_vec());
+    shortcut(
+        "Bad.lnk",
+        play_shortcut("googleplaygames://launch/?id=com.example/../x&lid=1", 0),
+    );
+    let games = googleplay(client("googleplay"), &t.0.join("Play")).unwrap();
+    let ids: Vec<&str> = games.iter().map(|g| g.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "googleplay:com.example.clash_game",
+            "googleplay:com.example.odd"
+        ]
+    );
+    assert_eq!(games[1].title, "كملنا - Odd");
+    let route = &games[0].routes[0];
+    assert_eq!(route.app_id.as_deref(), Some("com.Example.clash_game"));
+    assert!(matches!(
+        store_launch(&route.launch_target).unwrap(),
+        StoreLaunch::Link(uri) if uri == link
+    ));
+    let none = googleplay(client("googleplay"), &t.0.join("absent")).unwrap();
+    assert!(none.is_empty());
+}

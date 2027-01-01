@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react'
 import type { AccountStore, SetupChoice, SetupInfo, SetupStore, SetupStoreInfo } from '../shared/types'
-import { choiceLabel, choicesFor, defaultChoice, setupSteps, signInStores, type SetupStep } from '../shared/accounts'
+import { choiceLabel, choicesFor, defaultChoice, setupOptions, setupSteps, signInStores, type SetupStep } from '../shared/accounts'
 import { StoreIcon } from './store-icons'
 import { LibraryFoldersSection, useLocalScan } from './library-settings'
 import { ApiKeysSection, type ApiKeys } from './api-keys'
@@ -18,7 +18,7 @@ const stepTitles: Record<SetupStep, string> = {
   folders: 'Library folders', keys: 'Optional keys', done: 'All set'
 }
 
-const iconName: Record<SetupStore, string> = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', xbox: 'Xbox', battlenet: 'Battle.net', ea: 'EA app', ubisoft: 'Ubisoft', itch: 'itch.io' }
+const iconName: Record<SetupStore, string> = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', xbox: 'Xbox', battlenet: 'Battle.net', playstation: 'PlayStation', ea: 'EA app', ubisoft: 'Ubisoft', itch: 'itch.io' }
 
 export function SetupView({ info, accounts, keys, say, onDone }: { info: SetupInfo; accounts: Accounts; keys: ApiKeys; say(text: string): void; onDone(scan: boolean): void }) {
   const stored = info.state?.choices ?? {}
@@ -70,7 +70,7 @@ export function SetupView({ info, accounts, keys, say, onDone }: { info: SetupIn
 
         {step === 'welcome' && <>
           <p className="settings-description">GameLobbies puts the games from all your stores and folders in one library. It finds installed games on its own by reading each launcher's files on this PC; no account is needed for that.</p>
-          <p className="muted-text">The next steps let you choose your stores, sign in to Steam, GOG or Battle.net to also list the games you own but haven't installed, add game folders, and add optional keys for cover art and game details. Every step can be skipped, and everything can be changed later in Settings.</p>
+          <p className="muted-text">The next steps let you choose your stores, sign in to Steam, GOG or Battle.net to also list the games you own but haven't installed (or to PlayStation to list your console games), add game folders, and add optional keys for cover art and game details. Every step can be skipped, and everything can be changed later in Settings.</p>
         </>}
 
         {step === 'stores' && <>
@@ -86,10 +86,10 @@ export function SetupView({ info, accounts, keys, say, onDone }: { info: SetupIn
         {step === 'choices' && <>
           {picked.length === 0 && <p className="settings-description">No stores picked. Installed games are still found on this PC; go on to add folders and keys, or go back to pick stores.</p>}
           {info.stores.filter(store => picked.includes(store.id)).map(store => {
-            const options: SetupChoice[] = store.signIn ? ['signin', 'installed', 'skip'] : ['installed', 'skip']
+            const options = setupOptions(store)
             const current = all[store.id] ?? defaultChoice(store)
             return <div className="settings-card setup-choice" key={store.id}>
-              <div className="setup-choice-head"><span className="store-badge small"><StoreIcon store={iconName[store.id]} /></span><b>{store.name}</b>{!store.signIn && store.id !== 'ea' && store.id !== 'ubisoft' && store.id !== 'itch' && <span className="coming-soon">Sign-in coming soon</span>}</div>
+              <div className="setup-choice-head"><span className="store-badge small"><StoreIcon store={iconName[store.id]} /></span><b>{store.name}</b>{!store.signIn && store.id !== 'ea' && store.id !== 'ubisoft' && store.id !== 'itch' && <span className="setup-note">Installed games only</span>}</div>
               <p className="muted-text">{store.note}</p>
               <div className="chip-group" role="radiogroup" aria-label={'How to use ' + store.name}>
                 {options.map(option => <button type="button" key={option} role="radio" aria-checked={current === option} className={'chip ' + (current === option ? 'active' : '')} onClick={() => setChoices(value => ({ ...value, [store.id]: option }))}>{option === 'signin' ? (store.id === 'steam' ? 'Sign in through Steam' : 'Sign in to ' + store.name) : choiceLabel[option]}</button>)}
@@ -112,7 +112,9 @@ export function SetupView({ info, accounts, keys, say, onDone }: { info: SetupIn
                   ? 'Your web browser opens steamcommunity.com. Sign in there (approve with Steam Guard as usual); when Steam confirms, the tab says so and GameLobbies comes back to the front.'
                   : store.id === 'gog'
                     ? "Your web browser opens GOG's sign-in. Sign in any way GOG offers; then copy the address GOG ends on and paste it below."
-                    : 'A GameLobbies window opens with ' + store.name + "'s sign-in page. Sign in there; when the store's account page appears, the window closes by itself. If it never finishes, close it and choose Installed files only."}</p>}
+                    : store.id === 'playstation'
+                      ? "A GameLobbies window opens with Sony's sign-in page. Sign in there; when playstation.com appears, the window closes by itself. If it never finishes, close it and skip PlayStation."
+                      : 'A GameLobbies window opens with ' + store.name + "'s sign-in page. Sign in there; when the store's account page appears, the window closes by itself. If it never finishes, close it and choose Installed files only."}</p>}
               {status.notice && !status.notice.ok && <p className="key-row-problem" role="status"><X size={14} strokeWidth={1.5} /> {status.notice.message}</p>}
               <StoreSignIn accounts={accounts} status={status} />
               <SignInNote store={status.store} />

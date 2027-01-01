@@ -271,6 +271,33 @@ fn duplicates_by_title_store_id_and_file_but_not_different_roms() {
         game("rom:3", "Tetris", vec![rom(&usa, "nes")]),
     ];
     assert!(find_duplicate_games(&cross).is_empty());
+
+    let console = |id: &str| GameRoute {
+        source_id: "playstation-account".into(),
+        store: "PlayStation".into(),
+        app_id: Some(id.into()),
+        launch_target: format!("owned-only:playstation:{id}"),
+        owned: Some(true),
+        installed: Some(false),
+        ..Default::default()
+    };
+    let pc_and_console = vec![
+        game("steam:3", "Synthetic Saga", vec![store_route("Steam", "3")]),
+        game(
+            "playstation:concept-1",
+            "Synthetic Saga",
+            vec![console("concept-1")],
+        ),
+        game(
+            "playstation:concept-2",
+            "Synthetic Saga",
+            vec![console("concept-2")],
+        ),
+    ];
+    let pairs = find_duplicate_games(&pc_and_console);
+    assert_eq!(pairs.len(), 1, "{pairs:?}");
+    assert_eq!(pairs[0].a, "playstation:concept-1");
+    assert_eq!(pairs[0].b, "playstation:concept-2");
 }
 
 #[test]

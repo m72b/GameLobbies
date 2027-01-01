@@ -69,7 +69,9 @@ const api: LobbyAPI = {
   },
   theme: {
     load: url => call('theme_load', { url }),
-    reset: () => call('theme_reset')
+    reset: () => call('theme_reset'),
+    repoList: indexUrl => call('theme_repo_list', { indexUrl }),
+    repoApply: (indexUrl, file) => call('theme_repo_apply', { indexUrl: indexUrl ?? '', file })
   },
   emulators: {
     list: () => call('emulators_list'),
@@ -127,9 +129,17 @@ const api: LobbyAPI = {
     export: () => call('backup_export'),
     import: () => call('backup_import')
   },
+  collections: {
+    list: () => call('collections_list'),
+    create: name => call('collections_create', { name }),
+    rename: (id, name) => call('collections_rename', { id, name }),
+    remove: id => call('collections_delete', { id }),
+    setForGame: (gameId, collectionIds) => call('collections_set_for_game', { gameId, collectionIds })
+  },
   saveBackups: {
     get: gameId => call('save_backups_get', { gameId }),
     detect: gameId => call('save_backups_detect', { gameId }),
+    search: () => call('save_backups_search'),
     browseFolder: gameId => call('save_backups_browse_folder', { gameId }),
     useCandidate: (gameId, candidateId) => call('save_backups_use_candidate', { gameId, candidateId }),
     setMapping: (gameId, mapping) => call('save_backups_set_mapping', { gameId, mapping }),
@@ -154,10 +164,6 @@ const api: LobbyAPI = {
     onChanged: callback => subscribe<{ gameId?: string }>('save-backups:changed', callback),
     onProgress: callback => subscribe<SaveJob>('save-backups:progress', callback),
     onNotice: callback => subscribe<SaveBackupNotice>('save-backups:notice', callback)
-  },
-  plugins: {
-    list: () => call('plugins_list'),
-    install: () => call('plugins_install')
   },
   steamGridDb: {
     status: () => call('steamgriddb_status'),

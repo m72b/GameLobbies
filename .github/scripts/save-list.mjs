@@ -2,7 +2,8 @@
 // A second list, BloodShed's extra manifest (MIT), adds Steam and GOG games the first one doesn't cover.
 // SKIPPED holds the Steam numbers of its entries that were checked by hand and point at game files.
 // Run by hand before a release: `node .github/scripts/save-list.mjs`. The app never downloads it.
-// Kept: games with a Steam or GOG number and a Windows location tagged as saves. Every path is rewritten to
+// Kept: games with a Windows location tagged as saves. A game without a Steam or GOG number (only from the
+// first list) has neither s nor g; the app finds it by its exact title and its paths are all in p. Every path is rewritten to
 // one of BASES plus checked segments, where `*` is the only wildcard; anything else is dropped.
 // A file or pattern stands for the folder that holds it. Where that folder also holds game files or other
 // games' saves, the path ends in `/`: it then only counts when it is a folder itself (a clear file is dropped).
@@ -117,15 +118,18 @@ const unique = list => {
 
 export function entryOf(game) {
   const s = unique(game.steam), g = unique(game.gog)
-  if (!s.length && !g.length) return null
   const saves = game.files.filter(item => isSave(item) && onWindows(item))
   const paths = store => unique(saves.filter(item => forStore(item, store)).map(item => template(item.path)).filter(Boolean)).slice(0, MAX_PATHS)
   const steam = s.length ? paths('steam') : [], gog = (g.length ? paths('gog') : []).filter(path => !path.startsWith('<steamUserdata>'))
+  const registry = game.registry.some(isSave) && { r: true }, name = game.title.replace(/\s+/g, ' ').trim().slice(0, 200)
+  if (!s.length && !g.length) {
+    const p = unique(saves.map(item => template(item.path)).filter(path => path && !path.startsWith('<steamUserdata>'))).slice(0, MAX_PATHS)
+    return p.length ? { t: name, p, ...registry } : null
+  }
   if (!steam.length && !gog.length) return null
   const both = s.length && g.length ? steam.filter(path => gog.includes(path)) : [...steam, ...gog]
   const ps = steam.filter(path => !both.includes(path)), pg = gog.filter(path => !both.includes(path))
-  const title = game.title.replace(/\s+/g, ' ').trim().slice(0, 200)
-  return { t: title, ...(s.length && { s }), ...(g.length && { g }), ...(both.length && { p: both }), ...(ps.length && { ps }), ...(pg.length && { pg }), ...(game.registry.some(isSave) && { r: true }) }
+  return { t: name, ...(s.length && { s }), ...(g.length && { g }), ...(both.length && { p: both }), ...(ps.length && { ps }), ...(pg.length && { pg }), ...registry }
 }
 
 const ASSETS = /^(.*[_ ]?data|bin|bin32|bin64|binary|binaries|win32|win64|x86|x64|exe|system|system32|game|gamedata|www|content|contents|assets|streamingassets|resources?|res|engine|base|main|media|music|audio|sounds?|maps?|levels|scripts?|mods|plugins|textures|graphics|config|update|patch|dlc)$/i
@@ -217,7 +221,7 @@ export function build(manifest, licence, extra = '', extraLicence = '') {
   const first = guardShared(main.map(entryOf).filter(Boolean), games)
   const taken = new Set(first.flatMap(numbers))
   const second = guardShared(more.map(entryOf).filter(Boolean), games)
-    .filter(entry => !numbers(entry).some(id => taken.has(id)) && !entry.s?.some(id => SKIPPED.has(id))).map(entry => ({ ...entry, x: true }))
+    .filter(entry => numbers(entry).length && !numbers(entry).some(id => taken.has(id)) && !entry.s?.some(id => SKIPPED.has(id))).map(entry => ({ ...entry, x: true }))
   const entries = [...first, ...second]
   const head = { source: 'https://github.com/mtkennerly/ludusavi-manifest', data: 'https://www.pcgamingwiki.com/', sha256: createHash('sha256').update(manifest).digest('hex'), licence, extra: 'https://github.com/BloodShed-Oni/ludusavi-extra-manifests', extraLicence }
   return { entries, text: [head, ...entries].map(line => JSON.stringify(line)).join('\n') + '\n' }

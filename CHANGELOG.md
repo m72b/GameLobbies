@@ -4,19 +4,28 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.2.0] — 2027-01-01
 
 ### Added
+- **Collections**: group games into collections of your own and use them as tags. Make them from the side menu or **Settings → Collections**, add a game from its menu or its page (**Add to collection…**), see one by picking it in the side menu, and see a game's collections on its page. A game can be in several collections, they follow linking, unlinking and removing games, and they are part of the library backup. Sorting, search and drag order keep working inside a collection.
+- **Grid density**: **Settings → Appearance → Grid density** chooses Comfortable, Default or Compact spacing between posters and under their titles. Default looks as before.
+- **Theme repository**: **Settings → Appearance → Theme repository** lists ready-made themes with colour previews and applies one with a click. Five new dark themes are included, and you can point it at another HTTPS theme index. Nothing from an index is run.
+- **PlayStation account** (unofficial): sign in under **Settings → Accounts** or in the setup, in a private window showing Sony's own sign-in page, and your PS4 and PS5 games (bought or played) are listed. The PS4 and PS5 versions of a game are one entry. They are console games, so they are listed as not installed and Play explains that they can't be started on this PC. GameLobbies keeps only the playstation.com session, encrypted by Windows; Sony can change its website at any time, and then the account asks you to sign in again.
 - **Arrange the library yourself**: drag a game on the main page to move it, or press **Ctrl** with an arrow key. Your order is kept under **Sort → Custom**, and works in every store, launcher and favorites list. Newly added games go to the end.
 - **Ten more stores**: installed games from Rockstar Games, Riot Games, HoYoPlay, Wargaming, Humble App, IndieGala, Legacy Games, Big Fish Games, Game Jolt and Meta Quest (PC VR) are found automatically. Each can be turned off under **Settings → Libraries**. No accounts or keys are needed.
+- **Google Play Games**: installed Android games from Google Play Games on PC are found and started like the other stores. Google runs every game in the same program, so their playtime is not tracked.
 - **Save backups** on the game page: back up a game's save folders, see every backup with its date, size and reason, and restore one after a preview of exactly which files would be added or replaced. The files you have now are always backed up first, other files in the folder are left alone, and a restore that fails puts everything back. One game can have several save folders, and linked versions of a game keep theirs apart.
-- **Finding save folders**: GameLobbies suggests save folders for about 10,000 Steam and GOG games, recognized by their store number and never by title alone. Most come from the community-made [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest) list (source: [PCGamingWiki](https://www.pcgamingwiki.com/)), and you confirm the folder before it is used. For every other game, choose the folder yourself.
+- **Finding save folders**: **Settings → Backup and sync → Find saves in your library** looks for the saves of every game at once, shows the folders with their size, and backs up the ones you leave ticked. GameLobbies knows about 11,000 games, recognized by their Steam or GOG number, or by their exact name when they have none (Epic Games titles, games from other launchers and games you added yourself). Most come from the community-made [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest) list (source: [PCGamingWiki](https://www.pcgamingwiki.com/)), and you confirm the folder before it is used. For every other game, choose the folder on its page.
 - **Automatic save backups** after a tracked game has closed. They are off until you turn them on under **Settings → Backup and sync**, and each game can have its own choice. Saves that haven't changed make no new backup.
 - **Backup history**: name, pin, export, import, restore and delete backups. Older ones are removed when a game has more than you want to keep or the space limit is reached, but never a pinned one or the newest usable one.
 - **Backup location**: move your save backups to another folder or drive. They are copied and checked first, and the old copy stays until you delete it.
 
 ### Changed
 - The side menu lists every store that has games, not only the first eight.
+- Xbox and Epic Games are shown as **Installed games only** instead of promising a sign-in later.
+
+### Removed
+- The **Plugins / Add-ons** settings page. It only stored a name that nothing used, and its link to the Playnite catalog suggested that Playnite add-ons work in GameLobbies. They don't: they are programs made for Playnite.
 
 ### Fixed
 - Games from stores that start from their own program (EA app, Ubisoft Connect, Amazon Games, itch.io and others) now start in their own folder, so games that look for their files there no longer fail to open.

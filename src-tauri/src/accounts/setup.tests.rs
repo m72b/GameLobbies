@@ -103,7 +103,12 @@ fn the_setup_shows_on_a_fresh_install_and_the_banner_otherwise() {
     assert!(!is_fresh(&conn).unwrap());
     let stores = info(None, true).stores;
     assert_eq!(stores.len(), SetupStore::ALL.len());
-    let signs_in = [SetupStore::Steam, SetupStore::Gog, SetupStore::Battlenet];
+    let signs_in = [
+        SetupStore::Steam,
+        SetupStore::Gog,
+        SetupStore::Battlenet,
+        SetupStore::Playstation,
+    ];
     assert!(stores
         .iter()
         .all(|s| s.sign_in == signs_in.contains(&s.id) && !s.note.is_empty()));

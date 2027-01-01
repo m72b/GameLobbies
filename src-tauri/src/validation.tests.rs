@@ -349,7 +349,7 @@ fn disabled_stores_must_be_known_and_distinct() {
 }
 
 #[test]
-fn settings_emulator_and_plugin_enforce_bounds_and_known_fields() {
+fn settings_and_emulator_enforce_bounds_and_known_fields() {
     assert_eq!(
         settings_patch(&json!({ "posterWidth": 220, "tracking": false })).unwrap()["posterWidth"],
         220
@@ -472,9 +472,38 @@ fn settings_emulator_and_plugin_enforce_bounds_and_known_fields() {
     }
     assert!(emulator(&json!({ "id": "x", "name": "X", "executable": "d:/emu/X.EXE", "args": "", "romFolders": [], "extensions": [] })).is_ok());
     assert!(emulator(&json!({ "id": "bad", "name": "Bad", "executable": "", "args": "", "romFolders": [], "extensions": ["iso"] })).is_err());
-    let manifest = json!({ "id": "sample-library", "name": "Sample", "version": "1.2.3", "kind": "library", "store": "Custom" });
-    assert_eq!(plugin_manifest(&manifest).unwrap().name, "Sample");
-    assert!(plugin_manifest(&with(manifest, "id", json!("../bad"))).is_err());
+}
+
+#[test]
+fn grid_density_is_one_of_three_names_and_old_settings_get_default() {
+    for ok in ["comfortable", "default", "compact"] {
+        assert_eq!(
+            settings_patch(&json!({ "gridDensity": ok })).unwrap()["gridDensity"],
+            ok
+        );
+    }
+    for bad in [
+        json!("tight"),
+        json!(""),
+        json!("Compact"),
+        json!(2),
+        json!(true),
+        json!(["compact"]),
+    ] {
+        assert!(
+            settings_patch(&json!({ "gridDensity": bad })).is_err(),
+            "{bad}"
+        );
+    }
+    assert_eq!(crate::types::Settings::default().grid_density, "default");
+    let old: crate::types::Settings = serde_json::from_value(json!({
+        "scanIntervalHours": 0, "posterWidth": 172, "showBadges": true, "animations": true,
+        "tracking": true, "theme": serde_json::to_value(crate::types::ThemeTokens::default()).unwrap()
+    }))
+    .unwrap();
+    assert_eq!(old.grid_density, "default");
+    let saved = backup(&json!({ "games": [], "settings": serde_json::to_value(crate::types::Settings::default()).unwrap() })).unwrap();
+    assert_eq!(saved.settings.unwrap().grid_density, "default");
 }
 
 #[test]

@@ -14,10 +14,6 @@ static COLOR: LazyLock<Regex> =
 static PIXELS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{1,2}px$").unwrap());
 static FONT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^[\w ,"'-]{1,80}$"#).unwrap());
 static EXTENSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\.[\da-z]{1,16}$").unwrap());
-static PLUGIN_ID: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^[a-z0-9][a-z0-9._-]{1,63}$").unwrap());
-static VERSION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$").unwrap());
 
 const ROUTE_KEYS: &[&str] = &[
     "sourceId",
@@ -92,6 +88,7 @@ const SETTINGS_KEYS: &[&str] = &[
     "motion",
     "wikimediaEnabled",
     "achievementNotifications",
+    "gridDensity",
 ];
 const RETIRED_SETTINGS_KEYS: &[&str] = &["steamId", "steamApiKey", "legendaryPath"];
 const EMULATOR_KEYS: &[&str] = &[
@@ -109,7 +106,6 @@ const EMULATOR_KEYS: &[&str] = &[
     "needsConfiguration",
     "addedAt",
 ];
-const PLUGIN_KEYS: &[&str] = &["id", "name", "version", "kind", "store", "manifestFolder"];
 const BACKUP_KEYS: &[&str] = &[
     "games",
     "settings",
@@ -120,6 +116,7 @@ const BACKUP_KEYS: &[&str] = &[
     "playSessions",
     "customLaunchers",
     "gameLinks",
+    "collections",
     "gameAchievementSources",
     "retroMatches",
 ];
@@ -641,6 +638,14 @@ pub fn settings_patch(value: &Value) -> Result<Map<String, Value>> {
             bail!("motion must be \"system\", \"full\", \"reduced\" or \"off\".");
         }
     }
+    if let Some(v) = map.get("gridDensity") {
+        if !v
+            .as_str()
+            .is_some_and(|d| crate::types::GRID_DENSITY_CHOICES.contains(&d))
+        {
+            bail!("gridDensity must be \"comfortable\", \"default\" or \"compact\".");
+        }
+    }
     if let Some(v) = map.get("steamGridDbStyles") {
         grid_styles(v)?;
     }
@@ -766,26 +771,6 @@ fn without(value: &Value, retired: &[&str]) -> Value {
         ),
         other => other.clone(),
     }
-}
-
-pub fn plugin_manifest(value: &Value) -> Result<PluginManifest> {
-    let mut m: PluginManifest = decode(
-        strict(value, PLUGIN_KEYS, "Plugin manifest")?,
-        "Plugin manifest",
-    )?;
-    if !PLUGIN_ID.is_match(&m.id) {
-        bail!("Plugin ID is invalid.");
-    }
-    short_text(&mut m.name, 128, "Plugin name")?;
-    if m.version.len() > 64 || !VERSION.is_match(&m.version) {
-        bail!("Plugin version must look like 1.2.3.");
-    }
-    if m.kind != "library" {
-        bail!("Only library plugins are supported.");
-    }
-    store(&m.store)?;
-    max_len(&m.manifest_folder, 8_192, "Manifest folder")?;
-    Ok(m)
 }
 
 pub fn lobby_cover_name(raw: &str) -> Option<&str> {
@@ -956,6 +941,10 @@ pub fn backup(value: &Value) -> Result<Backup> {
         .get("gameLinks")
         .map(crate::links::validate_backup)
         .transpose()?;
+    let collections = clean
+        .get("collections")
+        .map(crate::collections::validate_backup)
+        .transpose()?;
     let game_achievement_sources = clean
         .get("gameAchievementSources")
         .map(crate::achievements::validate_backup)
@@ -974,6 +963,7 @@ pub fn backup(value: &Value) -> Result<Backup> {
         play_sessions,
         launchers,
         game_links,
+        collections,
         game_achievement_sources,
         retro_matches,
     })

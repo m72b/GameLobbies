@@ -8,6 +8,7 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Store libraries](#store-libraries)
 - [Emulators and ROM library](#emulators-and-rom-library)
 - [Custom launchers](#custom-launchers)
+- [Collections](#collections)
 - [Linked games, versions and launch options](#linked-games-versions-and-launch-options)
 - [Launch options](#launch-options)
 - [Play session history](#play-session-history)
@@ -18,7 +19,6 @@ Detailed reference for GameLobbies's features. For an overview, installation and
 - [Save backups](#save-backups)
 - [Statistics](#statistics)
 - [Themes](#themes)
-- [Extensions](#extensions)
 - [Local data](#local-data)
 
 ## First-time setup
@@ -27,8 +27,8 @@ When GameLobbies starts with an empty library (no games and no library folders),
 
 1. **Welcome**: what GameLobbies does without any account.
 2. **Your stores**: pick the stores you use.
-3. **How to use each store**: for Steam, GOG and Battle.net, **Sign in**, **Installed files only** or **Skip**. Xbox and Epic Games are marked *sign-in coming soon* and can be set to installed files only; EA app, Ubisoft Connect and itch.io are installed files only. Amazon Games, Rockstar, Riot and the other stores, and emulators, need no setup.
-4. **Sign in** (only when you chose to sign in somewhere): one card per store. Steam: sign in through Steam, then add a free Steam Web API key in the same form as under **Settings → API keys** (see [Steam games you own](#steam-games-you-own-but-havent-installed)). GOG: see [Signing in to GOG](#signing-in-to-gog). Battle.net: see [Signing in to Battle.net](#signing-in-to-battlenet).
+3. **How to use each store**: for Steam, GOG and Battle.net, **Sign in**, **Installed files only** or **Skip**. PlayStation: **Sign in** or **Skip** (it has no installed files on a PC). Xbox, Epic Games, EA app, Ubisoft Connect and itch.io are installed files only. Amazon Games, Rockstar, Riot and the other stores, and emulators, need no setup.
+4. **Sign in** (only when you chose to sign in somewhere): one card per store. Steam: sign in through Steam, then add a free Steam Web API key in the same form as under **Settings → API keys** (see [Steam games you own](#steam-games-you-own-but-havent-installed)). GOG: see [Signing in to GOG](#signing-in-to-gog). Battle.net: see [Signing in to Battle.net](#signing-in-to-battlenet). PlayStation: see [Signing in to PlayStation](#signing-in-to-playstation).
 5. **Library folders**: add folders with PC games, ROMs or emulators.
 6. **Optional keys**: SteamGridDB and IGDB, as in [API keys](#api-keys).
 7. **All set**: **Finish and scan** scans your stores and folders.
@@ -37,7 +37,7 @@ A library that already has games shows an **Add store accounts** banner above th
 
 ### Accounts
 
-**Settings → Accounts** lists the store accounts. Steam shows whether you are signed in, the last sync, and **Sign in through Steam**, **Sync now**, **Sign out** and **Use**: **Account** (owned games and Steam playtime) or **Installed files only** (asks first; keeps the sign-in, removes the not-installed games it added and stops asking Steam until you choose Account again). Signing in to a different Steam account than before removes the previous account's not-installed games first. **Sign out** forgets the SteamID and the Steam Web API key and removes the not-installed games they added; games you favourited, played, rated or customized stay. GOG and Battle.net work the same way with **Sign in to …** (below); if a saved sign-in stops working, the row says **Sign in again**. Xbox and Epic Games are listed as coming in a later version; their installed games are found as before.
+**Settings → Accounts** lists the store accounts. Steam shows whether you are signed in, the last sync, and **Sign in through Steam**, **Sync now**, **Sign out** and **Use**: **Account** (owned games and Steam playtime) or **Installed files only** (asks first; keeps the sign-in, removes the not-installed games it added and stops asking Steam until you choose Account again). Signing in to a different Steam account than before removes the previous account's not-installed games first. **Sign out** forgets the SteamID and the Steam Web API key and removes the not-installed games they added; games you favourited, played, rated or customized stay. GOG, Battle.net and PlayStation work the same way with **Sign in to …** (below; for PlayStation, **Use** is **Account** or **Off**); if a saved sign-in stops working, the row says **Sign in again**. Xbox and Epic Games have no sign-in here and show **Installed only**: the games installed on this PC are found.
 
 ### Signing in through Steam
 
@@ -65,9 +65,19 @@ A library that already has games shows an **Add store accounts** banner above th
 - **Your sign-in**: the window is private (InPrivate) and keeps nothing after it closes. GameLobbies keeps only Battle.net's session cookies, encrypted for your Windows user. **Sign out** deletes them and removes the not-installed games it added.
 - **If the sign-in doesn't finish** (the page doesn't show its sign-in form, or stays on a page after you signed in): close the window; after 10 minutes the sign-in stops by itself. GameLobbies's log lists the pages the window showed and the kind of each problem the page ran into (for example a script error such as TypeError, a blocked request or an HTTP error), as sites and paths only: never the page's messages or anything you typed. That helps find the cause. Choose **Installed files only** for Battle.net meanwhile.
 
-### What the GOG and Battle.net accounts add
+### Signing in to PlayStation
 
-Games you already have (installed games found on this PC, or a game of the same store with the same title) are left exactly as they are; new ones are added as not installed. Games that leave your account later are removed again unless you played, rated or customized them; a sudden much shorter list is held back until a second sync agrees, and an empty list after a full one is never believed. Accounts are synced with library scans at most every 6 hours (30 minutes after an error, up to an hour when the store asks to slow down), and at once with **Sync now**.
+**Sign in to PlayStation** opens a small GameLobbies window titled *Sign in to PlayStation – <site>* with Sony's own sign-in page (my.account.sony.com). Sign in as usual, with Sony's two-step check if you use it. When playstation.com appears, GameLobbies checks the session with PlayStation, closes the window, says **Signed in to PlayStation** and lists your games.
+
+- **What is read**, from Rust, never from the page: the PS4 and PS5 games you bought (the **Purchased** list of your PlayStation game library) and the games you played recently. PS Plus monthly games, pre-orders and expired items are left out, unless you played them. The PS4 and PS5 versions of one game become one entry. PS3, PS Vita and PS Plus streaming games are not listed.
+- **Console games**: they can't run on a PC, so they are listed as not installed and **Play** says *… is a PlayStation console game, so it can't be started on this PC*. GameLobbies never starts anything for them. A PC version of the same game (for example on Steam) stays a separate entry.
+- **Unofficial**: Sony has no public interface for this; GameLobbies reads the data PlayStation's own library website uses, with your web session, so it can stop working or ask you to sign in again at any time. It does not use the PlayStation app's sign-in.
+- **Your sign-in**: the window is private (InPrivate) and keeps nothing after it closes. GameLobbies keeps only the playstation.com session cookies, encrypted for your Windows user, and never your Sony account cookie. When the session expires, the row says **Sign in again**. **Sign out** deletes the cookies and removes the games it added; games you favourited, rated or customized stay. To switch to another PlayStation account, sign out first.
+- **If the sign-in doesn't finish**: close the window; after 10 minutes the sign-in stops by itself. The log lists the pages the window showed, as sites and paths only.
+
+### What the GOG, Battle.net and PlayStation accounts add
+
+Games you already have (installed games found on this PC, or a game of the same store with the same title) are left exactly as they are; new ones are added as not installed. Games that leave your account later are removed again unless you played, rated or customized them. PlayStation is the exception: its games are only ever added, because Sony's list of played games can be cut short, and they go when you sign out or choose **Off**. For the other stores, a sudden much shorter list is held back until a second sync agrees, and an empty list after a full one is never believed. Accounts are synced with library scans at most every 6 hours (30 minutes after an error, up to an hour when the store asks to slow down), and at once with **Sync now**.
 
 ## Store libraries
 
@@ -85,6 +95,7 @@ The Windows scanners support these sources:
 | HoYoPlay, Legacy Games, Big Fish Games | Installed games from the Windows registry |
 | Humble App, IndieGala, Game Jolt | Installed games from each app's own list |
 | Meta Quest | Installed PC VR games from the Meta Horizon Link (Oculus) libraries |
+| Google Play Games | Installed Android games, from the Start menu shortcuts Google Play Games on PC makes. A game whose shortcut you delete there counts as not installed. They start through Google Play Games, which runs every game in the same program, so their playtime is not tracked |
 | Xbox / Microsoft Store | Best-effort installed game-package scan; package-name matching can miss games |
 
 Riot Games, HoYoPlay and Wargaming games start through their own launcher, and playtime counts from the game's folder, not the launcher. If a store's games are on a drive that isn't connected, that store's scan reports it and its entries stay as they are.
@@ -110,6 +121,10 @@ GameLobbies has a built-in source of game details that needs no key or account: 
 ### Motion
 
 Screens and game pages animate subtly: a game page grows out of the poster you clicked, the library fades when you switch launcher or filter, and buttons respond to a press. **Settings → Appearance → Reduce motion** sets this: **Full** always animates, **Follow Windows** (the default) uses Windows' animation setting, **Reduced** keeps only short fades, and **Off** turns every animation off. If Windows' *Animation effects* are off, Follow Windows reduces motion and Settings shows a note saying so; choose **Full** to see every animation anyway.
+
+### Grid density
+
+**Settings → Appearance → Grid density** sets how much room the library has between posters and under their titles. **Default** follows your theme's spacing, **Comfortable** is looser and **Compact** is tighter, so more games fit on screen. It works together with **Poster width** and with the spacing a theme sets.
 
 ### Startup and behavior
 
@@ -247,6 +262,17 @@ These show how the arguments are put together, for made-up launchers. They are n
 - A fixed flag with a folder: program `ArcadeBox.exe`, arguments `--portable --folder {target}`, target **Folder**. It runs `ArcadeBox.exe --portable --folder D:\Arcade\Pac-Man`.
 - The first example with launch options `-windowed -nosplash` on one game: it runs `ModHub.exe --open D:\Games\Retro\Chrono.iso -windowed -nosplash`. The confirmation lists the four arguments and says that 3 and 4 are the game's launch options.
 - A launcher that doesn't take games on its command line (for example one you only sign in to, which then unlocks its games' files): don't use arguments; set it to **Open it first, then start games directly** instead.
+
+## Collections
+
+Collections group games the way you like, for example "Co-op nights" or "Finish this year". They also work as tags: a game can be in as many collections as you want.
+
+- **Make one:** press **New collection** under **Collections** in the side menu, or use **Settings → Collections**. A name can have up to 40 characters, names are not case-sensitive ("Co-op" and "co-op" are the same), and you can have up to 100 collections.
+- **Add a game:** right-click a game and choose **Add to collection…**, or open its page and use **⋯ → Add to collection…** or the **Collections** block on the page. Tick the collections you want and press **Save**. You can also create a new collection in the same window.
+- **See a collection:** pick it under **Collections** in the side menu. The number next to it counts the games you can see (hidden games, and not-installed games when you show installed games only, are not counted). Sorting, search and your own drag order keep working inside a collection. Pick it again to go back to all games. When the side menu is folded, each collection shows its first letter.
+- **Rename or delete:** in **Settings → Collections**. Deleting a collection never deletes any game.
+
+Collections are kept when you remove a game from the library, link games (the linked game is in every collection its entries were in) and unlink them again (both games stay in the collections of the original). A game that is in a collection counts as customised, so a scan never removes it. Collections are part of **Back up library** and come back with **Restore**; backups made before collections existed still restore, and games that are not in your library are skipped.
 
 ## Linked games, versions and launch options
 
@@ -401,7 +427,9 @@ The date of a screenshot comes from its file name when it has a date in it (for 
 
 The **Save backups** section on a game's page copies that game's save files so you can go back to an earlier one. It is separate from **Export library**, which never contains save files.
 
-**Set it up.** GameLobbies knows where about 10,000 Steam and GOG games usually keep their saves, and offers the folder when it exists on your PC. Most of these come from the community-made [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest) list, built from [PCGamingWiki](https://www.pcgamingwiki.com/), and a few from BloodShed's [extra manifests](https://github.com/BloodShed-Oni/ludusavi-extra-manifests). It is part of GameLobbies, is updated with new versions, and nothing is looked up online. It can be wrong for your version, so check the folder before you use it. When a game has a folder for each account, each one is offered separately. Some games also keep saves in the Windows registry, which isn't backed up. For every other game, including all Epic Games titles, use **Choose folder…**. **Configure folders** adds more folders, picks the game version they belong to, and lists files to leave out, one per line: a name (`cache`), a pattern (`*.log`) or a path inside the folder (`Logs/old*`). Whole drives, Windows folders, your whole Documents or AppData folder and folders on a network share (`\\server\...`) can't be chosen. Linked files and folders inside a save folder are left out.
+**Set it up.** The quickest way is **Settings → Backup and sync → Find saves in your library**. It looks for the saves of every game in your library that isn't hidden or already set up, and lists the folders with their number of files and size. A game with one likely folder is ticked for you; one with several possible folders, a folder over 300 MB or an emulated game is not. Check the list and press **Back up**. You can also do it for one game on its page.
+
+GameLobbies knows where about 11,000 games usually keep their saves, and offers the folder when it exists on your PC. A game is recognized by its Steam or GOG number. If it has none, or the number isn't known, its exact name is used, for example for Epic Games titles, games from other launchers and games you added yourself; the suggestion then says so. Games that run in an emulator are never matched by name. Most of these come from the community-made [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest) list, built from [PCGamingWiki](https://www.pcgamingwiki.com/), and a few from BloodShed's [extra manifests](https://github.com/BloodShed-Oni/ludusavi-extra-manifests). It is part of GameLobbies, is updated with new versions, and nothing is looked up online. It can be wrong for your version, so check the folder before you use it. When a game has a folder for each account, each one is offered separately. Some games also keep saves in the Windows registry, which isn't backed up. For every other game, use **Choose folder…**. **Configure folders** adds more folders, picks the game version they belong to, and lists files to leave out, one per line: a name (`cache`), a pattern (`*.log`) or a path inside the folder (`Logs/old*`). Whole drives, Windows folders, your whole Documents or AppData folder and folders on a network share (`\\server\...`) can't be chosen. Linked files and folders inside a save folder are left out.
 
 **Back up now** copies the files, checks the copy and adds it to **View history**. When nothing has changed, no new backup is made. A backup can hold up to 50,000 files and 20 GB.
 
@@ -439,21 +467,11 @@ GameLobbies ships with a built-in dark fallback theme. Additional themes can be 
 
 Theme JSON example: [`themes/example.json`](../themes/example.json). CSS themes should define supported `--token-name` values inside a `:root` block.
 
-## Extensions
+### Theme repository
 
-Library integrations live in `src-tauri/src/importers/`. Each importer discovers games in the Rust backend and returns normalized game records with one or more launch routes. Scans are orchestrated in `src-tauri/src/scan.rs`.
+**Settings → Appearance → Theme repository** lists ready-made themes. Press **Browse themes** to load the list, then **Apply** on a card; the colours on each card show what the theme looks like. The built-in list comes from this project's [`themes`](../themes/index.json) folder. To use another list, paste its HTTPS address into **Index address**; **Use the default index** goes back.
 
-Community integrations are intended to use declarative manifests for identity and metadata. A manifest does not make downloaded code safe: third-party JavaScript should not be downloaded and executed inside the renderer or main process.
-
-```json
-{
-  "id": "example-library",
-  "name": "Example Library",
-  "version": "1.0.0",
-  "kind": "library",
-  "store": "Custom"
-}
-```
+An index is a small JSON file: `{ "version": 1, "themes": [{ "name", "author", "description", "file" }] }`. Each `file` is the name of a theme file (JSON or token-only CSS) in the same folder as the index. Only listed files in that folder are fetched, and they are checked the same way as any remote theme, so a theme can only change colours, corners, spacing, the font and the hover effect. Nothing is run. The address must be HTTPS on a public website name (no IP addresses or local names). The list is only fetched when you press **Browse themes** or **Apply**.
 
 ## Local data
 

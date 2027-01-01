@@ -10,7 +10,7 @@ import { BackloggdCard, type Backloggd } from './backloggd'
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
 
-const iconName: Record<AccountStore, string> = { steam: 'Steam', gog: 'GOG', battlenet: 'Battle.net', xbox: 'Xbox', epic: 'Epic Games' }
+const iconName: Record<AccountStore, string> = { steam: 'Steam', gog: 'GOG', battlenet: 'Battle.net', playstation: 'PlayStation', xbox: 'Xbox', epic: 'Epic Games' }
 
 export function useAccounts(say: (text: string) => void, onChanged: () => void) {
   const [statuses, setStatuses] = useState<AccountStatus[]>([])
@@ -53,10 +53,11 @@ export type Accounts = ReturnType<typeof useAccounts>
 
 const STEAM_NOTE = "Steam sign-in happens in your own web browser, on steamcommunity.com. Your password and Steam Guard approval go only to Steam; GameLobbies only receives your SteamID64 back, after Steam confirms it. You can close the browser tab afterwards."
 const GOG_NOTE = "GOG sign-in happens in your own web browser, on gog.com, with any way GOG offers (e-mail, Google, Discord and others). When GOG shows that you are signed in, copy the address from the browser's address bar (it starts with https://embed.gog.com/on_login_success) and paste it into GameLobbies. Unofficial: GameLobbies signs in with GOG Galaxy's public app id, as other open-source launchers do, and GOG could stop that at any time. GameLobbies keeps GOG's sign-in tokens encrypted by Windows; your password goes only to GOG."
+const PLAYSTATION_NOTE = "PlayStation signs in in GameLobbies's own private window showing Sony's real sign-in page. Your password goes only to Sony; GameLobbies keeps only the playstation.com session, encrypted by Windows. The games are read the way PlayStation's own website reads them, not through an official interface, so it can stop working. They are console games: GameLobbies lists them but can't start them on this PC."
 const WINDOW_NOTE = "Battle.net signs in in GameLobbies's own private window showing Battle.net's real sign-in page. Your password goes only to Battle.net; GameLobbies keeps only its session, encrypted by Windows. The account is read the way Battle.net's own website reads it, not through an official interface, so it can stop working; installed games are found either way."
 
 export function SignInNote({ store }: { store?: AccountStore }) {
-  const text = store === 'steam' ? STEAM_NOTE : store === 'gog' ? GOG_NOTE : store ? WINDOW_NOTE : [STEAM_NOTE, GOG_NOTE, WINDOW_NOTE].join(' ')
+  const text = store === 'steam' ? STEAM_NOTE : store === 'gog' ? GOG_NOTE : store === 'playstation' ? PLAYSTATION_NOTE : store ? WINDOW_NOTE : [STEAM_NOTE, GOG_NOTE, WINDOW_NOTE, PLAYSTATION_NOTE].join(' ')
   return <p className="account-note"><ShieldCheck size={16} aria-hidden="true" /><span>{text}</span></p>
 }
 
@@ -92,6 +93,7 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
   const [confirming, setConfirming] = useState<'out' | 'installed' | null>(null)
   const line = accountLine(status)
   const busy = accounts.busy === status.store
+  const isConsole = status.store === 'playstation'
   return <div className="account-row">
     <span className="store-badge small"><StoreIcon store={iconName[status.store]} /></span>
     <div className="account-main">
@@ -104,15 +106,15 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
         {(!status.signedIn || status.last?.needsSignIn) && <StoreSignIn accounts={accounts} status={status} />}
         {status.signedIn && <div className="account-actions">
           <label className="account-mode">Use<select value={status.mode} disabled={busy || status.signingIn} aria-label={'How GameLobbies uses ' + status.name} onChange={event => { const mode = event.target.value as AccountMode; if (mode === 'installed') setConfirming('installed'); else { setConfirming(null); void accounts.setMode(status.store, mode) } }}>
-            <option value="account">Account: owned games and playtime</option>
-            <option value="installed">Installed files only</option>
+            <option value="account">{isConsole ? 'Account: list my PlayStation games' : 'Account: owned games and playtime'}</option>
+            <option value="installed">{isConsole ? 'Off: list no PlayStation games' : 'Installed files only'}</option>
           </select></label>
           {status.store === 'steam' && !status.keySet && <button type="button" className="primary-button" onClick={() => openSheet('steam')}>Add API key</button>}
           <button type="button" className="secondary-button" disabled={busy || !canSync(status)} onClick={() => void accounts.sync(status.store)}><RefreshCw size={16} className={busy ? 'spin' : ''} /> Sync now</button>
           {confirming === 'out'
             ? <span className="confirm-group"><span>Sign out and remove the not-installed games it added?</span><button type="button" className="secondary-button danger" disabled={busy} onClick={() => { setConfirming(null); void accounts.signOut(status.store) }}>Sign out</button><button type="button" className="secondary-button" onClick={() => setConfirming(null)}>Cancel</button></span>
             : confirming === 'installed'
-              ? <span className="confirm-group"><span>Show installed games only and remove the not-installed games it added? Games you played, rated or customized stay.</span><button type="button" className="secondary-button danger" disabled={busy} onClick={() => { setConfirming(null); void accounts.setMode(status.store, 'installed') }}>Installed only</button><button type="button" className="secondary-button" onClick={() => setConfirming(null)}>Cancel</button></span>
+              ? <span className="confirm-group"><span>{isConsole ? 'Stop listing PlayStation games and remove the ones it added?' : 'Show installed games only and remove the not-installed games it added?'} Games you played, rated or customized stay.</span><button type="button" className="secondary-button danger" disabled={busy} onClick={() => { setConfirming(null); void accounts.setMode(status.store, 'installed') }}>{isConsole ? 'Turn off' : 'Installed only'}</button><button type="button" className="secondary-button" onClick={() => setConfirming(null)}>Cancel</button></span>
               : <button type="button" className="secondary-button" disabled={busy} onClick={() => setConfirming('out')}>Sign out</button>}
         </div>}
 
@@ -124,7 +126,7 @@ function AccountRow({ status, accounts }: { status: AccountStatus; accounts: Acc
 export function AccountsSection({ accounts, backloggd, onRunSetup }: { accounts: Accounts; backloggd: Backloggd; onRunSetup(): void }) {
   return <>
     <div className="settings-card">
-      <div className="card-heading"><div><h3>Store accounts</h3><p>Optional. Without an account GameLobbies lists the games installed on this PC. Signed in, it also lists the games you own but haven't installed: Steam (with a free Web API key, and Steam's playtime), GOG (unofficial, with GOG's playtime) and Battle.net. Signing out removes the not-installed games it added; games you played, rated or customized stay.</p></div></div>
+      <div className="card-heading"><div><h3>Store accounts</h3><p>Optional. Without an account GameLobbies lists the games installed on this PC. Signed in, it also lists the games you own but haven't installed: Steam (with a free Web API key, and Steam's playtime), GOG (unofficial, with GOG's playtime) and Battle.net. PlayStation (unofficial) lists your PS4 and PS5 games; they are console games, so GameLobbies can't start them. Signing out removes the not-installed games it added; games you played, rated or customized stay.</p></div></div>
       {accounts.statuses.map(status => <AccountRow key={status.store} status={status} accounts={accounts} />)}
       <SignInNote />
     </div>

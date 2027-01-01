@@ -1,0 +1,13 @@
+{
+  "name": "Graphite",
+  "bg": "#161616",
+  "surface": "#1e1e1e",
+  "surface2": "#2a2a2a",
+  "accent": "#d8d8dc",
+  "text": "#ededed",
+  "muted": "#9a9a9f",
+  "radius": "6px",
+  "gap": "12px",
+  "font": "Segoe UI Variable Text, Segoe UI, sans-serif",
+  "hover": "none"
+}

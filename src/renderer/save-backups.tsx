@@ -147,7 +147,7 @@ function JobBar({ job, onCancel, cancelling }: { job: SaveJob; onCancel?(): void
   </div>
 }
 
-function PathList({ roots }: { roots: Array<{ id: string; path: string; exists?: boolean }> }) {
+export function PathList({ roots }: { roots: Array<{ id: string; path: string; exists?: boolean }> }) {
   return <ul className="sb-paths">{roots.map(root => <li key={root.id}><code>{root.path}</code>{root.exists === false && <span className="sb-tag warn">Not found</span>}</li>)}</ul>
 }
 

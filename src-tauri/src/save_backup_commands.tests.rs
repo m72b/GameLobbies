@@ -155,3 +155,48 @@ fn a_real_process_of_the_game_is_seen_as_running_until_it_ends() {
     assert_eq!(state(), (GameState::Closed, None));
     assert_eq!(observe(&f.db, &tracker, "gone").0, GameState::Unknown);
 }
+
+#[test]
+fn the_library_search_lists_only_visible_games_with_folders_that_exist() {
+    let root = std::env::temp_dir().join(format!("gl-search-test-{}", uuid::Uuid::new_v4()));
+    let saves = root.join("Roaming").join("StardewValley").join("Saves");
+    std::fs::create_dir_all(&saves).unwrap();
+    let folders = Folders {
+        roaming: Some(root.join("Roaming")),
+        ..Default::default()
+    };
+    let guard = Guard::new(&folders, &root.join("data"), &[]);
+    let game = |id: &str, title: &str, hidden: bool| Game {
+        id: id.into(),
+        title: title.into(),
+        hidden,
+        routes: vec![route("local", id)],
+        ..Default::default()
+    };
+    let games = [
+        game("1", "Stardew Valley", false),
+        game("2", "Stardew Valley", true),
+        game("3", "Nobody Knows This Game", false),
+        game("4", "Terraria", false),
+    ];
+    let none = HashSet::new();
+    let run = |mapped: &HashSet<String>, used: &HashSet<String>| {
+        let found = search(&games, mapped, used, &folders, &guard);
+        let ids: Vec<String> = found.games.iter().map(|g| g.game_id.clone()).collect();
+        (found.checked, found.set_up, ids)
+    };
+    assert_eq!(run(&none, &none), (3, 0, vec![]), "an empty folder");
+    std::fs::write(saves.join("farm"), "12345").unwrap();
+    assert_eq!(run(&none, &none), (3, 0, vec!["1".to_string()]));
+    let found = search(&games, &none, &none, &folders, &guard);
+    let json = serde_json::to_value(&found).unwrap();
+    let folder = &json["games"][0]["candidates"][0];
+    assert_eq!((&folder["files"], &folder["bytes"]), (&1.into(), &5.into()));
+    assert_eq!(folder["confidence"], "choose");
+    assert_eq!(folder["tooLarge"], false);
+    let mapped = HashSet::from(["1".to_string()]);
+    assert_eq!(run(&mapped, &none), (3, 1, vec![]));
+    let used = HashSet::from([detection::key(&saves.to_string_lossy())]);
+    assert_eq!(run(&none, &used), (3, 0, vec![]));
+    std::fs::remove_dir_all(&root).unwrap();
+}

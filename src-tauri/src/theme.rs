@@ -121,6 +121,12 @@ pub async fn load_remote(raw_url: &str) -> Result<ThemeTokens> {
         bail!("Theme URLs must use HTTPS without credentials.");
     }
     let url = url::Url::parse(raw_url)?;
+    let body = fetch_text(&url, MAX_THEME_BYTES).await?;
+    parse_theme(url.path(), &body)
+}
+
+/// One GET with a timeout, no redirects and a size cap; the caller has checked the URL.
+pub async fn fetch_text(url: &url::Url, max: usize) -> Result<String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
         .redirect(reqwest::redirect::Policy::none())
@@ -136,8 +142,7 @@ pub async fn load_remote(raw_url: &str) -> Result<ThemeTokens> {
     if !response.status().is_success() {
         bail!("Theme server returned {}.", response.status().as_u16());
     }
-    let body = read_limited(response, MAX_THEME_BYTES).await?;
-    parse_theme(url.path(), &body)
+    read_limited(response, max).await
 }
 
 #[cfg(test)]

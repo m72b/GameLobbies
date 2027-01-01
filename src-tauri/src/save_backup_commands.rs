@@ -586,7 +586,8 @@ fn candidates(state: &AppState, game_id: &str) -> Result<Vec<Candidate>> {
         .iter()
         .flat_map(|m| m.roots.iter().map(|r| detection::key(&r.path)))
         .collect();
-    let mut list = detection::detect(&game, &folders, &guard);
+    let known = detection::list_for(std::iter::once(&game));
+    let mut list = detection::detect(&game, &known, &folders, &guard);
     list.retain(|c| {
         !c.roots
             .iter()
@@ -602,7 +603,7 @@ fn use_found(state: &AppState, game_id: &str, found: &Candidate) -> Result<Mappi
     let mapping = Mapping {
         id: uuid::Uuid::new_v4().to_string(),
         game_id: game_id.into(),
-        route_key: Some(found.route_key.clone()),
+        route_key: Some(found.route_key.clone()).filter(|k| !k.is_empty()),
         label: found.label.clone(),
         source: "catalog".into(),
         roots: found.roots.clone(),
@@ -621,6 +622,117 @@ pub async fn save_backups_get(app: AppHandle, game_id: String) -> CmdResult<View
 #[tauri::command]
 pub async fn save_backups_detect(app: AppHandle, game_id: String) -> CmdResult<Vec<Candidate>> {
     blocking(&app, move |state| candidates(state, &game_id)).await
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundGame {
+    game_id: String,
+    title: String,
+    emulated: bool,
+    candidates: Vec<FoundFolder>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundFolder {
+    #[serde(flatten)]
+    candidate: Candidate,
+    files: usize,
+    bytes: u64,
+    too_large: bool,
+}
+
+fn measure(candidate: Candidate) -> Option<FoundFolder> {
+    let never = AtomicBool::new(false);
+    let ctl = Ctl {
+        cancel: &never,
+        progress: &|_, _, _| {},
+    };
+    let mut found = FoundFolder {
+        candidate,
+        files: 0,
+        bytes: 0,
+        too_large: false,
+    };
+    for root in &found.candidate.roots {
+        match files::list_files(Path::new(&root.path), &ctl) {
+            Ok(listing) => {
+                found.files += listing.files.len();
+                found.bytes += listing.files.iter().map(|f| f.size).sum::<u64>();
+            }
+            Err(e) if e.is::<files::TooLarge>() => found.too_large = true,
+            Err(e) => {
+                log::warn!("A possible save folder could not be read: {e:#}");
+                return None;
+            }
+        }
+    }
+    (found.files > 0 || found.too_large).then_some(found)
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Search {
+    checked: usize,
+    set_up: usize,
+    games: Vec<FoundGame>,
+}
+
+fn search(
+    games: &[Game],
+    mapped: &HashSet<String>,
+    used: &HashSet<String>,
+    folders: &Folders,
+    guard: &Guard,
+) -> Search {
+    let visible = games.iter().filter(|g| !g.hidden);
+    let open = visible.clone().filter(|g| !mapped.contains(&g.id));
+    let known = detection::list_for(open.clone());
+    let mut found: Vec<FoundGame> = open
+        .filter_map(|game| {
+            let mut candidates = detection::detect(game, &known, folders, guard);
+            candidates.retain(|c| {
+                c.confidence != Confidence::NotFound
+                    && !c
+                        .roots
+                        .iter()
+                        .any(|r| used.contains(&detection::key(&r.path)))
+            });
+            let candidates: Vec<FoundFolder> = candidates.into_iter().filter_map(measure).collect();
+            (!candidates.is_empty()).then(|| FoundGame {
+                game_id: game.id.clone(),
+                title: game.title.clone(),
+                emulated: game.routes.iter().any(is_emulated),
+                candidates,
+            })
+        })
+        .collect();
+    found.sort_by_key(|g| g.title.to_lowercase());
+    Search {
+        checked: visible.clone().count(),
+        set_up: visible.filter(|g| mapped.contains(&g.id)).count(),
+        games: found,
+    }
+}
+
+#[tauri::command]
+pub async fn save_backups_search(app: AppHandle) -> CmdResult<Search> {
+    blocking(&app, move |state| {
+        let (games, mappings) = {
+            let conn = state.db.lock();
+            (db::all_games(&conn)?, backups::all_mappings(&conn)?)
+        };
+        let folders = Folders::from_windows();
+        let guard = guard(state, &folders)?;
+        let mapped = mappings.iter().map(|m| m.game_id.clone()).collect();
+        let used = mappings
+            .iter()
+            .flat_map(|m| m.roots.iter().map(|r| detection::key(&r.path)))
+            .collect();
+        Ok(search(&games, &mapped, &used, &folders, &guard))
+    })
+    .await
 }
 
 #[derive(Serialize)]

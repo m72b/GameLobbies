@@ -4,12 +4,12 @@
 // and a session's `seconds` are seconds; IGDB time to beat is seconds; `bytes` absent means unknown;
 // `percent` runs 0 to 100; a `day` is a local `YYYY-MM-DD`; a session under 10 s is never stored.
 
-export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Rockstar Games' | 'Riot Games' | 'HoYoPlay' | 'Wargaming' | 'IndieGala' | 'Legacy Games' | 'Big Fish Games' | 'Game Jolt' | 'Meta Quest' | 'Custom'
+export type Store = 'Steam' | 'Epic Games' | 'GOG' | 'EA app' | 'Battle.net' | 'Xbox' | 'PlayStation' | 'Ubisoft' | 'Emulator' | 'itch.io' | 'Amazon Games' | 'Humble' | 'Rockstar Games' | 'Riot Games' | 'HoYoPlay' | 'Wargaming' | 'IndieGala' | 'Legacy Games' | 'Big Fish Games' | 'Game Jolt' | 'Meta Quest' | 'Google Play Games' | 'Custom'
 export interface GameRoute { sourceId: string; store: Store; appId?: string; launchTarget: string; launchArgs?: string; installPath?: string; owned?: boolean; installed?: boolean; installStates?: Record<string, boolean>; playtimeMinutes?: number; lastPlayed?: number; emulatorId?: string; system?: string;  launcherId?: string;  assigned?: boolean;  name?: string }
 export interface Game { id: string; title: string; cover?: string; defaultCover?: string; store: Store; genre?: string; playtimeMinutes: number; playtimeSeconds?: number; lastPlayed?: number; hidden: boolean; favorite: boolean; routes: GameRoute[] }
 export interface LibraryStats { total: number; imported?: number; errors?: string[]; scannedAt?: number; local?: LocalScanSummary }
 export interface StoreStatus { id: StoreId; name: string; enabled: boolean; found?: number; error?: string; scannedAt?: number }
-export const storeIds = ['steam', 'epic', 'gog', 'ea', 'battlenet', 'ubisoft', 'amazon', 'itch', 'xbox', 'rockstar', 'riot', 'hoyoplay', 'wargaming', 'humble', 'indiegala', 'legacy', 'bigfish', 'gamejolt', 'meta'] as const
+export const storeIds = ['steam', 'epic', 'gog', 'ea', 'battlenet', 'ubisoft', 'amazon', 'itch', 'xbox', 'rockstar', 'riot', 'hoyoplay', 'wargaming', 'humble', 'indiegala', 'legacy', 'bigfish', 'gamejolt', 'meta', 'googleplay'] as const
 export type StoreId = typeof storeIds[number]
 export interface ThemeTokens { name: string; bg: string; surface: string; surface2: string; accent: string; text: string; muted: string; radius: string; gap: string; font: string; hover: string; backgroundImage?: string }
 export interface Settings { scanIntervalHours: number; posterWidth: number; showBadges: boolean; animations: boolean; tracking: boolean; theme: ThemeTokens; themeUrl?: string; themeName?: string;  steamGridDbAutoFetch: boolean
@@ -29,7 +29,12 @@ export interface Settings { scanIntervalHours: number; posterWidth: number; show
   motion: MotionPreference
   disabledStores: StoreId[]
   wikimediaEnabled: boolean
-  achievementNotifications: boolean }
+  achievementNotifications: boolean
+  gridDensity: 'comfortable' | 'default' | 'compact' }
+export interface Collection { id: string; name: string; createdAt: number; gameIds: string[] }
+export interface CollectionsAPI { list(): Promise<Collection[]>; create(name: string): Promise<Collection[]>; rename(id: string, name: string): Promise<Collection[]>; remove(id: string): Promise<Collection[]>; setForGame(gameId: string, collectionIds: string[]): Promise<Collection[]> }
+export interface ThemeRepoEntry { name: string; author: string; description: string; file: string; theme?: ThemeTokens; error?: string }
+export interface ThemeRepo { url: string; themes: ThemeRepoEntry[] }
 export type MotionPreference = 'system' | 'full' | 'reduced' | 'off'
 export const steamGridDbStyles = ['alternate', 'blurred', 'white_logo', 'material', 'no_logo'] as const
 export type SteamGridDbStyle = typeof steamGridDbStyles[number]
@@ -86,7 +91,6 @@ export interface LinkPreviewGame { id: string; title: string; store: string; cov
 export interface LinkPreviewRoute { gameId: string; store: Store; sourceId: string; name?: string; suggested: boolean; installed?: boolean; owned?: boolean; target: string }
 export interface LinkPreview { games: LinkPreviewGame[]; routes: LinkPreviewRoute[]; conflicts: { title: boolean; cover: boolean; hero: boolean; notes: boolean; igdb: boolean; favorite: boolean }; defaults: LinkChoices; playtimeSeconds: number; sessions: number }
 export interface UnlinkPreview { title: string; routes: string[]; remaining: string[]; restores: boolean; sessions: number; playtimeSeconds: number }
-export interface PluginManifest { id: string; name: string; version: string; kind: 'library'; store: Store; manifestFolder?: string }
 export interface SteamGridDbCover { id: number; url: string; thumb: string; width: number; height: number; style?: string; score?: number; upvotes?: number; downvotes?: number; author?: string }
 export interface SteamGridDbFetchSummary { updated: number; notFound: number; errors: string[] }
 export interface SteamGridDbKeyTest { ok: boolean; message: string }
@@ -146,7 +150,7 @@ export interface SteamOwnedAPI {
   save(key: string, steamId: string): Promise<SteamOwnedStatus>
   remove(): Promise<SteamOwnedStatus>
 }
-export type AccountStore = 'steam' | 'gog' | 'battlenet' | 'xbox' | 'epic'
+export type AccountStore = 'steam' | 'gog' | 'battlenet' | 'playstation' | 'xbox' | 'epic'
 export type AccountMode = 'account' | 'installed'
 export interface AccountStatus {
   store: AccountStore; name: string
@@ -207,7 +211,7 @@ export interface BackloggdAPI {
 }
 export type PastSessionState = 'available' | 'waiting' | 'sent' | 'tooShort' | 'tooOld'
 export interface PastSession { id: number; startedAt: number; endedAt: number; seconds: number;  day: string; state: PastSessionState }
-export type SetupStore = 'steam' | 'epic' | 'gog' | 'xbox' | 'battlenet' | 'ea' | 'ubisoft' | 'itch'
+export type SetupStore = 'steam' | 'epic' | 'gog' | 'xbox' | 'battlenet' | 'playstation' | 'ea' | 'ubisoft' | 'itch'
 export type SetupChoice = 'signin' | 'installed' | 'skip'
 export interface SetupState { version: number; completedAt?: number; skippedAt?: number; choices: Partial<Record<SetupStore, SetupChoice>> }
 export interface SetupStoreInfo { id: SetupStore; name: string; signIn: boolean; note: string }
@@ -373,6 +377,9 @@ export interface SaveBackupsView {
   interrupted?: InterruptedRestore
 }
 export interface SaveCandidate { id: string; routeKey: string; routeLabel: string; label: string; confidence: 'exact' | 'choose' | 'notFound'; note?: string; roots: Array<{ id: string; path: string }>; exclusions: string[] }
+export interface SaveFoundFolder extends SaveCandidate { files: number; bytes: number; tooLarge: boolean }
+export interface SaveSearchGame { gameId: string; title: string; emulated: boolean; candidates: SaveFoundFolder[] }
+export interface SaveSearch { checked: number; setUp: number; games: SaveSearchGame[] }
 export interface PickedSaveFolder { path: string; files: number; bytes: number; tooLarge: boolean; warning?: string }
 export interface SaveMappingInput { id?: string; routeKey?: string; label: string; paths: string[]; enabled: boolean; exclusions: string[] }
 export interface SaveBackupOutcome { view: SaveBackupsView; created: number; unchanged: number; warning?: string }
@@ -403,6 +410,7 @@ export interface SaveBackupNotice { gameId: string; title: string; kind: 'saved'
 export interface SaveBackupsAPI {
   get(gameId: string): Promise<SaveBackupsView>
   detect(gameId: string): Promise<SaveCandidate[]>
+  search(): Promise<SaveSearch>
   browseFolder(gameId: string): Promise<PickedSaveFolder | null>
   useCandidate(gameId: string, candidateId: string): Promise<SaveBackupsView>
   setMapping(gameId: string, mapping: SaveMappingInput): Promise<SaveBackupsView>
@@ -436,7 +444,8 @@ export interface LobbyAPI {
   settings: { get(): Promise<Settings>; save(settings: Partial<Settings>): Promise<Settings>; onChanged(callback: (settings: Settings) => void): () => void
     open(section?: SettingsSection): Promise<void>
     onOpen(callback: (section: SettingsSection | null) => void): () => void }
-  theme: { load(url: string): Promise<Settings>; reset(): Promise<Settings> }
+  theme: { load(url: string): Promise<Settings>; reset(): Promise<Settings>; repoList(indexUrl: string | null): Promise<ThemeRepo>; repoApply(indexUrl: string | null, file: string): Promise<Settings> }
+  collections: CollectionsAPI
   emulators: EmulatorsAPI
   launchers: LaunchersAPI
   roots: RootsAPI
@@ -444,7 +453,6 @@ export interface LobbyAPI {
   health: HealthAPI
   backup: { export(): Promise<string | null>; import(): Promise<number> }
   saveBackups: SaveBackupsAPI
-  plugins: { list(): Promise<PluginManifest[]>; install(): Promise<PluginManifest[]> }
   steamGridDb: SteamGridDbAPI
   steamOwned: SteamOwnedAPI
   accounts: AccountsAPI

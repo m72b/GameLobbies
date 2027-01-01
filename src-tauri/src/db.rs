@@ -195,6 +195,7 @@ fn migrate(db: &Connection, file: Option<&Path>) -> Result<()> {
     crate::screenshots::migrate(db)?;
     crate::backloggd::migrate(db)?;
     crate::save_backups::migrate(db)?;
+    crate::collections::migrate(db)?;
     db.execute(
         "INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
         params!["app", serde_json::to_string(&Settings::default())?],
@@ -697,7 +698,7 @@ const LOCAL_ONLY_SOURCES: [&str; 6] = [
 
 fn customized_game_ids(db: &Connection) -> Result<HashSet<String>> {
     let mut stmt = db
-        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source UNION SELECT gameId FROM retro_match WHERE chosenBy='user' UNION SELECT gameId FROM save_mappings UNION SELECT gameId FROM save_snapshots")?;
+        .prepare("SELECT gameId FROM game_page_custom UNION SELECT gameId FROM game_links UNION SELECT gameId FROM game_screenshots UNION SELECT gameId FROM game_notes UNION SELECT gameId FROM game_memories UNION SELECT gameId FROM game_input WHERE supportSource='user' OR preferred<>'' OR notes<>'' UNION SELECT gameId FROM game_achievement_source UNION SELECT gameId FROM retro_match WHERE chosenBy='user' UNION SELECT gameId FROM save_mappings UNION SELECT gameId FROM save_snapshots UNION SELECT gameId FROM collection_games")?;
     let ids = stmt
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -927,6 +928,7 @@ pub fn reset_playtime(db: &mut Connection) -> Result<Vec<Game>> {
 
 pub(crate) fn delete_game_rows(db: &Connection, id: &str) -> Result<()> {
     crate::links::delete_members(db, id)?;
+    crate::collections::forget_game(db, id)?;
     for sql in [
         "DELETE FROM play_sessions WHERE gameId=?",
         "DELETE FROM game_art WHERE gameId=?",
@@ -1634,25 +1636,6 @@ pub fn set_routes(db: &Connection, id: &str, routes: Vec<GameRoute>) -> Result<(
     Ok(())
 }
 
-pub fn plugins(db: &Connection) -> Result<Vec<Value>> {
-    let mut stmt = db.prepare("SELECT manifest FROM plugins")?;
-    let rows = stmt
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|s| serde_json::from_str(&s).ok())
-        .collect())
-}
-
-pub fn save_plugin(db: &Connection, manifest: &PluginManifest) -> Result<Vec<Value>> {
-    db.execute(
-        "INSERT OR REPLACE INTO plugins(id,manifest) VALUES(?,?)",
-        params![manifest.id, serde_json::to_string(manifest)?],
-    )?;
-    plugins(db)
-}
-
 pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     let games: Vec<Game> = backup
         .games
@@ -1696,6 +1679,9 @@ pub fn restore_backup(db: &mut Connection, backup: &Backup) -> Result<usize> {
     }
     if let Some(notes) = &backup.game_notes {
         crate::notes::restore_backup(&tx, notes, &parked)?;
+    }
+    if let Some(collections) = &backup.collections {
+        crate::collections::restore_backup(&tx, collections)?;
     }
     if let Some(sources) = &backup.game_achievement_sources {
         crate::achievements::restore_sources(&tx, sources, &parked)?;

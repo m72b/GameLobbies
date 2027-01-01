@@ -10,6 +10,7 @@ pub mod devtools;
 pub mod gog;
 pub mod http;
 pub mod launcher_clients;
+pub mod playstation;
 pub mod session;
 pub mod setup;
 pub mod signin;
@@ -39,15 +40,17 @@ pub enum AccountStore {
     Steam,
     Gog,
     Battlenet,
+    Playstation,
     Xbox,
     Epic,
 }
 
 impl AccountStore {
-    pub const ALL: [AccountStore; 5] = [
+    pub const ALL: [AccountStore; 6] = [
         Self::Steam,
         Self::Gog,
         Self::Battlenet,
+        Self::Playstation,
         Self::Xbox,
         Self::Epic,
     ];
@@ -57,6 +60,7 @@ impl AccountStore {
             Self::Steam => "steam",
             Self::Gog => "gog",
             Self::Battlenet => "battlenet",
+            Self::Playstation => "playstation",
             Self::Xbox => "xbox",
             Self::Epic => "epic",
         }
@@ -67,13 +71,17 @@ impl AccountStore {
             Self::Steam => "Steam",
             Self::Gog => "GOG",
             Self::Battlenet => "Battle.net",
+            Self::Playstation => "PlayStation",
             Self::Xbox => "Xbox",
             Self::Epic => "Epic Games",
         }
     }
 
     pub fn available(self) -> bool {
-        matches!(self, Self::Steam | Self::Gog | Self::Battlenet)
+        matches!(
+            self,
+            Self::Steam | Self::Gog | Self::Battlenet | Self::Playstation
+        )
     }
 
     fn unavailable(self) -> String {
@@ -439,7 +447,11 @@ pub async fn accounts_set_mode(
                 state.accounts.set_notice(
                     store,
                     true,
-                    format!("{} shows installed games only.", store.name()),
+                    if store == AccountStore::Playstation {
+                        "PlayStation games are turned off.".into()
+                    } else {
+                        format!("{} shows installed games only.", store.name())
+                    },
                 );
             }
             AccountMode::Account => {
@@ -498,10 +510,14 @@ pub async fn accounts_sync(
         return Err("Add your Steam Web API key first (Settings → API keys).".into());
     }
     if status.mode != AccountMode::Account {
-        return Err(format!(
-            "{} is set to installed games only. Choose Account to sync it.",
-            store.name()
-        ));
+        return Err(if store == AccountStore::Playstation {
+            "PlayStation is set to Off. Choose Account to sync it.".into()
+        } else {
+            format!(
+                "{} is set to installed games only. Choose Account to sync it.",
+                store.name()
+            )
+        });
     }
     if stores::is_synced_store(store) {
         stores::sync_now(&app, store).await.map_err(err)?;

@@ -3,13 +3,14 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const STORES: [&str; 21] = [
+pub const STORES: [&str; 23] = [
     "Steam",
     "Epic Games",
     "GOG",
     "EA app",
     "Battle.net",
     "Xbox",
+    "PlayStation",
     "Ubisoft",
     "Emulator",
     "itch.io",
@@ -24,6 +25,7 @@ pub const STORES: [&str; 21] = [
     "Big Fish Games",
     "Game Jolt",
     "Meta Quest",
+    "Google Play Games",
     "Custom",
 ];
 
@@ -263,9 +265,16 @@ pub struct Settings {
     pub wikimedia_enabled: bool,
     #[serde(default = "default_true")]
     pub achievement_notifications: bool,
+    #[serde(default = "default_grid_density")]
+    pub grid_density: String,
 }
 
 pub const MOTION_CHOICES: &[&str] = &["system", "full", "reduced", "off"];
+pub const GRID_DENSITY_CHOICES: &[&str] = &["comfortable", "default", "compact"];
+
+fn default_grid_density() -> String {
+    "default".to_string()
+}
 
 fn default_motion() -> String {
     "system".to_string()
@@ -307,6 +316,7 @@ impl Default for Settings {
             motion: default_motion(),
             wikimedia_enabled: true,
             achievement_notifications: true,
+            grid_density: default_grid_density(),
         }
     }
 }
@@ -342,18 +352,6 @@ fn manual_source() -> String {
     "manual".into()
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginManifest {
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    pub kind: String,
-    pub store: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub manifest_folder: Option<String>,
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionValues {
@@ -381,6 +379,7 @@ pub const STORE_SOURCES: &[(&str, &str)] = &[
     ("bigfish", "Big Fish Games"),
     ("gamejolt", "Game Jolt"),
     ("meta", "Meta Quest"),
+    ("googleplay", "Google Play Games"),
 ];
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -453,6 +452,8 @@ pub struct Backup {
     pub launchers: Option<Vec<crate::launchers::CustomLauncher>>,
     #[serde(default, rename = "gameLinks", skip_serializing_if = "Option::is_none")]
     pub game_links: Option<Vec<crate::links::LinkRecord>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collections: Option<Vec<crate::collections::CollectionBackup>>,
     #[serde(
         default,
         rename = "gameAchievementSources",

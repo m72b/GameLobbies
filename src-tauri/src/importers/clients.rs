@@ -1,5 +1,5 @@
 // Installed games of the smaller store clients: Rockstar, Riot, HoYoPlay, Wargaming, Humble App,
-// IndieGala, Legacy Games, Big Fish, Game Jolt and Meta Quest. Everything is read only, from each
+// IndieGala, Legacy Games, Big Fish, Game Jolt, Meta Quest and Google Play Games. Everything is read only, from each
 // client's own records. A game whose files are gone is left out; a game on a drive that is not
 // connected stops that store's scan, so its entries stay as they are.
 
@@ -28,7 +28,7 @@ impl Client {
     }
 }
 
-pub static CLIENTS: [Client; 10] = [
+pub static CLIENTS: [Client; 11] = [
     Client {
         id: "rockstar",
         name: "Rockstar Games",
@@ -126,7 +126,19 @@ pub static CLIENTS: [Client; 10] = [
             meta(c, &libraries)
         },
     },
+    Client {
+        id: "googleplay",
+        name: "Google Play Games",
+        source: "googleplay-installed",
+        scan: |c| match appdata("APPDATA", GOOGLE_PLAY_SHORTCUTS) {
+            Some(folder) => googleplay(c, &folder),
+            None => Ok(Vec::new()),
+        },
+    },
 ];
+
+const GOOGLE_PLAY_SHORTCUTS: &str = r"Microsoft\Windows\Start Menu\Programs\Google Play Games";
+const MAX_SHORTCUT_BYTES: u64 = 1024 * 1024;
 
 /// Routes that start a store client, which then starts the game: the client itself is never the game.
 pub fn starts_client(route: &GameRoute) -> bool {
@@ -272,6 +284,72 @@ impl Games {
     fn list(self) -> Vec<Game> {
         self.0.into_values().collect()
     }
+}
+
+/// Google Play Games makes a Start menu shortcut for each installed game. Its target is a launch
+/// link stored as UTF-16 in the shortcut's id list, which Windows doesn't report as a path.
+fn googleplay_app(shortcut: &[u8]) -> Option<String> {
+    static LINK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"googleplaygames://launch/\?id=([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)[&\x00]",
+        )
+        .unwrap()
+    });
+    if !shortcut.starts_with(&[0x4c, 0, 0, 0, 0x01, 0x14, 0x02, 0]) {
+        return None;
+    }
+    [0, 1].iter().find_map(|offset| {
+        let units: Vec<u16> = shortcut[*offset..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        LINK.captures(&String::from_utf16_lossy(&units))
+            .map(|found| found[1].to_string())
+    })
+}
+
+fn googleplay(client: &Client, folder: &Path) -> Result<Vec<Game>> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e).with_context(|| format!("Could not read {}", folder.display())),
+    };
+    let mut games = BTreeMap::new();
+    for entry in entries {
+        let path = entry?.path();
+        let shortcut = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+        if !shortcut || std::fs::metadata(&path)?.len() > MAX_SHORTCUT_BYTES {
+            continue;
+        }
+        let bytes =
+            std::fs::read(&path).with_context(|| format!("Could not read {}", path.display()))?;
+        let Some(app) = googleplay_app(&bytes).filter(|app| valid_id(app)) else {
+            continue;
+        };
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let title = crate::validation::display_text(&name, MAX_TITLE_CHARS);
+        if title.is_empty() {
+            continue;
+        }
+        let id = format!("{}:{}", client.id, app.to_lowercase());
+        let route = GameRoute {
+            source_id: client.source.into(),
+            store: client.name.into(),
+            launch_target: format!("googleplaygames://launch/?id={app}&lid=1&pid=1"),
+            app_id: Some(app),
+            installed: Some(true),
+            install_states: states(client.source, true),
+            ..Default::default()
+        };
+        games
+            .entry(id.clone())
+            .or_insert_with(|| super::single_route_game(id, title, client.name, None, route));
+    }
+    Ok(games.into_values().collect())
 }
 
 fn skipped(client: &Client, title: &str) {

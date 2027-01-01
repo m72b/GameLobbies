@@ -33,7 +33,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 ## Highlights
 
 **One library**
-- Finds installed games from Steam, Epic Games, GOG, Xbox / Microsoft Store, EA app, Battle.net, Ubisoft Connect, Amazon Games, itch.io, Rockstar Games, Riot Games, HoYoPlay, Wargaming, Humble App, IndieGala, Legacy Games, Big Fish Games, Game Jolt and Meta Quest automatically.
+- Finds installed games from Steam, Epic Games, GOG, Xbox / Microsoft Store, EA app, Battle.net, Ubisoft Connect, Amazon Games, itch.io, Rockstar Games, Riot Games, HoYoPlay, Wargaming, Humble App, IndieGala, Legacy Games, Big Fish Games, Game Jolt, Meta Quest and Google Play Games automatically.
 - Optional store sign-ins add the games you own but haven't installed, with their playtime: **Steam** (in your browser), **GOG** (in your browser) and **Battle.net**.
 - Scans your own game folders and emulator folders: 23 known emulators and 24 systems, with ROMs matched to the right emulator.
 - Custom launchers with your own name, icon, colour and start mode, including launchers that must be open and signed in before a game starts.
@@ -68,7 +68,8 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 **Fits your PC**
 - A calm dark interface where the cover art brings the colour, readable at any window size: the side menu folds into icons in a smaller window.
 - Launch on boot, minimize to tray and close to tray, so playtime tracking keeps running in the background.
-- Themes, a choice of how much motion you want, and a first-time setup that asks only what it needs.
+- Collections you make yourself, also usable as tags, with a list in the side menu.
+- Themes (with a built-in theme repository), a choice of grid density and how much motion you want, and a first-time setup that asks only what it needs.
 
 **Built to be safe**
 - Your library, playtime and settings stay on your PC. There is no GameLobbies account and no telemetry.
@@ -145,6 +146,7 @@ RetroAchievements only receives your username, your key and game numbers. GameLo
 | HoYoPlay, Legacy Games, Big Fish Games | Installed games from the Windows registry |
 | Humble App, IndieGala, Game Jolt | Installed games from each app's own list |
 | Meta Quest | Installed PC VR games from the Meta Horizon Link (Oculus) libraries |
+| Google Play Games | Installed Android games, from the Start menu shortcuts Google Play Games on PC makes |
 | Xbox / Microsoft Store | Installed game packages (best effort) |
 
 Each store can be turned off in **Settings → Libraries**.
