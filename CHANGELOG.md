@@ -4,6 +4,18 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [2.3.0] — 2027-01-01
+
+### Added
+- **Games found more than once**: when the same game comes from several places, for example Steam and PlayStation, the main page asks whether to merge them. Every copy is listed with its store or launcher, whether it is installed and its playtime, and you can merge them, choose the details, or keep them separate for good. Nothing is merged without your click, and a merged game can be split again.
+
+### Changed
+- PlayStation is asked for at most 100 requests in 15 minutes, far below what is known to cause trouble.
+- **Play** on a game with several copies uses the installed one, and never a console copy when there is another.
+
+### Fixed
+- Duplicate games are now also looked for after a store scan or an account sync, not only when you have library folders.
+
 ## [2.2.0] — 2027-01-01
 
 ### Added
