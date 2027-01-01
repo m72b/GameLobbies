@@ -259,7 +259,7 @@ export function SettingsView({ settings, onSettings, collections, say, keys, acc
             <div className="toggle-row"><div><b>Include humor covers</b></div><input type="checkbox" checked={settings.steamGridDbHumor} onChange={event => void save({ steamGridDbHumor: event.target.checked })} /></div>
           </div>
           <div className="settings-card">
-            <h3>Themes</h3><p className="muted-text settings-subhead">MyUI remote theme</p><p>Load token-only JSON or CSS from a trusted HTTPS URL. Theme content is validated and applied live. No remote scripts are executed.</p>
+            <h3>Themes</h3><p className="muted-text settings-subhead">LobbiesUI remote theme</p><p>Load token-only JSON or CSS from a trusted HTTPS URL. Theme content is validated and applied live. No remote scripts are executed.</p>
             <label className="field-label">Theme URL<input value={themeUrl || settings.themeUrl || ''} onChange={event => setThemeUrl(event.target.value)} placeholder="https://example.com/my-theme.json" /></label>
             <div className="settings-actions"><button className="primary-button" disabled={busy || !themeUrl.trim()} onClick={() => void doTheme()}><Paintbrush size={16} />{busy ? 'Loading…' : 'Load theme'}</button><button className="secondary-button" onClick={() => void resetTheme()}><RotateCcw size={16} /> Reset to default</button></div>
             {settings.themeName && settings.themeUrl && <div className="remote-tag">Remote theme · {settings.themeName}</div>}

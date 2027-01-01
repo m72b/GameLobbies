@@ -1,4 +1,4 @@
-// Remote MyUI themes: HTTPS JSON or token-only CSS, size-limited, never executed.
+// Remote LobbiesUI themes: HTTPS JSON or token-only CSS, size-limited, never executed.
 
 use crate::types::ThemeTokens;
 use crate::validation::is_https_url;
