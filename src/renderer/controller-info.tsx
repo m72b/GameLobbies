@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Gamepad2 } from 'lucide-react'
 import { MAX_INPUT_NOTES_CHARS, MAX_PREFERRED_CHARS } from '../shared/notes-types'
 import type { ControllerSupport, GameInput } from '../shared/notes-types'
+import { Fold } from './fold'
 import './game-notes.css'
 
 const none: GameInput = { support: 'unknown', supportSource: '', preferred: '', notes: '', updatedAt: 0, steamCheckedAt: 0 }
 export const SUPPORT_LABELS: Record<ControllerSupport, string> = { full: 'Full controller support', partial: 'Partial controller support', none: 'Keyboard & mouse only', unknown: 'Unknown (automatic)' }
+const SHORT_LABELS: Record<ControllerSupport, string> = { full: 'Full', partial: 'Partial', none: 'Keyboard & mouse', unknown: 'Unknown' }
 const CONTROLLERS = ['Xbox', 'PlayStation', 'Switch Pro', 'Steam Controller', 'Keyboard & mouse', 'Other']
 
 export function useGameInput(gameId: string) {
@@ -66,7 +68,7 @@ export function ControllerBlock({ gameId, state }: { gameId: string; state: Game
   }
 
   const source = input.supportSource === 'steam' ? 'From Steam' : input.supportSource === 'user' ? 'Set by you' : ''
-  return <div className="gp-side-block"><div className="detail-label">Controller</div>
+  return <Fold side name="controller" title="Controller" summary={SHORT_LABELS[input.support]} after={error && <div className="form-error" role="alert">{error}</div>}>
     <div className="yn-fields">
       <label>Support
         <select value={input.support} disabled={!loaded} onChange={event => change({ support: event.target.value as ControllerSupport })}>
@@ -85,7 +87,6 @@ export function ControllerBlock({ gameId, state }: { gameId: string; state: Game
         <textarea value={input.notes} rows={3} maxLength={MAX_INPUT_NOTES_CHARS} disabled={!loaded} placeholder="e.g. use Steam Input layout X" onChange={event => change({ notes: event.target.value })} />
       </label>
       <small className="muted-text" role="status">{saved ? 'Saved' : ''}</small>
-      {error && <div className="form-error" role="alert">{error}</div>}
     </div>
-  </div>
+  </Fold>
 }

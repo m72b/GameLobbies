@@ -10,6 +10,8 @@ import { ACHIEVEMENT_LIMIT, SHOT_LIMIT, buildTimeline, filterTimeline, kindsPres
 import { Icon as AchievementIcon } from './achievements'
 import { Lightbox, type LightboxImage } from './igdb-details'
 import { formatTime } from './format'
+import { Fold } from './fold'
+import { firstLine } from '../shared/folds'
 import './game-notes.css'
 
 const empty: GameNotes = { rating: null, notes: '', updatedAt: 0, memories: [] }
@@ -109,8 +111,7 @@ export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shot
     timer.current = window.setTimeout(() => save(gameId, value), 800)
   }
 
-  return <section className="yn-section">
-    <h2>Notes</h2>
+  return <><Fold name="notes" title="Notes" summary={firstLine(text) || (loaded ? 'None' : '')} after={error && <div className="form-error" role="alert">{error}</div>}>
     <textarea className="yn-notes" value={text} maxLength={MAX_NOTES_CHARS} rows={5} disabled={!loaded}
       placeholder="Quick notes about this game, only for you" aria-label="Notes"
       onChange={event => edit(event.target.value)} onBlur={() => { if (dirty.current) save(gameId, text) }} />
@@ -118,9 +119,9 @@ export function GameNotesSection({ gameId, shots, sets }: { gameId: string; shot
       <span role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : ''}</span>
       <span>{text.length} / {MAX_NOTES_CHARS}</span>
     </div>
-    {error && <div className="form-error" role="alert">{error}</div>}
+    </Fold>
     <Memories gameId={gameId} memories={data.memories} shots={shots} sets={sets} onData={setData} />
-  </section>
+  </>
 }
 
 const FILTERS: Array<[TimelineFilter, string]> = [['all', 'All'], ['written', 'Written'], ['achievements', 'Achievements'], ['screenshots', 'Screenshots']]
@@ -142,6 +143,7 @@ function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; m
   const named = useMemo(() => sets.some(set => set.provider !== 'steam' && set.achievements.some(item => item.unlocked)) || sets.filter(set => set.achievements.some(item => item.unlocked)).length > 1, [sets])
   const timeline = useMemo(() => buildTimeline(memories, shots, merged), [memories, shots, merged])
   const counts = useMemo(() => timelineCounts(timeline), [timeline])
+  const total = counts.written + counts.achievements + counts.screenshots
   const showFilter = kindsPresent(counts) > 1
   const active: TimelineFilter = showFilter ? filter : 'all'
   const filtered = useMemo(() => filterTimeline(timeline, active), [timeline, active])
@@ -173,11 +175,9 @@ function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; m
   }
   const shotLabel = (shot: Screenshot, index: number) => `Screenshot ${index + 1} · ${shotMoment(shot).taken ? 'taken' : 'added'} ${new Date(shotMoment(shot).at).toLocaleDateString()}`
 
-  return <div className="yn-memories">
-    <div className="yn-memories-head">
-      <h3>Memories</h3>
-      {editing === null && <button className="secondary-button yn-add" onClick={() => open()}>Add memory</button>}
-    </div>
+  return <Fold name="memories" title="Memories" summary={total > 0 ? String(total) : 'None'}
+    action={editing === null && <button type="button" className="secondary-button" onClick={() => open()}>Add memory</button>}
+    after={viewerIndex >= 0 && <Lightbox images={lightboxImages} index={viewerIndex} onIndex={index => setViewer(pictures[index]?.id ?? null)} onClose={closeViewer} />}>
     {editing !== null && <form className="yn-form" onSubmit={event => { event.preventDefault(); submit() }}>
       <label>Date<input type="date" value={date} min="1970-01-01" max="2200-12-31" required onChange={event => { setDate(event.target.value); setDateTouched(true) }} /></label>
       <label>What happened<textarea value={text} maxLength={MAX_MEMORY_CHARS} rows={3} autoFocus onChange={event => setText(event.target.value)} /></label>
@@ -242,6 +242,5 @@ function Memories({ gameId, memories, shots, sets, onData }: { gameId: string; m
       })}
     </ol>}
     {filtered.length > days.length || (allDays && filtered.length > 5) ? <button type="button" className="secondary-button yn-more-days" aria-expanded={allDays} onClick={() => setAllDays(value => !value)}>{allDays ? 'Show fewer days' : 'Show all ' + filtered.length + ' days'}</button> : null}
-    {viewerIndex >= 0 && <Lightbox images={lightboxImages} index={viewerIndex} onIndex={index => setViewer(pictures[index]?.id ?? null)} onClose={closeViewer} />}
-  </div>
+  </Fold>
 }

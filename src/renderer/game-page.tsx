@@ -19,6 +19,8 @@ import { launcherOfRoute, playLauncher } from '../shared/launchers'
 import { ShortcutControls } from './game-shortcuts'
 import { LauncherBlock } from './launcher-assign'
 import { ImageWall, useScreenshots } from './image-wall'
+import { Fold, FoldHead, useFold } from './fold'
+import { folderName } from '../shared/save-backups'
 import { GameNotesSection, YourScore } from './game-notes'
 import { ControllerBadge, ControllerBlock, useGameInput } from './controller-info'
 import { AchievementsSection, timelineSets, useAchievements } from './achievements'
@@ -76,6 +78,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const [igdbPicking, setIgdbPicking] = useState(false)
   const [wikiPicking, setWikiPicking] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const activityFold = useFold('activity')
   const [tool, setTool] = useState<{ index: number; tool: RouteTool } | null>(null)
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [argsPending, setArgsPending] = useState(false)
@@ -175,6 +178,9 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
   const hasLiveRow = sessions.some(item => !item.endedAt)
   const steamEntry = additionOf(game, stats?.store)
   const activityRows = mergeActivity(sessions, steamEntry ? [steamEntry] : [])
+  const liveOnTop = !!running && isRunning && !hasLiveRow
+  const hasActivity = activityRows.length > 0 || isRunning
+  const shownRows = activityFold.open ? activityRows : activityRows.slice(0, liveOnTop ? 0 : 1)
   const menuItems: Array<[string, () => void]> = [
     ['Edit metadata', () => actions.edit(game)],
     ['Customize page', () => setCustomizing(true)],
@@ -277,17 +283,19 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
 
     <div className="gp-body">
       <section className="gp-activity">
-        <div className="gp-activity-head"><h2>Activity</h2><button type="button" className="secondary-button" onClick={() => setHistoryOpen(true)}>All sessions</button></div>
+        {hasActivity
+          ? <FoldHead title="Activity" summary={activityFold.open ? '' : 'Latest'} open={activityFold.open} onToggle={activityFold.toggle} controls="gp-activity-list">{activityFold.open && <button type="button" className="secondary-button" onClick={() => setHistoryOpen(true)}>All sessions</button>}</FoldHead>
+          : <div className="gp-activity-head"><h2>Activity</h2></div>}
         {historyOpen && <SessionHistory gameId={game.id} title={game.title} running={running ? [running] : []} onClose={() => setHistoryOpen(false)} />}
-        {sessions.length === 0 && !isRunning && !steamEntry
+        {!hasActivity
           ? <div className="gp-empty">No play sessions recorded yet. Sessions appear here once you play{settings.tracking ? '.' : ' (tracking is off in settings).'}</div>
-          : <ul className="gp-sessions">
-            {running && isRunning && !hasLiveRow && <li className="live">
+          : <ul className="gp-sessions" id="gp-activity-list">
+            {running && liveOnTop && <li className="live">
               <div><b>{formatDate(running.startedAt)}</b><small>{formatTime(running.startedAt)}</small></div>
               <span className="gp-tag">{sourceLabel(running.source)}</span>
               <span className="gp-dur"><span className="gp-live-dot" /> {formatClock(elapsedSeconds(running.startedAt, now))}</span>
             </li>}
-            {activityRows.map(row => {
+            {shownRows.map(row => {
               if (row.kind === 'steam') return <li key="steam-added" className="gp-steam-row" title={addedTooltip(row.entry)}>
                 <SteamAddedText entry={row.entry} />
                 <SteamTag source={row.entry.source} />
@@ -303,13 +311,15 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
               </li>
             })}
           </ul>}
-        <div className="gp-summary">
+        {hasActivity && activityFold.open && <div className="gp-summary">
           <div><span>Sessions</span><b>{stats?.sessionCount ?? 0}</b></div>
           <div><span>First played</span><b>{formatDate(stats?.firstPlayed)}</b></div>
-        </div>
+        </div>}
         <IgdbAbout view={igdb} wiki={wiki} title={game.title} onSearch={() => setIgdbPicking(true)} onWikiSearch={() => setWikiPicking(true)} />
-        <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} />
-        <SaveBackupsSection key={game.id} gameId={game.id} title={game.title} />
+        <div className="gp-folds">
+          <GameNotesSection gameId={game.id} shots={shots} sets={achievementSets} />
+          <SaveBackupsSection key={game.id} gameId={game.id} title={game.title} />
+        </div>
       </section>
 
       <div className="gp-wall-col">
@@ -363,13 +373,10 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         <IgdbRatings view={igdb} />
         <ControllerBlock gameId={game.id} state={inputState} />
         <BackloggdGameRow gameId={game.id} title={game.title} onAdded={onBackloggdAdded} hidden={game.hidden} tracked={!settings.trackingExcludedGameIds.includes(game.id)} connected={backloggdConnected} />
-        <div className="gp-side-block"><div className="detail-label">Install folder</div>
+        <Fold side name="folder" title="Install folder" summary={installFolder ? folderName(installFolder) : 'Unknown'}>
           <div className="muted-text gp-path">{installFolder || 'Unknown'}</div>
           <button className="secondary-button gp-folder" onClick={() => actions.openFolder(game)}><FolderOpen size={16} /> Open folder</button>
-        </div>
-        <div className="gp-side-block"><div className="detail-label">Playtime</div>
-          <div className="gp-totals"><div><span>Total</span><b>{formatTotal(totalSeconds)}</b></div><div><span>Last two weeks</span><b>{formatTotal(stats?.lastTwoWeeksSeconds ?? 0)}</b></div></div>
-        </div>
+        </Fold>
       </aside>
     </div>
   </div>

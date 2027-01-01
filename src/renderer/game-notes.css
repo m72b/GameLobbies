@@ -15,17 +15,11 @@
 .yn-link{border:0;background:transparent;color:var(--muted);font-size:12px;padding:0;text-decoration:underline}
 .yn-link:hover{color:var(--text)}
 
-.yn-section{margin-top:32px;border-top:1px solid var(--line);padding-top:24px}
-.yn-section h2{margin:0 0 12px;font-family:var(--display);font-size:16px;font-weight:700;letter-spacing:0}
 .yn-notes,.yn-form textarea,.yn-form input,.yn-form select,.yn-fields input,.yn-fields textarea,.yn-fields select{width:100%;box-sizing:border-box;padding:8px 12px;font:inherit;font-size:13px}
 .yn-notes,.yn-form textarea,.yn-fields textarea{resize:vertical;min-height:80px;line-height:1.5}
 .yn-notes:focus,.yn-form textarea:focus,.yn-form input:focus,.yn-form select:focus,.yn-fields input:focus,.yn-fields textarea:focus,.yn-fields select:focus{border-color:color-mix(in srgb,var(--accent) 70%,transparent)}
 .yn-hint{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;min-height:16px;margin-top:4px}
 
-.yn-memories{margin-top:24px}
-.yn-memories-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
-.yn-memories-head h3{margin:0;font-size:14px;font-weight:500}
-.yn-add{height:32px;font-size:13px}
 .yn-form{display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
 .yn-form label,.yn-fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .yn-form-actions{display:flex;justify-content:flex-end;gap:8px}

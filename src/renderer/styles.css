@@ -231,7 +231,7 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .gp-route-select svg:last-child{color:var(--muted);pointer-events:none}
 .gp-stats{display:flex;flex-wrap:wrap;gap:12px 32px}
 .gp-stat{display:flex;flex-direction:column;gap:4px}
-.gp-stat span,.gp-summary span,.gp-totals span{font-size:12px;color:var(--muted)}
+.gp-stat span,.gp-summary span{font-size:12px;color:var(--muted)}
 .gp-stat b{font-family:var(--mono);font-size:14px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
 .gp-tail{margin-left:auto;display:flex;align-items:center;gap:16px;flex:none}
 .gp-track{white-space:nowrap;display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
@@ -259,8 +259,8 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .gp-tag{font-size:12px;color:var(--muted);white-space:nowrap}
 .gp-dur{text-align:right;font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
 .gp-summary{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:16px}
-.gp-summary>div,.gp-totals>div{display:flex;flex-direction:column;gap:4px}
-.gp-summary b,.gp-totals b{font-family:var(--mono);font-size:14px;font-weight:400;font-variant-numeric:tabular-nums}
+.gp-summary>div{display:flex;flex-direction:column;gap:4px}
+.gp-summary b{font-family:var(--mono);font-size:14px;font-weight:400;font-variant-numeric:tabular-nums}
 .gp-side{display:flex;flex-direction:column;gap:24px}
 .gp-poster{aspect-ratio:2/3;width:100%;border-radius:var(--radius);display:flex;align-items:flex-end;justify-content:center;padding:16px;text-align:center}
 .gp-poster span{font-size:16px;font-weight:500;text-shadow:0 2px 8px #000;overflow-wrap:anywhere}
@@ -269,7 +269,6 @@ body,select{-webkit-user-select:none;user-select:none}img,a{-webkit-user-drag:no
 .gp-route-row{display:flex;align-items:center;gap:8px;padding:4px 0}
 .gp-path{word-break:break-all;margin-bottom:8px}
 .gp-folder{height:32px;font-size:13px}
-.gp-totals{display:flex;flex-wrap:wrap;gap:12px 32px}
 .run-badge{position:absolute;left:8px;top:8px;z-index:2;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:6px;background:var(--chrome);color:var(--text);font-size:12px;font-weight:500}
 .run-badge.launching .gp-live-dot{background:var(--warn)}
 .np-dot{flex:none;width:16px;display:grid;place-items:center}

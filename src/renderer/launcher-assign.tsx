@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Link2, X } from 'lucide-react'
+import { Fold } from './fold'
 import { LauncherIcon } from './launcher-icon'
 import { assignTargetLabel, isLabelOnly, linkedMessage, playsWithText } from '../shared/launchers'
 import type { AssignmentOption, CustomLauncher, Game } from '../shared/types'
@@ -39,7 +40,7 @@ export function LauncherBlock({ game, launchers, libraryVersion, onOpenLink, onU
   }
 
   if (launchers.length === 0) return null
-  return <div className="gp-side-block gp-launchers"><div className="detail-label">Launchers</div>
+  return <Fold side name="launchers" className="gp-launchers" title="Launchers" summary={listed.map(option => byId.get(option.launcherId)!.name).join(', ') || 'None'}>
     {listed.length === 0 && <div className="muted-text">Not in any custom launcher</div>}
     {listed.map(option => {
       const launcher = byId.get(option.launcherId)!
@@ -51,7 +52,7 @@ export function LauncherBlock({ game, launchers, libraryVersion, onOpenLink, onU
     })}
     {canLink && <div className="gp-launcher-add"><button type="button" className="secondary-button" onClick={onOpenLink}><Link2 size={16} /> Link to launcher…</button></div>}
     {error && <div className="form-error" role="alert">{error}</div>}
-  </div>
+  </Fold>
 }
 
 export function LinkLauncherDialog({ game, launchers, onGames, onClose }: {
