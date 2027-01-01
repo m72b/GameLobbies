@@ -84,6 +84,22 @@ Work branch: `feature/big-plan` (local only). Started 2027-01-01 from 2.4.0 (`f1
 - **Part 5:** the plan says a deleted game is "marked missing". The code removes a missing game completely when it
   has none of your own data, and marks it only otherwise. That rule is older than the plan and was kept.
 
+## Versions and commits
+
+To release a version, use its last commit:
+
+| Version | Commit |
+| --- | --- |
+| 2.4.1 | `2e141b0` |
+| 2.5.0 | `72bfe53` |
+| 2.6.0 | `0be5d9e` |
+| 2.6.1 | `3aacdc9` |
+| 2.7.0 | `6c615d8` |
+| 2.8.0 | the commit named "chore(release): 2.8.0, complete the version bump", **not** `ea03ac2` |
+
+`ea03ac2` changed only `package.json`, because my script stopped halfway. You asked for no rewritten history, so the
+rest of the bump is in the commit after it.
+
 ## Skipped
 
 - **Part 3, step 3 (messages made in Rust, about 700):** they need a message name each and touch nearly every backend
