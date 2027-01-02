@@ -26,7 +26,7 @@ Used My own Pictures and didn't use some random pictures
 
 GameLobbies brings the games you already own into one library: Steam, Epic, GOG, Battle.net, Xbox and other store games, your own PC games, custom launchers and emulator ROM folders. It shows them as a cover-art grid, launches each one through the right store, emulator or launcher, and keeps track of your playtime, all on your own PC.
 
-GameLobbies is **my first Rust project**. It started as an Electron app and was rebuilt with a Rust backend on [Tauri 2](https://tauri.app/), which made it much lighter: the installer is about 6 MB instead of 125 MB, and it uses less memory. I'm still learning Rust, so feedback, issues and pull requests are very welcome.
+GameLobbies is **my first Rust project**. It started as an Electron app and was rebuilt with a Rust backend on [Tauri 2](https://tauri.app/), which made it much lighter: the installer is about 9 MB instead of 125 MB, and it uses less memory. I'm still learning Rust, so feedback, issues and pull requests are very welcome.
 
 > **Bring your own games.** GameLobbies does not include, download or link to games, ROMs, BIOS or firmware files, or emulators. It only finds and launches what you have installed or own yourself.
 
