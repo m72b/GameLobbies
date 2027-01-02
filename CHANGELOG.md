@@ -4,6 +4,23 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [2.17.0] — 2027-01-02
+
+### Added
+- **Series** on the Statistics page: the series with two or more of your games, biggest first, with their covers, number of games and average rating.
+- **Where your games come from**: a world map with each country shaded by how many of your games its developers made (the busiest in the accent color, fewer in less of it), and the top countries as a list. Choose a country on the map or in the list to see its games.
+- Game details from IGDB now include the game's series (collections and franchises) and the developers' countries. Stored details are refreshed as games are opened or by **Fetch details**, which shows how many games still need them; older details stay until the new ones arrive.
+
+### Fixed
+- A game that IGDB no longer lists keeps its stored details instead of losing them at the next refresh.
+
+## [2.16.0] — 2027-01-02
+
+### Changed
+- **Statistics** is now one scrolling page instead of four tabs, with a row of links to its sections: play time with a bar for each of the last 12 months, ratings with a bar for each rating and your highest rated games, most played, the genres you play most, how your taste changed per year, studios (developers or publishers), the platforms you played on, games by decade, finished games (also those finished more than once), a play calendar and the library figures. Everything the old tabs showed is still there.
+- Every game on the Statistics page opens its page, and **Back** returns to Statistics at the same place.
+- **Include hidden games** applies to every section. Linked games count once. Genres, studios, platforms and release years come from the details already stored for each game; nothing new is fetched and nothing is saved.
+
 ## [2.15.0] — 2027-01-01
 
 ### Added

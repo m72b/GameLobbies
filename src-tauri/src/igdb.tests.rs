@@ -502,7 +502,7 @@ async fn games_are_fetched_with_images_and_time_to_beat() {
         .body
         .clone();
     assert_eq!(ttb, query_time_to_beat(7));
-    assert!(query_by_id(7).contains("screenshots.image_id,artworks.image_id"));
+    assert!(query_by_id(7, false).contains("screenshots.image_id,artworks.image_id"));
 
     let (base, _) = serve(Arc::new(|req: &Req| {
         if req.target.starts_with("/oauth2/token") {
@@ -569,7 +569,7 @@ fn steam_external_queries_take_only_digits() {
         assert!(query_steam_external(bad, SourceField::Category).is_none());
     }
     assert_eq!(
-        query_by_id(72),
+        query_by_id(72, false),
         format!("fields {GAME_FIELDS}; where id = 72; limit 1;")
     );
 }
@@ -897,7 +897,7 @@ async fn token_is_requested_once_in_the_body_and_reused() {
         assert_eq!(g.method, "POST");
         assert_eq!(g.header("client-id"), Some(ID));
         assert_eq!(g.header("authorization"), Some(&*format!("Bearer {TOKEN}")));
-        assert_eq!(g.body, query_by_id(72));
+        assert_eq!(g.body, query_by_id(72, false));
         assert!(!g.body.contains(SECRET) && !g.target.contains(SECRET));
     }
 }
@@ -1234,6 +1234,35 @@ async fn refresh_keeps_the_user_choice_and_caches_misses() {
     );
 }
 
+#[tokio::test]
+async fn a_game_igdb_no_longer_returns_keeps_its_details_and_is_not_asked_again() {
+    let (base, _) = serve(Arc::new(|req: &Req| {
+        if req.target.starts_with("/oauth2/token") {
+            return token_ok();
+        }
+        (200, "[]".into())
+    }))
+    .await;
+    let state = IgdbState::default();
+    let api = api_for(&base, &state);
+    for source in ["auto", "user"] {
+        let db = library_with("g1");
+        let g = db::get_game(&db.lock(), "g1").unwrap().unwrap();
+        let mut old = row(Some(2), 1, source);
+        old.json = Some(r#"{"igdbId":2,"name":"Kept","summary":"S","shape":2}"#.into());
+        db::put_metadata(&db.lock(), "g1", &old).unwrap();
+        let out = refresh_game(&api, &db, &g).await.unwrap();
+        assert!(!out.found);
+        let c = db::cached_metadata(&db.lock(), "g1").unwrap().unwrap();
+        assert_eq!((c.igdb_id, c.source.as_str()), (Some(2), source));
+        assert!(is_fresh(&c, now_ms()), "{source}");
+        let m = view(Some(c), true, false, &|u| u.to_string())
+            .metadata
+            .unwrap();
+        assert_eq!((m.name.as_str(), m.summary.as_deref()), ("Kept", Some("S")));
+    }
+}
+
 #[test]
 fn merges_keep_user_choices_and_redo_automatic_matches() {
     let db = library_with("keep");
@@ -1275,4 +1304,155 @@ fn views_re_sanitize_stored_json() {
     assert!(v.checked);
     let none = view(None, false, false, &|u| u.to_string());
     assert!(!none.checked && none.metadata.is_none());
+}
+
+#[tokio::test]
+async fn game_query_asks_for_series_and_countries_and_falls_back_on_400() {
+    assert!(query_by_id(1, false).contains("involved_companies.company.country,"));
+    assert!(query_by_id(1, false)
+        .ends_with("collections.name,franchise.name,franchises.name; where id = 1; limit 1;"));
+    assert_eq!(
+        query_by_id(1, true),
+        format!("fields {GAME_FIELDS_MINIMAL}; where id = 1; limit 1;")
+    );
+    assert!(
+        !GAME_FIELDS_MINIMAL.contains("collections") && !GAME_FIELDS_MINIMAL.contains("country")
+    );
+    let (base, log) = serve(Arc::new(|req: &Req| {
+        if req.target.starts_with("/oauth2/token") {
+            token_ok()
+        } else if req.target == "/v4/games" && req.body.contains("collections") {
+            (400, "[]".into())
+        } else if req.target == "/v4/games" {
+            (
+                200,
+                r#"[{"id":7,"name":"G","genres":[{"name":"Puzzle"}]}]"#.into(),
+            )
+        } else {
+            (200, "[]".into())
+        }
+    }))
+    .await;
+    let state = IgdbState::default();
+    let g = api_for(&base, &state).game(7).await.unwrap().unwrap();
+    assert_eq!((g.name.as_str(), g.genres.len()), ("G", 1));
+    assert!(g.series.is_empty() && g.developer_countries.is_empty());
+    let games: Vec<String> = log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r.target == "/v4/games")
+        .map(|r| r.body.clone())
+        .collect();
+    assert_eq!(games, vec![query_by_id(7, false), query_by_id(7, true)]);
+
+    let (base, log) = serve(Arc::new(|req: &Req| {
+        if req.target.starts_with("/oauth2/token") {
+            token_ok()
+        } else {
+            (400, "[]".into())
+        }
+    }))
+    .await;
+    let state = IgdbState::default();
+    assert_eq!(
+        api_for(&base, &state).game(7).await.unwrap_err(),
+        IgdbError::BadRequest
+    );
+    let asked = log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r.target == "/v4/games")
+        .count();
+    assert_eq!(asked, 2, "asked once more, then gives up");
+}
+
+#[test]
+fn series_and_developer_countries_are_parsed_and_cleaned() {
+    let body = json!([{
+        "id": 1, "name": "Yakuza 0",
+        "collections": [{"id": 1, "name": "Yakuza"}, {"id": 2, "name": " yakuza "}, {"id": 3}, 5],
+        "franchise": {"id": 9, "name": "Like a Dragon"},
+        "franchises": [{"id": 9, "name": "Like a Dragon"}, {"id": 10, "name": "Sega \u{202E}Hits"}],
+        "involved_companies": [
+            {"company": {"name": "RGG", "country": 392}, "developer": true},
+            {"company": {"name": "RGG 2", "country": 392}, "developer": true},
+            {"company": {"name": "Sega", "country": 840}, "developer": false, "publisher": true},
+            {"company": {"name": "Odd", "country": 0}, "developer": true},
+            {"company": {"name": "Big", "country": 1000}, "developer": true},
+            {"company": {"name": "Text", "country": "392"}, "developer": true},
+            {"company": {"name": "Neg", "country": -4}, "developer": true},
+            {"company": {"name": "UK", "country": 826}, "developer": true}
+        ]
+    }]);
+    let m = parse_games(&body.to_string()).unwrap().unwrap();
+    assert_eq!(m.series, vec!["Yakuza", "Like a Dragon", "Sega Hits"]);
+    assert_eq!(m.developer_countries, vec![392, 826]);
+    assert_eq!(m.publishers, vec!["Sega"]);
+    let many: Vec<Value> = (1..40).map(|i| json!({"name": format!("S{i}")})).collect();
+    let m = parse_games(
+        &json!([{"id": 2, "name": "M", "collections": many, "franchise": 4}]).to_string(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(m.series.len(), MAX_LIST);
+    let out = serde_json::to_value(&m).unwrap();
+    assert!(out.get("developerCountries").is_none());
+}
+
+#[test]
+fn old_details_load_stay_visible_and_are_marked_for_a_refresh() {
+    let now = 1_000_000_000_000;
+    let old = CachedMetadata {
+        igdb_id: Some(9),
+        json: Some(
+            json!({"igdbId": 9, "name": "Old", "genres": ["Puzzle"], "shape": 2}).to_string(),
+        ),
+        fetched_at: now - 1000,
+        source: "auto".into(),
+    };
+    assert!(!is_fresh(&old, now), "shape 2 is refreshed");
+    let v = view(Some(old), true, true, &|u| u.to_string());
+    let m = v.metadata.unwrap();
+    assert_eq!((m.name.as_str(), m.genres.len()), ("Old", 1));
+    assert!(m.series.is_empty() && m.developer_countries.is_empty());
+    let stored = CachedMetadata {
+        igdb_id: Some(9),
+        json: Some(
+            json!({"igdbId": 9, "name": "N", "series": ["A", "a", ""], "developerCountries": [392, 0, 392, 5000], "shape": 3})
+                .to_string(),
+        ),
+        fetched_at: now - 1000,
+        source: "auto".into(),
+    };
+    assert!(is_fresh(&stored, now));
+    let m = view(Some(stored), true, false, &|u| u.to_string())
+        .metadata
+        .unwrap();
+    assert_eq!(
+        (m.series, m.developer_countries),
+        (vec!["A".to_string()], vec![392])
+    );
+}
+
+#[tokio::test]
+async fn a_failed_refresh_keeps_the_stored_details() {
+    let (base, _) = serve(Arc::new(|req: &Req| {
+        if req.target.starts_with("/oauth2/token") {
+            token_ok()
+        } else {
+            (500, "{}".into())
+        }
+    }))
+    .await;
+    let state = IgdbState::default();
+    let api = api_for(&base, &state);
+    let db = library_with("g1");
+    let mut old = row(Some(2), 1, "auto");
+    old.json = Some(json!({"igdbId": 2, "name": "Kept", "shape": 2}).to_string());
+    db::put_metadata(&db.lock(), "g1", &old).unwrap();
+    let g = db::get_game(&db.lock(), "g1").unwrap().unwrap();
+    assert!(refresh_game(&api, &db, &g).await.is_err());
+    assert_eq!(db::cached_metadata(&db.lock(), "g1").unwrap(), Some(old));
 }

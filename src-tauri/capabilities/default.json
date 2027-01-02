@@ -190,6 +190,7 @@
     "allow-recent-dismiss",
     "allow-stats-summary",
     "allow-stats-store-times",
+    "allow-stats-details",
     "allow-updates-check",
     "allow-updates-auto-check",
     "allow-updates-last",

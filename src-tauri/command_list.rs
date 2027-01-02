@@ -184,6 +184,7 @@ pub const COMMANDS: &[&str] = &[
     "recent_dismiss",
     "stats_summary",
     "stats_store_times",
+    "stats_details",
     "updates_check",
     "updates_auto_check",
     "updates_last",

@@ -356,6 +356,7 @@ const api: LobbyAPI = {
   },
   stats: {
     summary: includeHidden => call('stats_summary', { includeHidden }),
+    details: includeHidden => call('stats_details', { includeHidden }),
     storeTimes: () => call('stats_store_times')
   },
   recent: {

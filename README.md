@@ -26,7 +26,7 @@ Used My own Pictures and didn't use some random pictures
 
 GameLobbies brings the games you already own into one library: Steam, Epic, GOG, Battle.net, Xbox and other store games, your own PC games, custom launchers and emulator ROM folders. It shows them as a cover-art grid, launches each one through the right store, emulator or launcher, and keeps track of your playtime, all on your own PC.
 
-GameLobbies is **my first Rust project**. It started as an Electron app and was rebuilt with a Rust backend on [Tauri 2](https://tauri.app/), which made it much lighter: the installer is about 6 MB instead of 125 MB, and it uses less memory. I'm still learning Rust, so feedback, issues and pull requests are very welcome.
+GameLobbies is **my first Rust project**. It started as an Electron app and was rebuilt with a Rust backend on [Tauri 2](https://tauri.app/), which made it much lighter: the installer is about 9 MB instead of 125 MB, and it uses less memory. I'm still learning Rust, so feedback, issues and pull requests are very welcome.
 
 > **Bring your own games.** GameLobbies does not include, download or link to games, ROMs, BIOS or firmware files, or emulators. It only finds and launches what you have installed or own yourself.
 
@@ -61,7 +61,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 - Tracks play sessions for games you launch and for games you start elsewhere, including ROMs opened in an emulator.
 - Notices when you play a game that isn't in your library and offers to add it, with the time you already played.
 - Steam and GOG hours are added to every game they know: each game shows the larger of GameLobbies's own time and the store's, and the activity list says how much came from the store.
-- **Statistics**: an overview of your library, what you have and haven't played, your top playtime and how many games each store has.
+- **Statistics**: one page with your play time per month, a bar for each rating and your highest rated games, most played, favorite genres and how they changed, studios, platforms, series, a world map of where your games were made, decades, finished games, a play calendar and your library per store.
 - Full play history with exact times, corrections, a journal per session, and sharing as text or Markdown.
 - Optional: logs your finished sessions in your own Backloggd journal automatically, and fills in a game's log there (status, rating, dates, hours, review) when you choose to.
 
@@ -168,42 +168,11 @@ Each service is used under its own terms:
 
 GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser, and times you type in from it stay on your PC. It contacts Backloggd only if you connect your account, to log your own play sessions and the details of a game you choose to send; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
 
-## Building from source
+## Releases and updates
 
-**Requirements:**
-- Node.js 24;
-- Rust via `rustup` (the toolchain version is pinned in `rust-toolchain.toml`);
-- the Visual Studio C++ Build Tools.
+Every version is published on the [releases page](https://github.com/m72b/GameLobbies/releases) with its installer and notes. GitHub Actions builds the installer from the version's tag, and it is signed and published only after the maintainer approves it.
 
-```bash
-npm install
-npm run dev        # run the app with hot reload
-npm test           # Rust unit tests
-npm run test:web   # TypeScript tests
-npm run build      # release build and NSIS installer
-```
-
-`npm run build` makes an unsigned installer in `src-tauri/target/release/bundle/nsis` and needs no signing key. Only the release workflow signs updates; see [docs/RELEASING.md](docs/RELEASING.md).
-
-### Tech stack
-
-| Part | Technology |
-| --- | --- |
-| Backend | Rust, Tauri 2, SQLite (rusqlite), reqwest, the Windows API |
-| Interface | React 19, TypeScript, Vite, Tailwind CSS 4, running in WebView2 |
-| Tests and CI | Rust unit tests, Node test runner, GitHub Actions |
-
-### Project layout
-
-| Path | Contents |
-| --- | --- |
-| `src-tauri/src/` | Rust backend: commands, database, scanners, launchers, play tracking |
-| `src-tauri/src/importers/` | One importer per store |
-| `src-tauri/src/accounts/` | Store sign-ins and account syncs |
-| `src-tauri/src/wikimedia/` | Game details from Wikidata, Wikipedia and Wikimedia Commons |
-| `src/renderer/` | React interface |
-| `src/shared/` | Types and helpers shared by the interface, with their tests |
-| `docs/` | User guide, release process, design notes and manual test checks |
+GameLobbies tells you when a new release is out and installs it only when you click, after checking its signature.
 
 ## Contributing
 
@@ -224,5 +193,6 @@ GameLobbies is an independent project. It is not affiliated with or endorsed by 
 - [Playnite](https://playnite.link/) inspired the idea of one library for every store. GameLobbies includes none of its code or assets.
 - Cover art comes from the [SteamGridDB](https://www.steamgriddb.com/) community, and game details from [IGDB.com](https://www.igdb.com/), [Wikidata](https://www.wikidata.org/), [Wikipedia](https://en.wikipedia.org/) and [Wikimedia Commons](https://commons.wikimedia.org/).
 - Save folder suggestions: source [PCGamingWiki](https://www.pcgamingwiki.com/) and its contributors, through the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest) by Matthew T. Kennerly and, for a few more games, the [extra manifests](https://github.com/BloodShed-Oni/ludusavi-extra-manifests) by BloodShed (both [MIT License](docs/THIRD-PARTY-NOTICES.md)).
+- The world map on the Statistics page is built from [world-atlas](https://github.com/topojson/world-atlas) by Michael Bostock ([ISC License](docs/THIRD-PARTY-NOTICES.md)), from [Natural Earth](https://www.naturalearthdata.com/) data (public domain).
 - The [Quantico](https://fonts.google.com/specimen/Quantico) font by Matthew Desmond is bundled through [`@fontsource/quantico`](https://fontsource.org/fonts/quantico) under the [SIL Open Font License 1.1](https://openfontlicense.org/).
 - The app icon uses letter shapes from [Roboto](https://fonts.google.com/specimen/Roboto) (Apache License 2.0).
