@@ -4,6 +4,16 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
+## [Unreleased]
+
+### Added
+- **Series** on the Statistics page: the series with two or more of your games, biggest first, with their covers, number of games and average rating.
+- **Where your games come from**: a world map with each country shaded by how many of your games its developers made (the busiest in the accent color, fewer in less of it), and the top countries as a list. Choose a country on the map or in the list to see its games.
+- Game details from IGDB now include the game's series (collections and franchises) and the developers' countries. Stored details are refreshed as games are opened or by **Fetch details**, which shows how many games still need them; older details stay until the new ones arrive.
+
+### Fixed
+- A game that IGDB no longer lists keeps its stored details instead of losing them at the next refresh.
+
 ## [2.16.0] — 2027-01-02
 
 ### Changed

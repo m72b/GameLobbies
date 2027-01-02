@@ -1,7 +1,8 @@
 // The heavier half of the Statistics page (`stats_details`, read-only): the games the user played,
 // rated or finished ("your games") with their rating, genres, studios, release year and platform,
 // the recorded sessions, and the counts and averages built from them. Genres, studios and release
-// dates come from the stored IGDB details, else from the stored Wikidata details; nothing is fetched.
+// dates come from the stored IGDB details, else from the stored Wikidata details; series and the
+// developers' countries only from IGDB. Nothing is fetched.
 // Linked games are one row in `games`, so they count once. Anything stored that can't be read is
 // treated as missing. Grouping by month, day and year happens in the renderer, in local time.
 
@@ -19,6 +20,7 @@ const PLAYSTATION: &str = "PlayStation";
 const MIN_YEAR: i32 = 1950;
 const MAX_YEAR: i32 = 2100;
 const MAX_NAMES: usize = 12;
+const MIN_SERIES: usize = 2;
 
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +40,9 @@ pub struct StatsGame {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<String>,
     pub finished: u32,
+    pub series: Vec<String>,
+    /// ISO 3166-1 numeric codes of the developers' countries.
+    pub countries: Vec<u16>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
@@ -54,6 +59,16 @@ pub struct Ratings {
 #[serde(rename_all = "camelCase")]
 pub struct GroupStat {
     pub name: String,
+    pub games: usize,
+    pub rated: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub average: Option<f64>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CountryStat {
+    pub code: u16,
     pub games: usize,
     pub rated: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,6 +104,13 @@ pub struct StatsDetails {
     pub with_developers: usize,
     pub with_publishers: usize,
     pub with_year: usize,
+    /// Series with at least `MIN_SERIES` of your games, and the countries of the developers.
+    pub series: Vec<GroupStat>,
+    pub countries: Vec<CountryStat>,
+    pub with_series: usize,
+    pub with_countries: usize,
+    /// Your games with IGDB details stored before series and countries were asked for.
+    pub older_details: usize,
 }
 
 #[derive(Deserialize, Default)]
@@ -98,6 +120,9 @@ struct IgdbPart {
     developers: Vec<serde_json::Value>,
     publishers: Vec<serde_json::Value>,
     release_date: Option<serde_json::Value>,
+    series: Vec<serde_json::Value>,
+    developer_countries: Vec<serde_json::Value>,
+    shape: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize, Default)]
@@ -115,6 +140,9 @@ struct Facts {
     developers: Vec<String>,
     publishers: Vec<String>,
     year: Option<i32>,
+    series: Vec<String>,
+    countries: Vec<u16>,
+    older: bool,
 }
 
 /// Genre names that clearly mean the same genre, merged into IGDB's name (lower case in, as shown out).
@@ -252,7 +280,26 @@ fn igdb_facts(json: &str) -> Facts {
             .release_date
             .and_then(|v| v.as_i64())
             .and_then(year_of_ms),
+        series: names(&part.series, false),
+        countries: countries(&part.developer_countries),
+        older: part
+            .shape
+            .and_then(|v| v.as_u64())
+            .is_none_or(|s| s < u64::from(crate::igdb::CACHE_SHAPE)),
     }
+}
+
+/// ISO 3166-1 numeric codes (1 to 999), without repeats; at most `MAX_NAMES`.
+fn countries(items: &[serde_json::Value]) -> Vec<u16> {
+    let mut seen = HashSet::new();
+    items
+        .iter()
+        .filter_map(|v| v.as_u64())
+        .filter(|c| (1..=999).contains(c))
+        .map(|c| c as u16)
+        .filter(|c| seen.insert(*c))
+        .take(MAX_NAMES)
+        .collect()
 }
 
 fn wiki_facts(json: &str) -> Facts {
@@ -268,6 +315,7 @@ fn wiki_facts(json: &str) -> Facts {
             .as_ref()
             .and_then(|v| v.as_str())
             .and_then(year_of_text),
+        ..Default::default()
     }
 }
 
@@ -279,6 +327,9 @@ fn combine(igdb: Facts, wiki: Facts) -> Facts {
         developers: pick(igdb.developers, wiki.developers),
         publishers: pick(igdb.publishers, wiki.publishers),
         year: igdb.year.or(wiki.year),
+        series: igdb.series,
+        countries: igdb.countries,
+        older: igdb.older,
     }
 }
 
@@ -380,6 +431,29 @@ fn group<'a>(
     out
 }
 
+/// A collection and a franchise often hold the same games under two names; the name that comes first
+/// in the games' own list stays.
+fn drop_same_series(series: &mut Vec<GroupStat>, games: &[StatsGame]) {
+    let mut members: HashMap<String, (usize, Vec<usize>)> = HashMap::new();
+    for (i, game) in games.iter().enumerate() {
+        for (place, name) in game.series.iter().enumerate() {
+            let entry = members
+                .entry(name.to_lowercase())
+                .or_insert((place, vec![]));
+            entry.1.push(i);
+        }
+    }
+    let mut best: HashMap<&[usize], usize> = HashMap::new();
+    for (place, list) in members.values() {
+        let seen = best.entry(list).or_insert(*place);
+        *seen = (*seen).min(*place);
+    }
+    series.retain(|s| {
+        let (place, list) = &members[&s.name.to_lowercase()];
+        best[list.as_slice()] == *place
+    });
+}
+
 fn string_rows(conn: &Connection, sql: &str) -> Result<HashMap<String, String>> {
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt
@@ -462,7 +536,10 @@ pub fn details(conn: &Connection, include_hidden: bool) -> Result<StatsDetails> 
             year: facts.year,
             platform: game_platform(game),
             finished: done,
+            series: facts.series,
+            countries: facts.countries,
         });
+        out.older_details += usize::from(facts.older);
     }
 
     let index: HashMap<&str, i64> = out
@@ -509,6 +586,28 @@ pub fn details(conn: &Connection, include_hidden: bool) -> Result<StatsDetails> 
         .filter(|g| !g.publishers.is_empty())
         .count();
     out.with_year = out.games.iter().filter(|g| g.year.is_some()).count();
+    out.series = group(&out.games, |g| &g.series);
+    out.series.retain(|s| s.games >= MIN_SERIES);
+    drop_same_series(&mut out.series, &out.games);
+    out.with_series = out.games.iter().filter(|g| !g.series.is_empty()).count();
+    out.with_countries = out.games.iter().filter(|g| !g.countries.is_empty()).count();
+    let mut by_country: HashMap<u16, Tally> = HashMap::new();
+    for game in &out.games {
+        for code in &game.countries {
+            by_country.entry(*code).or_default().add(game.rating);
+        }
+    }
+    out.countries = by_country
+        .into_iter()
+        .map(|(code, t)| CountryStat {
+            code,
+            games: t.games,
+            rated: t.rated,
+            average: average(t.sum, t.rated),
+        })
+        .collect();
+    out.countries
+        .sort_by(|a, b| b.games.cmp(&a.games).then(a.code.cmp(&b.code)));
 
     let mut decades: HashMap<i32, Tally> = HashMap::new();
     for game in &out.games {

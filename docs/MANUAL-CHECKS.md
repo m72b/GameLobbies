@@ -56,6 +56,17 @@ Use an installer build on your own library. Nothing here changes any data.
 6. At 800 x 600 and in Arabic, Spanish and French: nothing is cut off or runs off the side, the rating bars still go from ½ star to 5 stars left to right, and the calendar is readable.
 7. On a fresh library with no sessions, ratings or details, the page shows short lines instead of empty charts.
 
+## Statistics: series and world map (Unreleased)
+
+Use an installer build on your own library with an IGDB key. Nothing here changes any data except the fetched details.
+
+1. Open **Statistics**: **Series** and **Where your games come from** are in the row of links. With details from 2.16.0 or earlier, both say how many games still need newer details. Press **Fetch details**: progress shows, **Cancel** stops it, and at the end the figures reload without leaving the page. Old details (genres, studios) stay visible the whole time.
+2. Compare a series and a country with a few game pages on IGDB: the games, their count and the developers' country (not the publisher's).
+3. Hover a country on the map and move through the list with Tab: each shows the name and number of games; the map itself is not a Tab stop. Choose a country on the map and in the list: its games are listed; open one and press **Back**: same place, same list open.
+4. In **Settings → Appearance**, pick a red accent, then a light custom theme: the busiest country is full red, others fade toward the land color, one-game countries are still clearly shaded, plain land stays readable.
+5. In Arabic: the text, list and legend read right to left, the map does not mirror. At 800 x 600 nothing runs off the side and the map is above the list.
+6. Remove the IGDB key: both sections show one line with **Manage in API keys**, no empty boxes.
+
 ## Status and finish history
 
 1. Set a game to **Backlog**: the side menu shows **Backlog** with a count of 1. Play the game for a few minutes: it becomes **Playing**.

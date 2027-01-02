@@ -398,3 +398,112 @@ fn a_large_library_is_summarized_quickly() {
     assert_eq!(d.sessions.len(), 20_000);
     assert_eq!(d.ratings.rated, 1000);
 }
+
+#[test]
+fn the_same_games_under_two_series_names_show_once() {
+    let game = |series: &[&str]| StatsGame {
+        series: series.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    };
+    let games = [
+        game(&["Souls", "FromSoftware"]),
+        game(&["Souls", "FromSoftware"]),
+        game(&["Halo", "Xbox"]),
+        game(&["Halo", "Xbox"]),
+        game(&["Xbox"]),
+    ];
+    let mut series = group(&games, |g| &g.series);
+    drop_same_series(&mut series, &games);
+    let names: Vec<&str> = series.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Xbox", "Halo", "Souls"]);
+}
+
+#[test]
+fn series_and_countries_are_grouped_and_older_details_counted() {
+    let db = Db::memory().unwrap();
+    let mut conn = db.lock();
+    put(
+        &mut conn,
+        &[
+            game("y0", 60, vec![route("steam", "1")]),
+            game("y1", 60, vec![route("steam", "2")]),
+            game("solo", 60, vec![route("steam", "3")]),
+            game("old", 60, vec![route("steam", "4")]),
+            game("wiki", 60, vec![route("steam", "5")]),
+            game("odd", 60, vec![route("steam", "6")]),
+        ],
+    );
+    igdb(
+        &conn,
+        "y0",
+        r#"{"igdbId":1,"name":"Y0","series":["Yakuza","Like a Dragon"],"developerCountries":[392],"shape":3}"#,
+    );
+    igdb(
+        &conn,
+        "y1",
+        r#"{"igdbId":2,"name":"Y1","series":["yakuza"],"developerCountries":[392,826,392],"shape":3}"#,
+    );
+    igdb(
+        &conn,
+        "solo",
+        r#"{"igdbId":3,"name":"Solo","series":["Alone"],"developerCountries":[840],"shape":3}"#,
+    );
+    igdb(
+        &conn,
+        "old",
+        r#"{"igdbId":4,"name":"Old","genres":["Puzzle"],"shape":2}"#,
+    );
+    wiki(
+        &conn,
+        "wiki",
+        "matched",
+        r#"{"qid":"Q1","label":"W","developers":["Dev"]}"#,
+    );
+    igdb(
+        &conn,
+        "odd",
+        r#"{"igdbId":6,"name":"Odd","series":[5,""],"developerCountries":[0,1000,"392",-1,3.5],"shape":3}"#,
+    );
+    rate(&conn, "y0", 4.0);
+    rate(&conn, "y1", 3.0);
+    let d = details(&conn, false).unwrap();
+    assert_eq!(
+        d.series,
+        [GroupStat {
+            name: "Yakuza".into(),
+            games: 2,
+            rated: 2,
+            average: Some(3.5)
+        }],
+        "a series needs two of your games"
+    );
+    assert_eq!(
+        d.countries,
+        [
+            CountryStat {
+                code: 392,
+                games: 2,
+                rated: 2,
+                average: Some(3.5)
+            },
+            CountryStat {
+                code: 826,
+                games: 1,
+                rated: 1,
+                average: Some(3.0)
+            },
+            CountryStat {
+                code: 840,
+                games: 1,
+                rated: 0,
+                average: None
+            }
+        ]
+    );
+    let get = |id: &str| d.games.iter().find(|g| g.id == id).unwrap();
+    assert_eq!(get("y1").countries, [392, 826]);
+    assert!(get("odd").series.is_empty() && get("odd").countries.is_empty());
+    assert!(get("wiki").series.is_empty() && get("wiki").countries.is_empty());
+    assert_eq!((d.with_series, d.with_countries), (3, 3));
+    assert_eq!(d.older_details, 1, "only the matched game with shape 2");
+}

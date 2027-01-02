@@ -1,7 +1,7 @@
 // Run with `npm run test:web` (Node strips the TypeScript types of stats.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { barWidth, busiest, calendarYears, dayTotals, daysInMonth, decadeGames, defaultDirection, finishedMoreThanOnce, formatPercent, formatRating, gamesRated, genreLabel, highestRated, initials, lastMonths, playedIn, playtimeBreakdown, ratingStep, shade, sortTop, storeHint, tasteByYear } from './stats.ts'
+import { barWidth, busiest, calendarYears, countryGames, dayTotals, daysInMonth, decadeGames, defaultDirection, finishedMoreThanOnce, formatPercent, formatRating, gamesRated, genreLabel, highestRated, initials, lastMonths, mapShare, playedIn, playtimeBreakdown, ratingStep, seriesGames, shade, sortTop, storeHint, tasteByYear } from './stats.ts'
 
 test('formatPercent: whole numbers, one decimal, tiny shares and bad input', () => {
   assert.equal(formatPercent(50), '50%')
@@ -124,4 +124,25 @@ test('initials and genre names', () => {
   assert.equal(initials('Naughty-Dog'), 'ND')
   assert.equal(genreLabel('Role-playing (RPG)'), 'Role-playing (RPG)')
   assert.equal(genreLabel('first-person shooter'), 'first-person shooter')
+})
+test('mapShare: none, a floor for one game, full for the busiest, a square-root scale in between', () => {
+  assert.equal(mapShare(0, 10), 0)
+  assert.equal(mapShare(-1, 10), 0)
+  assert.equal(mapShare(1, 1), 100, 'a single country')
+  assert.equal(mapShare(3, 3), 100, 'all equal')
+  assert.equal(mapShare(1, 100), 20)
+  assert.equal(mapShare(100, 100), 100)
+  assert.equal(mapShare(25, 100), 56, 'square root, not linear (44)')
+  let last = 0
+  for (let n = 1; n <= 100; n++) { const s = mapShare(n, 100); assert.ok(s >= last && s >= 20 && s <= 100); last = s }
+  assert.ok(mapShare(2, 200) > mapShare(1, 200), 'one dominant country leaves the others apart')
+})
+
+test('seriesGames and countryGames pick and order the games', () => {
+  const g = (id, extra) => ({ id, title: id, seconds: 0, genres: [], developers: [], publishers: [], finished: 0, series: [], countries: [], ...extra })
+  const games = [g('B', { series: ['Yakuza'], year: 2020, countries: [392], seconds: 5 }), g('A', { series: ['yakuza'], year: 2015, countries: [392, 826], seconds: 9 }), g('C', { series: ['Other'], countries: [826], seconds: 1 }), g('D', { series: ['Yakuza'] })]
+  assert.deepEqual(seriesGames(games, 'Yakuza').map(x => x.id), ['A', 'B', 'D'])
+  assert.deepEqual(countryGames(games, 392).map(x => x.id), ['A', 'B'])
+  assert.deepEqual(countryGames(games, 826).map(x => x.id), ['A', 'C'])
+  assert.deepEqual(countryGames(games, 4), [])
 })

@@ -61,7 +61,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 - Tracks play sessions for games you launch and for games you start elsewhere, including ROMs opened in an emulator.
 - Notices when you play a game that isn't in your library and offers to add it, with the time you already played.
 - Steam and GOG hours are added to every game they know: each game shows the larger of GameLobbies's own time and the store's, and the activity list says how much came from the store.
-- **Statistics**: one page with your play time per month, a bar for each rating and your highest rated games, most played, favorite genres and how they changed, studios, platforms, decades, finished games, a play calendar and your library per store.
+- **Statistics**: one page with your play time per month, a bar for each rating and your highest rated games, most played, favorite genres and how they changed, studios, platforms, series, a world map of where your games were made, decades, finished games, a play calendar and your library per store.
 - Full play history with exact times, corrections, a journal per session, and sharing as text or Markdown.
 - Optional: logs your finished sessions in your own Backloggd journal automatically, and fills in a game's log there (status, rating, dates, hours, review) when you choose to.
 
@@ -193,5 +193,6 @@ GameLobbies is an independent project. It is not affiliated with or endorsed by 
 - [Playnite](https://playnite.link/) inspired the idea of one library for every store. GameLobbies includes none of its code or assets.
 - Cover art comes from the [SteamGridDB](https://www.steamgriddb.com/) community, and game details from [IGDB.com](https://www.igdb.com/), [Wikidata](https://www.wikidata.org/), [Wikipedia](https://en.wikipedia.org/) and [Wikimedia Commons](https://commons.wikimedia.org/).
 - Save folder suggestions: source [PCGamingWiki](https://www.pcgamingwiki.com/) and its contributors, through the [Ludusavi manifest](https://github.com/mtkennerly/ludusavi-manifest) by Matthew T. Kennerly and, for a few more games, the [extra manifests](https://github.com/BloodShed-Oni/ludusavi-extra-manifests) by BloodShed (both [MIT License](docs/THIRD-PARTY-NOTICES.md)).
+- The world map on the Statistics page is built from [world-atlas](https://github.com/topojson/world-atlas) by Michael Bostock ([ISC License](docs/THIRD-PARTY-NOTICES.md)), from [Natural Earth](https://www.naturalearthdata.com/) data (public domain).
 - The [Quantico](https://fonts.google.com/specimen/Quantico) font by Matthew Desmond is bundled through [`@fontsource/quantico`](https://fontsource.org/fonts/quantico) under the [SIL Open Font License 1.1](https://openfontlicense.org/).
 - The app icon uses letter shapes from [Roboto](https://fonts.google.com/specimen/Roboto) (Apache License 2.0).

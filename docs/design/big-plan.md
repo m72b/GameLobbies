@@ -7,7 +7,6 @@ Only what is still to do. Finished parts are removed from here; what was built, 
 
 | Order | Feature | Size | Why | Version |
 | --- | --- | --- | --- | --- |
-| Now | Statistics: series and a map of studio countries | Medium | Needs two more facts per game from IGDB, and a world map drawing | Next middle number |
 | 1 | Console view and controller (Part 4), steps 4 to 7 | Large | A second full interface, as version 3. Nothing blocks it | 3.0.0 |
 | 2 | Backloggd import (Part 2b) | Small | One import window, no new data. Waits for a real export file | Next last number |
 | Later | Backloggd: several logs, replays and time to master (Part 2b) | Small | The first real send worked; not started | Next last number |

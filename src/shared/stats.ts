@@ -187,3 +187,20 @@ const GENRES: Record<string, TextKey> = {
 
 /** A well-known IGDB genre in the reader's language; any other name as it is stored. */
 export const genreLabel = (name: string) => Object.prototype.hasOwnProperty.call(GENRES, name) ? t(GENRES[name]) : name
+/** How strongly a country is shaded on the map, in percent of the accent: 0 with no games, the busiest gets 100,
+ * and from 20 for one game on a square-root scale, so one big country doesn't make the others look alike. */
+export function mapShare(games: number, most: number): number {
+  if (!(games > 0)) return 0
+  if (!(most > 1) || games >= most) return 100
+  return Math.round(20 + 80 * (Math.sqrt(games) - 1) / (Math.sqrt(most) - 1))
+}
+
+const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
+
+/** The games of a series, oldest release first, then by title. */
+export const seriesGames = (games: readonly StatsGame[], name: string) =>
+  games.filter(game => game.series.some(item => sameName(item, name))).sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || byTitle(a, b))
+
+/** The games made by developers from a country, most played first. */
+export const countryGames = (games: readonly StatsGame[], code: number) =>
+  games.filter(game => game.countries.includes(code)).sort((a, b) => b.seconds - a.seconds || byTitle(a, b))

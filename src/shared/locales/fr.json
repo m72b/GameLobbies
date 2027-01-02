@@ -2628,6 +2628,9 @@
   "stats.secStudios": "Studios",
   "stats.secPlatforms": "Plateformes sur lesquelles vous avez joué",
   "stats.navPlatforms": "Plateformes",
+  "stats.secSeries": "Séries",
+  "stats.secCountries": "D’où viennent vos jeux",
+  "stats.navCountries": "Pays",
   "stats.secDecades": "Jeux par décennie",
   "stats.navDecades": "Décennies",
   "stats.secFinished": "Terminés",
@@ -2683,6 +2686,24 @@
     "other": "Plateforme incertaine : {count} jeux"
   },
   "stats.platformsNote": "Un jeu compte pour une plateforme seulement si toutes ses façons d’y jouer sont sur cette plateforme.",
+  "stats.noSeries": "Les séries viennent d’IGDB. Aucune ne compte encore deux de vos jeux ou plus.",
+  "stats.seriesNote": "{known} jeux sur {total} ont une série connue. Seules les séries avec deux de vos jeux ou plus sont affichées.",
+  "stats.noCountries": "Les pays viennent d’IGDB, d’après le pays de chaque développeur. Aucun n’est encore enregistré.",
+  "stats.countriesNote": "{known} jeux sur {total} ont un développeur au pays connu. Un jeu peut compter pour plusieurs pays. Choisissez un pays pour voir ses jeux.",
+  "stats.worldMap": "Carte de vos jeux selon le pays du développeur. La liste à côté donne les mêmes chiffres.",
+  "stats.countryBar": {
+    "one": "{country} : {count} jeu",
+    "many": "{country} : {count} de jeux",
+    "other": "{country} : {count} jeux"
+  },
+  "stats.gamesFrom": "Origine : {country}",
+  "stats.olderDetails": {
+    "one": "{count} de vos jeux doit encore recevoir des détails plus récents d’IGDB. « Récupérer les détails » les demande pour toute la bibliothèque.",
+    "many": "{count} de vos jeux doivent encore recevoir des détails plus récents d’IGDB. « Récupérer les détails » les demande pour toute la bibliothèque.",
+    "other": "{count} de vos jeux doivent encore recevoir des détails plus récents d’IGDB. « Récupérer les détails » les demande pour toute la bibliothèque."
+  },
+  "stats.fetchDetails": "Récupérer les détails",
+  "stats.needsIgdb": "Les séries et les pays viennent d’IGDB, qui demande une clé gratuite.",
   "stats.decade": "Années {decade}",
   "stats.ratedCount": {
     "one": "{count} noté",

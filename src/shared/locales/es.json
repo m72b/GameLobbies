@@ -2628,6 +2628,9 @@
   "stats.secStudios": "Estudios",
   "stats.secPlatforms": "Plataformas en las que jugaste",
   "stats.navPlatforms": "Plataformas",
+  "stats.secSeries": "Series",
+  "stats.secCountries": "De dónde vienen tus juegos",
+  "stats.navCountries": "Países",
   "stats.secDecades": "Juegos por década",
   "stats.navDecades": "Décadas",
   "stats.secFinished": "Terminados",
@@ -2683,6 +2686,24 @@
     "other": "Plataforma no segura: {count} juegos"
   },
   "stats.platformsNote": "Un juego cuenta en una plataforma solo si todas sus formas de jugarlo están en ella.",
+  "stats.noSeries": "Las series vienen de IGDB. Aún no hay ninguna con dos o más de tus juegos.",
+  "stats.seriesNote": "{known} de {total} juegos tienen una serie conocida. Solo se muestran las series con dos o más de tus juegos.",
+  "stats.noCountries": "Los países vienen de IGDB, según el país de cada desarrollador. Aún no hay ninguno guardado.",
+  "stats.countriesNote": "{known} de {total} juegos tienen un desarrollador con país conocido. Un juego puede contar en varios. Elige un país para ver sus juegos.",
+  "stats.worldMap": "Mapa de tus juegos según el país del desarrollador. La lista de al lado tiene las mismas cifras.",
+  "stats.countryBar": {
+    "one": "{country}: {count} juego",
+    "many": "{country}: {count} de juegos",
+    "other": "{country}: {count} juegos"
+  },
+  "stats.gamesFrom": "Juegos de {country}",
+  "stats.olderDetails": {
+    "one": "{count} de tus juegos aún necesita detalles más recientes de IGDB. “Obtener detalles” los busca para toda tu biblioteca.",
+    "many": "{count} de juegos tuyos aún necesitan detalles más recientes de IGDB. “Obtener detalles” los busca para toda tu biblioteca.",
+    "other": "{count} de tus juegos aún necesitan detalles más recientes de IGDB. “Obtener detalles” los busca para toda tu biblioteca."
+  },
+  "stats.fetchDetails": "Obtener detalles",
+  "stats.needsIgdb": "Las series y los países vienen de IGDB, que necesita una clave gratuita.",
   "stats.decade": "Década de {decade}",
   "stats.ratedCount": {
     "one": "{count} valorado",

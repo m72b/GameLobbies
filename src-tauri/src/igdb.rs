@@ -44,9 +44,11 @@ const NO_CREDENTIALS: &str =
     "Add your IGDB (Twitch) Client ID and Client Secret in Settings first.";
 const WORKS: &str = "IGDB connection works.";
 
-pub const GAME_FIELDS: &str = "name,summary,storyline,genres.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,aggregated_rating,aggregated_rating_count,rating,rating_count,first_release_date,url,screenshots.image_id,artworks.image_id";
+pub const GAME_FIELDS: &str = "name,summary,storyline,genres.name,involved_companies.company.name,involved_companies.company.country,involved_companies.developer,involved_companies.publisher,aggregated_rating,aggregated_rating_count,rating,rating_count,first_release_date,url,screenshots.image_id,artworks.image_id,collections.name,franchise.name,franchises.name";
+const GAME_FIELDS_MINIMAL: &str = "name,summary,storyline,genres.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,aggregated_rating,aggregated_rating_count,rating,rating_count,first_release_date,url,screenshots.image_id,artworks.image_id";
 const TIME_TO_BEAT_FIELDS: &str = "hastily,normally,completely,count";
-pub const CACHE_SHAPE: u32 = 2;
+pub const CACHE_SHAPE: u32 = 3;
+const MAX_COUNTRY: u64 = 999;
 pub const MAX_IMAGES: usize = 8;
 const MAX_SCREENSHOTS_FIRST: usize = 5;
 const MAX_IMAGE_ID_LEN: usize = 64;
@@ -94,6 +96,12 @@ pub struct GameMetadata {
     pub artworks: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_to_beat: Option<TimeToBeat>,
+    /// Collections first, then franchises.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub series: Vec<String>,
+    /// ISO 3166-1 numeric codes of the developers' countries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub developer_countries: Vec<u16>,
     #[serde(default)]
     pub shape: u32,
 }
@@ -162,6 +170,10 @@ impl GameMetadata {
             screenshots: clean_image_ids(self.screenshots, MAX_IMAGES),
             artworks: clean_image_ids(self.artworks, MAX_IMAGES),
             time_to_beat: self.time_to_beat.and_then(TimeToBeat::cleaned),
+            series: clean_list(self.series),
+            developer_countries: clean_countries(
+                self.developer_countries.into_iter().map(u64::from),
+            ),
             shape: self.shape,
         })
     }
@@ -554,8 +566,13 @@ pub fn apicalypse_text(raw: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-pub fn query_by_id(id: u64) -> String {
-    format!("fields {GAME_FIELDS}; where id = {id}; limit 1;")
+pub fn query_by_id(id: u64, minimal: bool) -> String {
+    let fields = if minimal {
+        GAME_FIELDS_MINIMAL
+    } else {
+        GAME_FIELDS
+    };
+    format!("fields {fields}; where id = {id}; limit 1;")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -682,6 +699,45 @@ pub fn companies(value: Option<&Value>) -> (Vec<String>, Vec<String>) {
     (clean_list(developers), clean_list(publishers))
 }
 
+fn clean_countries(codes: impl IntoIterator<Item = u64>) -> Vec<u16> {
+    let mut seen = HashSet::new();
+    codes
+        .into_iter()
+        .filter(|c| (1..=MAX_COUNTRY).contains(c))
+        .map(|c| c as u16)
+        .filter(|c| seen.insert(*c))
+        .take(MAX_LIST)
+        .collect()
+}
+
+/// The countries of the developers (not the publishers).
+pub fn developer_countries(value: Option<&Value>) -> Vec<u16> {
+    clean_countries(
+        value
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|item| item.get("developer").and_then(Value::as_bool) == Some(true))
+            .filter_map(|item| item.get("company")?.get("country")?.as_u64()),
+    )
+}
+
+fn names_of(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::Array(items)) => items.iter().filter_map(|i| str_field(i, "name")).collect(),
+        Some(item @ Value::Object(_)) => str_field(item, "name").into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Collections, then the main franchise, then the other franchises; a repeated name counts once.
+pub fn series(value: &Value) -> Vec<String> {
+    let mut all = names_of(value.get("collections"));
+    all.extend(names_of(value.get("franchise")));
+    all.extend(names_of(value.get("franchises")));
+    clean_list(all)
+}
+
 fn release_ms(value: Option<&Value>) -> Option<i64> {
     value
         .and_then(Value::as_i64)
@@ -717,6 +773,8 @@ pub fn parse_game(value: &Value) -> Option<GameMetadata> {
         screenshots: image_ids_field(value.get("screenshots")),
         artworks: image_ids_field(value.get("artworks")),
         time_to_beat: None,
+        series: series(value),
+        developer_countries: developer_countries(value.get("involved_companies")),
         shape: CACHE_SHAPE,
     })
 }
@@ -1245,8 +1303,16 @@ impl<'a> Api<'a> {
     }
 
     pub async fn game(&self, igdb_id: u64) -> Result<Option<GameMetadata>, IgdbError> {
-        let Some(mut metadata) = parse_games(&self.post("games", &query_by_id(igdb_id)).await?)?
-        else {
+        let body = match self.post("games", &query_by_id(igdb_id, false)).await {
+            Err(IgdbError::BadRequest) => {
+                log::warn!(
+                    "IGDB rejected the full field list; asking without series and countries."
+                );
+                self.post("games", &query_by_id(igdb_id, true)).await?
+            }
+            other => other?,
+        };
+        let Some(mut metadata) = parse_games(&body)? else {
             return Ok(None);
         };
         metadata.time_to_beat = self.time_to_beat(metadata.igdb_id).await?;
@@ -1399,18 +1465,35 @@ fn view(
     }
 }
 
+/// The stored details marked as checked now, for a game IGDB no longer returns: nothing the user sees is
+/// lost, and the game isn't asked for again on every visit.
+fn keep_stored(cached: &CachedMetadata, now: i64) -> Option<CachedMetadata> {
+    let mut json: Value = serde_json::from_str(cached.json.as_deref()?).ok()?;
+    json.as_object_mut()?
+        .insert("shape".into(), CACHE_SHAPE.into());
+    Some(CachedMetadata {
+        json: Some(json.to_string()),
+        fetched_at: now,
+        ..cached.clone()
+    })
+}
+
 pub async fn refresh_game(api: &Api<'_>, conn: &db::Db, game: &Game) -> Result<RefreshOutcome> {
     let cached = db::cached_metadata(&conn.lock(), &game.id)?;
     let (metadata, source) = match plan(cached.as_ref()) {
         Plan::ById { igdb_id, source } => match api.game(igdb_id).await? {
             Some(metadata) => (Some(metadata), source),
-            None if source == "user" => {
+            None => {
+                if let Some(kept) = cached.as_ref().and_then(|c| keep_stored(c, now_ms())) {
+                    db::put_metadata(&conn.lock(), &game.id, &kept)?;
+                } else if source != "user" {
+                    db::put_metadata(&conn.lock(), &game.id, &entry(None, &source, now_ms())?)?;
+                }
                 return Ok(RefreshOutcome {
                     found: false,
                     changed: false,
-                })
+                });
             }
-            None => (None, source),
         },
         Plan::Match => match api.match_game(game).await? {
             Some(id) => (api.game(id).await?, "auto".to_string()),

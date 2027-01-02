@@ -1,13 +1,15 @@
 // The Statistics page: one page to scroll, with a row of links to its sections. The library figures
 // come from `stats.summary` (fast); ratings, genres, studios, platforms, decades and the sessions for
-// the month chart and the calendar come from `stats.details`. Opening a game and coming back keeps
+// the month chart and the calendar come from `stats.details`; series and the world map need IGDB details. Opening a game and coming back keeps
 // the scroll position and what was open.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Gamepad2, Star, X } from 'lucide-react'
-import type { StatsDetails, StatsGame, StatsGroup, StatsSummary, StatsTopGame } from '../shared/types'
+import type { IgdbBulkProgress, StatsCountry, StatsDetails, StatsGame, StatsGroup, StatsSummary, StatsTopGame } from '../shared/types'
 import { formatBytes } from '../shared/storage'
-import { barWidth, busiest, calendarYears, dayTotals, daysInMonth, decadeGames, defaultDirection, finishedMoreThanOnce, formatPercent, formatRating, gamesRated, genreLabel, highestRated, initials, lastMonths, playedIn, playtimeBreakdown, ratingStep, shade, sortTop, storeHint, tasteByYear, type SessionRow, type SortDirection, type TopSortKey } from '../shared/stats'
+import { barWidth, busiest, calendarYears, countryGames, dayTotals, daysInMonth, decadeGames, defaultDirection, finishedMoreThanOnce, formatPercent, formatRating, gamesRated, genreLabel, highestRated, initials, lastMonths, mapShare, playedIn, playtimeBreakdown, ratingStep, seriesGames, shade, sortTop, storeHint, tasteByYear, type SessionRow, type SortDirection, type TopSortKey } from '../shared/stats'
+import { countryName } from '../shared/countries'
+import { useKeysUi } from './api-keys'
 import { byYear } from '../shared/backlog'
 import { formatDay } from './game-notes'
 import './backlog.css'
@@ -19,8 +21,10 @@ import { dateLocale, formatNumber, isRtl, t } from '../shared/i18n'
 const HIDDEN_KEY = 'gameLobby.statsIncludeHidden'
 const FEW = 8
 const COVERS = 8
+const SERIES = 4
+const COUNTRIES = 10
 
-type SectionId = 'play' | 'ratings' | 'most' | 'genres' | 'taste' | 'studios' | 'platforms' | 'decades' | 'finished' | 'calendar' | 'library'
+type SectionId = 'play' | 'ratings' | 'most' | 'genres' | 'taste' | 'studios' | 'platforms' | 'series' | 'countries' | 'decades' | 'finished' | 'calendar' | 'library'
 const navNames: Record<SectionId, () => string> = {
   play: () => t('stats.secPlayTime'),
   ratings: () => t('stats.secRatings'),
@@ -29,14 +33,16 @@ const navNames: Record<SectionId, () => string> = {
   taste: () => t('stats.navTaste'),
   studios: () => t('stats.secStudios'),
   platforms: () => t('stats.navPlatforms'),
+  series: () => t('stats.secSeries'),
+  countries: () => t('stats.navCountries'),
   decades: () => t('stats.navDecades'),
   finished: () => t('stats.secFinished'),
   calendar: () => t('stats.navCalendar'),
   library: () => t('stats.secLibrary')
 }
 
-interface Memory { scroll: number; open: Record<string, boolean>; rating: number | null; studios: 'developers' | 'publishers'; year: number | null; pick: string | null; returning: boolean }
-const fresh = (): Memory => ({ scroll: 0, open: {}, rating: null, studios: 'developers', year: null, pick: null, returning: false })
+interface Memory { scroll: number; open: Record<string, boolean>; rating: number | null; studios: 'developers' | 'publishers'; year: number | null; pick: string | null; country: number | null; returning: boolean }
+const fresh = (): Memory => ({ scroll: 0, open: {}, rating: null, studios: 'developers', year: null, pick: null, country: null, returning: false })
 let memory: Memory = fresh()
 
 function storedHidden(): boolean {
@@ -240,6 +246,39 @@ function Calendar({ sessions, games, year, pick, onYear, onPick, onOpen }: { ses
   </>
 }
 
+interface MapData { width: number; height: number; countries: Record<string, string>; land: string }
+let mapData: MapData | null = null
+
+/** The world, countries shaded by how many of your games their developers made. Only for the mouse and the eye:
+ * the list beside it holds the same figures for the keyboard and screen readers. */
+function WorldMap({ rows, pick, hot, onPick, onHot }: { rows: readonly StatsCountry[]; pick: number | null; hot: number | null; onPick(code: number | null): void; onHot(code: number | null): void }) {
+  const [map, setMap] = useState(mapData)
+  useEffect(() => {
+    if (map) return
+    let current = true
+    import('../shared/world-map.json').then(loaded => { mapData = loaded.default as MapData; if (current) setMap(mapData) }).catch(() => undefined)
+    return () => { current = false }
+  }, [map])
+  const counts = new Map(rows.map(row => [row.code, row.games]))
+  const most = rows[0]?.games ?? 0
+  const label = (code: number) => t('stats.countryBar', { country: countryName(code) ?? '', count: counts.get(code) ?? 0 })
+  return <div className="wm-map">
+    {map ? <svg viewBox={`0 0 ${map.width} ${map.height}`} role="img" aria-label={t('stats.worldMap')}>
+      <path className="wm-land" d={map.land} />
+      {Object.entries(map.countries).map(([key, d]) => {
+        const code = Number(key), games = counts.get(code) ?? 0
+        if (!games) return <path key={key} className="wm-land" d={d} />
+        return <path key={key} d={d} className={'wm-country' + (pick === code ? ' picked' : '') + (hot === code ? ' hot' : '')} style={{ '--share': mapShare(games, most) } as CSSProperties}
+          onClick={() => onPick(pick === code ? null : code)} onMouseEnter={() => onHot(code)} onMouseLeave={() => onHot(null)}><title>{label(code)}</title></path>
+      })}
+    </svg> : <div className="wm-wait" />}
+    <div className="wm-under" aria-hidden>
+      <span className="wm-legend"><span>{formatNumber(1)}</span><i /><span>{formatNumber(most)}</span></span>
+      <span className="wm-caption">{hot !== null && counts.has(hot) ? label(hot) : ''}</span>
+    </div>
+  </div>
+}
+
 export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpenGame(gameId: string): void; say(message: string): void }) {
   const [remembered] = useState(() => memory.returning ? memory : (memory = fresh()))
   const [includeHidden, setIncludeHidden] = useState(storedHidden)
@@ -250,8 +289,14 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
   const [studios, setStudios] = useState(remembered.studios)
   const [year, setYear] = useState<number | null>(remembered.year)
   const [pick, setPick] = useState<string | null>(remembered.pick)
+  const [country, setCountry] = useState<number | null>(remembered.country)
+  const [hot, setHot] = useState<number | null>(null)
+  const [fetching, setFetching] = useState<IgdbBulkProgress | null>(null)
+  const [reloads, setReloads] = useState(0)
+  const { keys, openTab } = useKeysUi()
   const body = useRef<HTMLDivElement>(null)
   const restored = useRef(false)
+  const wasFetching = useRef(false)
   const sayRef = useRef(say)
   sayRef.current = say
 
@@ -265,9 +310,23 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
     load()
     const off = window.lobby.library.onChanged(load)
     return () => { current = false; off() }
-  }, [includeHidden])
+  }, [includeHidden, reloads])
 
-  useEffect(() => { Object.assign(memory, { open, rating, studios, year, pick }) }, [open, rating, studios, year, pick])
+  useEffect(() => {
+    const seen = (next: IgdbBulkProgress) => {
+      setFetching(next)
+      if (wasFetching.current && !next.running) {
+        setReloads(n => n + 1)
+        if (next.message) sayRef.current(next.message)
+      }
+      wasFetching.current = next.running
+    }
+    const off = window.lobby.igdb.onProgress(seen)
+    window.lobby.igdb.progress().then(next => { if (next.running) seen(next) }).catch(() => undefined)
+    return off
+  }, [])
+
+  useEffect(() => { Object.assign(memory, { open, rating, studios, year, pick, country }) }, [open, rating, studios, year, pick, country])
   useLayoutEffect(() => {
     if (restored.current || !data || !details || !body.current) return
     restored.current = true
@@ -297,13 +356,15 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
   const calYear = year !== null && calYears.includes(year) ? year : calYears[0]
   const taste = useMemo(() => details && data ? tasteByYear(details.games, details.sessions, data.finished) : [], [details, data])
 
+  const seriesRows = useMemo(() => !details ? [] : (open.series ? details.series : details.series.slice(0, SERIES)).map(row => ({ row, games: seriesGames(details.games, row.name).slice(0, 6) })), [details, open.series])
+
   if (!data) return <Shell onClose={onClose} includeHidden={includeHidden} onHidden={toggleHidden} body={body}><div className="stats-loading" role="status">{t('stats.loadingStats')}</div></Shell>
   if (data.counts.all === 0) return <Shell onClose={onClose} includeHidden={includeHidden} onHidden={toggleHidden} body={body}><Empty title={t('stats.noGamesTitle')} text={!includeHidden && data.counts.hidden ? t('stats.allHidden') : t('stats.scanFirst')} /></Shell>
 
   const { counts, playtime, installSize, completion, library } = data
   const hint = storeHint(data.storeSources)
   const waiting = !details && <div className="stats-loading" role="status">{t('stats.loadingDetails')}</div>
-  const sections: SectionId[] = ['play', 'ratings', ...(data.top.length ? ['most' as const] : []), 'genres', 'taste', 'studios', 'platforms', 'decades', 'finished', ...(calYears.length ? ['calendar' as const] : []), 'library']
+  const sections: SectionId[] = ['play', 'ratings', ...(data.top.length ? ['most' as const] : []), 'genres', 'taste', 'studios', 'platforms', 'series', 'countries', 'decades', 'finished', ...(calYears.length ? ['calendar' as const] : []), 'library']
 
   const ratingsBody = () => {
     if (!details) return waiting
@@ -411,6 +472,73 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
     </>
   }
 
+  const fetchDetails = async () => {
+    try { wasFetching.current = true; await window.lobby.igdb.fetchAll() }
+    catch (error) { wasFetching.current = false; say(error instanceof Error ? error.message : t('settings.igdbStartFailed')) }
+  }
+  const igdbLine = () => {
+    if (!details) return null
+    if (keys && !keys.igdb.configured) return <div className="stats-igdb"><Quiet>{t('stats.needsIgdb')}</Quiet><button className="secondary-button" onClick={openTab}>{t('settings.manageApiKeys')}</button></div>
+    const running = !!fetching?.running
+    if (!details.olderDetails && !running) return null
+    return <div className="stats-igdb">
+      <Quiet>{running && fetching ? <span role="status">{t('settings.igdbFetching', { done: fetching.done, total: fetching.total })}</span> : t('stats.olderDetails', { count: details.olderDetails })}</Quiet>
+      {running ? <button className="secondary-button" onClick={() => void window.lobby.igdb.cancelFetchAll()}>{t('common.cancel')}</button>
+        : <button className="secondary-button" onClick={() => void fetchDetails()}>{t('stats.fetchDetails')}</button>}
+    </div>
+  }
+
+  const seriesBody = () => {
+    if (!details) return waiting
+    const list = details.series
+    return <>
+      {igdbLine()}
+      {list.length ? <>
+        <div className="se-list">
+          {seriesRows.map(({ row, games: shown }) => <div className="se-item" key={row.name}>
+            <div className="stats-sub-head"><h3>{row.name}</h3>
+              <small>{[t('common.games', { count: row.games }), row.average !== undefined ? stars(row.average) : ''].filter(Boolean).join(' · ')}</small></div>
+            <Covers games={shown} label={row.name} note={game => game.rating !== undefined ? stars(game.rating) : String(game.year ?? '')} onOpen={openGame} />
+          </div>)}
+        </div>
+        <p className="stats-foot">{t('stats.seriesNote', { known: formatNumber(details.withSeries), total: formatNumber(games.length) })}</p>
+      </> : (keys?.igdb.configured ?? true) && <Quiet>{t('stats.noSeries')}</Quiet>}
+    </>
+  }
+
+  const countryRows = details ? details.countries.filter(row => countryName(row.code) !== undefined) : []
+  const countriesBody = () => {
+    if (!details) return waiting
+    if (!countryRows.length) return <>{igdbLine()}{(keys?.igdb.configured ?? true) && <Quiet>{t('stats.noCountries')}</Quiet>}</>
+    const most = countryRows[0].games
+    const picked = country !== null ? countryGames(games, country) : []
+    const name = (code: number) => countryName(code) ?? ''
+    return <>
+      <div className="wm-layout">
+        <WorldMap rows={countryRows} pick={country} hot={hot} onPick={setCountry} onHot={setHot} />
+        <div>
+          <ul className="wm-list" aria-label={t('stats.secCountries')}>
+            {(open.countries ? countryRows : countryRows.slice(0, COUNTRIES)).map(row => <li key={row.code}>
+              <button className={'wm-row' + (country === row.code ? ' picked' : '')} aria-pressed={country === row.code} onClick={() => setCountry(country === row.code ? null : row.code)}
+                onMouseEnter={() => setHot(row.code)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(row.code)} onBlur={() => setHot(null)}>
+                <span className="stat-bar-name" title={name(row.code)}>{name(row.code)}</span>
+                <span className="stat-bar-track" aria-hidden><span className="stat-bar-fill" style={{ width: barWidth(row.games, most) + '%' }} /></span>
+                <span className="stat-bar-count">{t('common.games', { count: row.games })}</span>
+              </button>
+            </li>)}
+          </ul>
+          {countryRows.length > COUNTRIES && <ShowAll open={!!open.countries} count={countryRows.length} onToggle={() => flip('countries')} />}
+        </div>
+      </div>
+      {country !== null && picked.length > 0 && <div className="stats-picked">
+        <div className="stats-picked-head"><h3>{t('stats.gamesFrom', { country: name(country) })}</h3>
+          <button className="icon-button" onClick={() => setCountry(null)} aria-label={t('stats.closeList')} title={t('stats.closeList')}><X size={16} /></button></div>
+        <GameList rows={picked.map(game => ({ game, seconds: game.seconds }))} onOpen={openGame} />
+      </div>}
+      <p className="stats-foot">{t('stats.countriesNote', { known: formatNumber(details.withCountries), total: formatNumber(games.length) })}</p>
+    </>
+  }
+
   const decadesBody = () => {
     if (!details) return waiting
     if (!details.decades.length) return <Quiet>{t('stats.noDecades')}</Quiet>
@@ -501,6 +629,8 @@ export function StatsView({ onClose, onOpenGame, say }: { onClose(): void; onOpe
       <Section id="taste" half title={t('stats.secTaste')} action={taste.length > 4 && <ShowAll open={!!open.taste} count={taste.length} onToggle={() => flip('taste')} />}>{tasteBody()}</Section>
       <Section id="studios" half title={t('stats.secStudios')} action={details && (studios === 'developers' ? details.developers : details.publishers).length > FEW && <ShowAll open={!!open.studios} count={(studios === 'developers' ? details.developers : details.publishers).length} onToggle={() => flip('studios')} />}>{studiosBody()}</Section>
       <Section id="platforms" half title={t('stats.secPlatforms')}>{platformsBody()}</Section>
+      <Section id="series" title={t('stats.secSeries')} action={details && details.series.length > SERIES && <ShowAll open={!!open.series} count={details.series.length} onToggle={() => flip('series')} />}>{seriesBody()}</Section>
+      <Section id="countries" title={t('stats.secCountries')}>{countriesBody()}</Section>
       <Section id="decades" title={t('stats.secDecades')}>{decadesBody()}</Section>
       <Section id="finished" title={t('stats.secFinished')}>{finishedBody()}</Section>
       {calYear !== undefined && details && <Section id="calendar" title={t('stats.secCalendar')}>

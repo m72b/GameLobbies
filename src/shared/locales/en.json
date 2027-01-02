@@ -2562,6 +2562,9 @@
   "stats.secStudios": "Studios",
   "stats.secPlatforms": "Platforms you played on",
   "stats.navPlatforms": "Platforms",
+  "stats.secSeries": "Series",
+  "stats.secCountries": "Where your games come from",
+  "stats.navCountries": "Countries",
   "stats.secDecades": "Games by decade",
   "stats.navDecades": "Decades",
   "stats.secFinished": "Finished",
@@ -2613,6 +2616,22 @@
     "other": "Platform not known for certain: {count} games"
   },
   "stats.platformsNote": "A game counts on a platform only when every way to play it is on that platform.",
+  "stats.noSeries": "Series come from IGDB. None with two or more of your games are stored yet.",
+  "stats.seriesNote": "{known} of {total} games have a known series. Only series with two or more of your games are shown.",
+  "stats.noCountries": "Countries come from IGDB, from each developer’s country. None are stored yet.",
+  "stats.countriesNote": "{known} of {total} games have a developer with a known country. A game can count for several. Choose a country to see its games.",
+  "stats.worldMap": "Map of your games by the developer’s country. The list next to it has the same figures.",
+  "stats.countryBar": {
+    "one": "{country}: {count} game",
+    "other": "{country}: {count} games"
+  },
+  "stats.gamesFrom": "Games from {country}",
+  "stats.olderDetails": {
+    "one": "{count} of your games still needs newer details from IGDB. Fetch details gets them for your whole library.",
+    "other": "{count} of your games still need newer details from IGDB. Fetch details gets them for your whole library."
+  },
+  "stats.fetchDetails": "Fetch details",
+  "stats.needsIgdb": "Series and countries come from IGDB, which needs a free key.",
   "stats.decade": "{decade}s",
   "stats.ratedCount": {
     "one": "{count} rated",

@@ -361,8 +361,9 @@ export interface StatsSummary {
   storeSources: string[]
   finished: FinishedGame[]
 }
-export interface StatsGame { id: string; title: string; cover?: string; seconds: number; rating?: number; genres: string[]; developers: string[]; publishers: string[]; year?: number; platform?: string; finished: number }
+export interface StatsGame { id: string; title: string; cover?: string; seconds: number; rating?: number; genres: string[]; developers: string[]; publishers: string[]; year?: number; platform?: string; finished: number; series: string[]; countries: number[] }
 export interface StatsGroup { name: string; games: number; rated: number; average?: number }
+export interface StatsCountry { code: number; games: number; rated: number; average?: number }
 export interface StatsDecade { decade: number; games: number; rated: number; average?: number }
 /** `sessions` rows are [index into games, startedAt ms, seconds]. */
 export interface StatsDetails {
@@ -380,6 +381,11 @@ export interface StatsDetails {
   withDevelopers: number
   withPublishers: number
   withYear: number
+  series: StatsGroup[]
+  countries: StatsCountry[]
+  withSeries: number
+  withCountries: number
+  olderDetails: number
 }
 export interface BacklogAPI {
   list(): Promise<StatusEntry[]>
