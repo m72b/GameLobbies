@@ -4,7 +4,7 @@ All notable changes to GameLobbies (called Game Lobby up to 0.9.0) are listed he
 
 Releases start at 0.9.0 on the [releases page](https://github.com/m72b/GameLobbies/releases). The release pages and tags for 0.4.0 to 0.8.0 were removed on 2026-11-22; this file is the record of those versions.
 
-## [Unreleased]
+## [2.16.0] — 2027-01-02
 
 ### Changed
 - **Statistics** is now one scrolling page instead of four tabs, with a row of links to its sections: play time with a bar for each of the last 12 months, ratings with a bar for each rating and your highest rated games, most played, the genres you play most, how your taste changed per year, studios (developers or publishers), the platforms you played on, games by decade, finished games (also those finished more than once), a play calendar and the library figures. Everything the old tabs showed is still there.
