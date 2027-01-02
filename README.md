@@ -168,42 +168,11 @@ Each service is used under its own terms:
 
 GameLobbies does not contact HowLongToBeat; that button only opens its search page in your browser, and times you type in from it stay on your PC. It contacts Backloggd only if you connect your account, to log your own play sessions and the details of a game you choose to send; otherwise the Backloggd button only opens a search in your browser. Backloggd has no official way for apps to do this, so check its terms before you connect. Downloaded artwork is cached only on your PC and is never committed to this repository or bundled in the installer.
 
-## Building from source
+## Releases and updates
 
-**Requirements:**
-- Node.js 24;
-- Rust via `rustup` (the toolchain version is pinned in `rust-toolchain.toml`);
-- the Visual Studio C++ Build Tools.
+Every version is published on the [releases page](https://github.com/m72b/GameLobbies/releases) with its installer and notes. GitHub Actions builds the installer from the version's tag, and it is signed and published only after the maintainer approves it.
 
-```bash
-npm install
-npm run dev        # run the app with hot reload
-npm test           # Rust unit tests
-npm run test:web   # TypeScript tests
-npm run build      # release build and NSIS installer
-```
-
-`npm run build` makes an unsigned installer in `src-tauri/target/release/bundle/nsis` and needs no signing key. Only the release workflow signs updates; see [docs/RELEASING.md](docs/RELEASING.md).
-
-### Tech stack
-
-| Part | Technology |
-| --- | --- |
-| Backend | Rust, Tauri 2, SQLite (rusqlite), reqwest, the Windows API |
-| Interface | React 19, TypeScript, Vite, Tailwind CSS 4, running in WebView2 |
-| Tests and CI | Rust unit tests, Node test runner, GitHub Actions |
-
-### Project layout
-
-| Path | Contents |
-| --- | --- |
-| `src-tauri/src/` | Rust backend: commands, database, scanners, launchers, play tracking |
-| `src-tauri/src/importers/` | One importer per store |
-| `src-tauri/src/accounts/` | Store sign-ins and account syncs |
-| `src-tauri/src/wikimedia/` | Game details from Wikidata, Wikipedia and Wikimedia Commons |
-| `src/renderer/` | React interface |
-| `src/shared/` | Types and helpers shared by the interface, with their tests |
-| `docs/` | User guide, release process, design notes and manual test checks |
+GameLobbies tells you when a new release is out and installs it only when you click, after checking its signature.
 
 ## Contributing
 
