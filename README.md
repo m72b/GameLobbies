@@ -61,7 +61,7 @@ GameLobbies is **my first Rust project**. It started as an Electron app and was 
 - Tracks play sessions for games you launch and for games you start elsewhere, including ROMs opened in an emulator.
 - Notices when you play a game that isn't in your library and offers to add it, with the time you already played.
 - Steam and GOG hours are added to every game they know: each game shows the larger of GameLobbies's own time and the store's, and the activity list says how much came from the store.
-- **Statistics**: an overview of your library, what you have and haven't played, your top playtime and how many games each store has.
+- **Statistics**: one page with your play time per month, a bar for each rating and your highest rated games, most played, favorite genres and how they changed, studios, platforms, decades, finished games, a play calendar and your library per store.
 - Full play history with exact times, corrections, a journal per session, and sharing as text or Markdown.
 - Optional: logs your finished sessions in your own Backloggd journal automatically, and fills in a game's log there (status, rating, dates, hours, review) when you choose to.
 

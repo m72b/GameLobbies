@@ -44,6 +44,18 @@ Use a game folder that has been scanned once with **Rescan**.
 7. Restore a library backup made before this version: the logo is on **Match accent**. Press **Reset**: the logo is on **Match accent** too. Check the app icon, tray icon and installer are still green.
 8. Tab through the **Logo** row with the keyboard and with a screen reader: every button and the preview have a name.
 
+## Statistics page (2.16.0)
+
+Use an installer build on your own library. Nothing here changes any data.
+
+1. Open **Statistics**: the figures at the top appear at once, the rest within a second or two. Every link in the row under the title jumps to its section and moves the focus to its heading.
+2. Compare a few numbers with the game pages: the ratings per bar, a genre's number of games, a studio's games, a decade's covers. Linked games count once.
+3. Click a rating bar, a day and a month in the play calendar: each lists the right games. Open a game from the list, press **Back**: Statistics is at the same place with the same list open.
+4. Turn on **Include hidden games**: every section changes, not only the Library tiles.
+5. Move through the month bars, the rating bars and the calendar with Tab and the arrow keys: each says its value to a screen reader. Turn on reduced motion: nothing slides.
+6. At 800 x 600 and in Arabic, Spanish and French: nothing is cut off or runs off the side, the rating bars still go from ½ star to 5 stars left to right, and the calendar is readable.
+7. On a fresh library with no sessions, ratings or details, the page shows short lines instead of empty charts.
+
 ## Status and finish history
 
 1. Set a game to **Backlog**: the side menu shows **Backlog** with a count of 1. Play the game for a few minutes: it becomes **Playing**.

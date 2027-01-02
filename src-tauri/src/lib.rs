@@ -74,6 +74,7 @@ mod secrets;
 mod sessions;
 mod state;
 mod stats;
+mod stats_details;
 mod steam_owned;
 mod steamgriddb;
 mod storage;
@@ -469,6 +470,7 @@ pub fn run() {
             storage::recent_dismiss,
             stats::stats_summary,
             stats::stats_store_times,
+            stats_details::stats_details,
             updater::updates_check,
             updater::updates_auto_check,
             updater::updates_last,

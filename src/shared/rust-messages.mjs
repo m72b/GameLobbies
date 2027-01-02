@@ -144,7 +144,8 @@ export const EXCLUDED = [
     file: /^validation\.rs$/,
     text: /^(?:[a-z]\w* |\{1\} must be (?:an object|a whole number|true or false)|\{1\} has an unrecognized|Game page customization|Install state|Routes must|A custom launcher route|A launch route's launcher label|Game is missing|Settings are missing|Unknown (?:store|system|emulator)|Emulator source|Theme color|Theme radius|Theme font|Logo position|Logo size|Background|Logo (?:must|colors|angle|image)|URL must)/
   },
-  { reason: 'the page of the Backloggd window, for developers', file: /^backloggd\/script\.rs$/ }
+  { reason: 'the page of the Backloggd window, for developers', file: /^backloggd\/script\.rs$/ },
+  { reason: 'IGDB genre names that Statistics merges with; the page translates them itself (genreLabel in stats.ts)', file: /^stats_details\.rs$/, text: /^(?:Role-playing \(RPG\)|Real Time Strategy \(RTS\)|Turn-based strategy \(TBS\))$/ }
 ]
 
 /** The texts that a user can see: the candidates without the excluded ones. */

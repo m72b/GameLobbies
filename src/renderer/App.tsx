@@ -92,6 +92,7 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [storageOpen, setStorageOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
+  const backToStats = useRef(false)
   const [achOpen, setAchOpen] = useState(false)
   const [running, setRunning] = useState<RunningGame[]>([])
   const [libraryVersion, setLibraryVersion] = useState(0)
@@ -209,6 +210,7 @@ export default function App() {
     try { await window.lobby.setup.save({ skipped: true }) } catch (error) { notice(error instanceof Error ? error.message : t('app.couldNotSave')) }
   }
   const openGame = (game: Game, from?: Element | null) => {
+    backToStats.current = false
     if (!settingsOpen && !openId) savedScroll.current = scrollRef.current?.scrollTop ?? savedScroll.current
     zoomRef.current = originOf(from, coverSrc(game.cover))
     if (zoomRef.current && !openId && !settingsOpen && !storageOpen && !statsOpen && !achOpen) captureLibrary(mainRef.current)
@@ -227,6 +229,7 @@ export default function App() {
     beginClose(document.querySelector<HTMLElement>('.game-page'))
     zoomRef.current = null
     setOpenId(null)
+    if (backToStats.current) { backToStats.current = false; setStatsOpen(true) }
   }
   const openSettings = (id?: string | null) => {
     const page = sectionFor(id ?? null)
@@ -800,8 +803,8 @@ export default function App() {
     <main ref={mainRef} className={'main' + (pageOpen ? ' page-open' : '') + (settingsOpen || setupOpen ? ' settings-open' : '') + ((statsOpen || achOpen) && !pageOpen && !settingsOpen ? ' stats-open' : '')}>
       {setupOpen && setupInfo && <SetupView info={setupInfo} settings={settings} onSettings={setSettings} accounts={accounts} keys={keys} say={notice} onDone={closeSetup} />}
       {!setupOpen && settingsOpen && <SettingsView settings={settings} onSettings={setSettings} collections={collections} say={notice} keys={keys} accounts={accounts} backloggd={backloggd} onRunSetup={() => void openSetup()} page={settingsPage} onPage={setSettingsPage} anchor={settingsAnchor} onAnchorDone={() => setSettingsAnchor(undefined)} onClose={closeSettings} />}
-      {!setupOpen && pageOpen && openGameData && <GamePage origin={zoomRef.current} collections={collections.list} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} backloggd={backloggd} backloggdConnected={backloggdConnected} onBackloggdAdded={(next, days) => { backloggd.apply(next); notice(pastAddedText(days)) }} />}
-      {!setupOpen && !pageOpen && !settingsOpen && statsOpen && <StatsView say={notice} onClose={closeStats} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
+      {!setupOpen && pageOpen && openGameData && <GamePage backTo={backToStats.current ? t('stats.statistics') : undefined} origin={zoomRef.current} collections={collections.list} game={openGameData} index={Math.max(0, games.findIndex(game => game.id === openGameData.id))} settings={settings} launchers={launchers} running={runningById.get(openGameData.id)} libraryVersion={libraryVersion} actions={pageActions} backloggd={backloggd} backloggdConnected={backloggdConnected} onBackloggdAdded={(next, days) => { backloggd.apply(next); notice(pastAddedText(days)) }} />}
+      {!setupOpen && !pageOpen && !settingsOpen && statsOpen && <StatsView say={notice} onClose={closeStats} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) { openGame(game); backToStats.current = true } }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && achOpen && <AchievementsDashboardView onClose={closeAch} onOpenGame={id => { const game = games.find(item => item.id === id); if (game) openGame(game) }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !achOpen && storageOpen && <StorageView notice={notice} onClose={() => setStorageOpen(false)} onOpen={id => { const game = games.find(item => item.id === id); if (game) { setStorageOpen(false); openGame(game) } }} />}
       {!setupOpen && !pageOpen && !settingsOpen && !statsOpen && !achOpen && !storageOpen && <>

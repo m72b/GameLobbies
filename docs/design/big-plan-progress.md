@@ -23,6 +23,7 @@ Finished parts were removed from `big-plan.md` on 2027-01-01. Their full text is
 | Backloggd: fewer visits, limits, Playing on both sides | Medium | 2.13.0 | Done |
 | Console view, stage 1: controller input and test, button icons, full screen | Medium | 2.14.0 | Done, tested with a real controller |
 | Filling in Backloggd (Part 2b) | Medium | 2.15.0 | Done; you confirmed that sending works on the real site (2027-01-02) |
+| New Statistics page, from your pictures | Medium | 2.16.0 | Done; series and the world map are left |
 | Console view itself (Part 4, steps 4 to 7) | Large | 3.0.0 | Next |
 
 ## Decisions
@@ -159,7 +160,8 @@ To release a version, use its last commit:
 | 2.12.0 | `18c1d14` |
 | 2.13.0 | `bee3d31` |
 | 2.14.0 | `3b17c4e` |
-| 2.15.0 | the commit named "chore(release): 2.15.0" |
+| 2.15.0 | `43c9a11`, released 2027-01-02 |
+| 2.16.0 | the commit named "chore(release): 2.16.0" |
 
 `ea03ac2` changed only `package.json`, because my script stopped halfway. You asked for no rewritten history, so the
 rest of the bump is in the commit after it.

@@ -68,7 +68,7 @@ export interface GamePageActions {
 const noCompletions: Completion[] = []
 const emptyArt: GamePageArt = { hero: [], logo: [], custom: defaultGamePageCustom }
 
-export function GamePage({ collections, game, index, settings, launchers, running, libraryVersion, actions, origin, backloggd, backloggdConnected, onBackloggdAdded }: { collections: Collection[]; origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggd: Backloggd; backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
+export function GamePage({ backTo, collections, game, index, settings, launchers, running, libraryVersion, actions, origin, backloggd, backloggdConnected, onBackloggdAdded }: { backTo?: string; collections: Collection[]; origin?: ZoomOrigin | null;  onBackloggdAdded(status: BackloggdStatus, days: number): void;  backloggd: Backloggd; backloggdConnected: boolean; game: Game; index: number; settings: Settings; launchers: CustomLauncher[]; running?: RunningGame; libraryVersion: number; actions: GamePageActions }) {
   const pageRef = useRef<HTMLDivElement>(null)
   const openedFrom = useRef(origin ?? null)
   useLayoutEffect(() => (pageRef.current ? zoomIn(pageRef.current, openedFrom.current) : undefined), [])
@@ -218,7 +218,7 @@ export function GamePage({ collections, game, index, settings, launchers, runnin
         : <div className="gp-hero-fallback" style={cover.src && cover.status === 'loaded' ? coverLayerStyle(cover.src) : coverStyle(game, index)} />}
       <div className="gp-hero-fade" />
       <div className="gp-drag" data-tauri-drag-region />
-      <button className="gp-back" onClick={actions.back}><ArrowLeft size={16} /> {t('game.library')}</button>
+      <button className="gp-back" onClick={actions.back}><ArrowLeft size={16} /> {backTo ?? t('game.library')}</button>
       <button className="gp-customize" onClick={() => setCustomizing(true)} aria-haspopup="dialog" title={t('game.customizeTitle')}><Pencil size={16} /> {t('game.customize')}</button>
       <div className={'gp-logo-wrap pos-' + layout.position} style={{ '--logo-scale': layout.scale } as React.CSSProperties}>
         {logoSrc

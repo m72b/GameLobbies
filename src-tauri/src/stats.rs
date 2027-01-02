@@ -244,9 +244,9 @@ fn finished_games(conn: &Connection, include_hidden: bool) -> Result<Vec<Finishe
     Ok(rows)
 }
 
-type StoreRows = HashMap<(String, String), StoreRow>;
+pub(crate) type StoreRows = HashMap<(String, String), StoreRow>;
 
-fn app_playtime(conn: &Connection) -> Result<StoreRows> {
+pub(crate) fn app_playtime(conn: &Connection) -> Result<StoreRows> {
     let mut stmt =
         conn.prepare("SELECT source,appId,seconds,lastPlayed,updatedAt FROM store_playtime")?;
     let rows = stmt
@@ -288,7 +288,7 @@ fn game_store_row(game: &Game, store: &StoreRows) -> Option<(&'static str, Store
     ))
 }
 
-fn store_time(game: &Game, store: &StoreRows) -> Option<(i64, &'static str)> {
+pub(crate) fn store_time(game: &Game, store: &StoreRows) -> Option<(i64, &'static str)> {
     game_store_row(game, store).map(|(source, row)| (row.seconds, source))
 }
 

@@ -361,6 +361,26 @@ export interface StatsSummary {
   storeSources: string[]
   finished: FinishedGame[]
 }
+export interface StatsGame { id: string; title: string; cover?: string; seconds: number; rating?: number; genres: string[]; developers: string[]; publishers: string[]; year?: number; platform?: string; finished: number }
+export interface StatsGroup { name: string; games: number; rated: number; average?: number }
+export interface StatsDecade { decade: number; games: number; rated: number; average?: number }
+/** `sessions` rows are [index into games, startedAt ms, seconds]. */
+export interface StatsDetails {
+  includeHidden: boolean
+  games: StatsGame[]
+  sessions: Array<[number, number, number]>
+  ratings: { counts: number[]; rated: number; average?: number }
+  genres: StatsGroup[]
+  developers: StatsGroup[]
+  publishers: StatsGroup[]
+  platforms: StatsGroup[]
+  platformUnknown: number
+  decades: StatsDecade[]
+  withGenres: number
+  withDevelopers: number
+  withPublishers: number
+  withYear: number
+}
 export interface BacklogAPI {
   list(): Promise<StatusEntry[]>
   get(gameId: string): Promise<GameBacklog>
@@ -573,7 +593,7 @@ export interface LobbyAPI {
   app: { quit(): Promise<void>;  onTrayHint(callback: () => void): () => void }
   diagnostics: { report(): Promise<string>; openLogs(): Promise<void> }
   storage: { list(): Promise<StorageReport>; rescan(): Promise<StorageReport>; uninstall(gameId: string, routeIndex: number): Promise<void>; onProgress(callback: (progress: StorageProgress) => void): () => void }
-  stats: { summary(includeHidden: boolean): Promise<StatsSummary>;  storeTimes(): Promise<Record<string, StoreTime>> }
+  stats: { summary(includeHidden: boolean): Promise<StatsSummary>; details(includeHidden: boolean): Promise<StatsDetails>;  storeTimes(): Promise<Record<string, StoreTime>> }
   recent: { list(): Promise<RecentGame[]>; dismiss(gameId?: string): Promise<RecentGame[]> }
 }
 declare global { interface Window { lobby: LobbyAPI } }
